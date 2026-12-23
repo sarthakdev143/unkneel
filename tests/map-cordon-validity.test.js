@@ -53,6 +53,21 @@ test('an overcast, cold morning: low sun, high sky fill, cool grey haze, a desat
   assert.ok(l.grade.temperature < 0, 'cool');
 });
 
+test('the shop windows are registered openings, clipped and framed (CRITIQUE 3.3 residual)', () => {
+  // The corner shop's three panes are void+clip cuts, not wall openings: shapes.js never sees
+  // them, so without an explicit registration worldTrim draws no bars round them and they read
+  // as open holes a body cannot fit. The registration is what the bars loop keys off.
+  const panes = def.openings.filter((o) => o.kind === 'window' && o.clip);
+  assert.equal(panes.length, 3, `shop panes registered (${panes.length})`);
+  for (const o of panes) {
+    assert.ok(o.frame, `pane at (${o.x},${o.z}) carries a frame surface`);
+    assert.ok(o.width > 0 && o.height > 0, `pane at (${o.x},${o.z}) has size`);
+  }
+  const at = (x, z) => panes.some((o) => Math.abs(o.x - x) < 0.01 && Math.abs(o.z - z) < 0.01);
+  assert.ok(at(-6, -22.85), 'alley-side pane registered');
+  assert.ok(at(-4.5, -12.15) && at(4.5, -12.15), 'street-side panes registered');
+});
+
 test('the map is 92 x 72 m and the file is final and deterministic', () => {
   const b = def.bounds;
   assert.equal(b.max[0] - b.min[0], 92);

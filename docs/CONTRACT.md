@@ -3327,6 +3327,7 @@ palette index 0..15 or a `0xRRGGBB` colour (13.4).
 | `ramp({...same})` | Hidden fine steps (≤ 0.12 m) for collision + a `RampVisual` wedge for rendering. |
 | `barrier(min3, max3)` | Invisible, blocks players and grenades (not bullets or sight). |
 | `clip(min3, max3)` | Player clip: invisible, only the movement of players and bots collides with it (`SOLID.CLIP`; kind `barrier`). |
+| `opening({at3, axis, width, sill, head, thickness, surface, frame = 'city_concrete', clip = false, kind = 'window'})` | Registers a hand-carved hole (a `carve()` void + clip, never a wall opening) in `MapDef.openings`, so the client trim draws the same frame and bars round it that wall windows get. Cordon's shop panes are the first users. |
 | `trim(min3, max3, surface, {tint, sight})` | Visible detail nothing collides with. `sight: true` for one a player cannot see through (a canopy, a screen, a load): `finish()` adds a sight blocker of the same box. |
 | `cylinder(a3, b3, radius, surface, {tint, segs = 8, caps, omit = 0})` | Visual cylinder from `a` to `b`. Not collision: stored on `MapDef.rounds` and meshed by the client. `segs` is the quad count around the visible arc (4..24). `omit` radians, centred on world down, are left open (0 = a full tube). `caps` defaults on for a full tube and off when a wedge is omitted. |
 | `prop(type, x, y, z, yawDeg = 0, {variant, text, light})` → index | Catalogue prop. Colliding props rotate in 90° steps only. Default variant is a deterministic pick by position. Props with a `light` add a `LightDef` unless `light: false`. |

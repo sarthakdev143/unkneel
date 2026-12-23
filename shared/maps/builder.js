@@ -377,6 +377,28 @@ export class MapBuilder {
   }
 
   /**
+   * Register a hand-carved hole (a carve() void + clip, never a wall opening) in MapDef.openings,
+   * so the client trim draws the same frame and bars round it that wall windows get. `at` is the
+   * hole centre [x, y, z]; axis is the axis the wall runs along.
+   */
+  opening({ at, axis, width, sill, head, thickness, surface, frame = 'city_concrete', clip = false, kind = 'window' }) {
+    this._openings.push({
+      kind,
+      axis,
+      x: r3(this._tx(at[0])),
+      y: r3(at[1]),
+      z: r3(this._tz(at[2])),
+      width,
+      height: r3(head - sill),
+      thickness,
+      surface,
+      frame,
+      clip: !!clip,
+    });
+    return this;
+  }
+
+  /**
    * Decorative detail: drawn, but neither players nor bullets collide with it.
    * `sight: true` for a trim a player cannot see through (a canopy, a sheet, a load under a
    * tarp): finish() then adds a sight blocker of the same box (MapDef.sightBlockers), which
