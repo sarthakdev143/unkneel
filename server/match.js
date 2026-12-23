@@ -350,24 +350,15 @@ export class Match {
     };
   }
 
-  /** Release everything but the result (and the phase): the room may keep a finished match for its summary. */
-  dispose() {
-    // Mode-owned containers (CRITIQUE 24.3 residual) are attached after construction; empty them too.
-    const horde = this.horde;
-    if (horde) {
-      for (const a of horde.actors) a.route.clear();
-      horde.actors.length = 0;
-      horde.frames.length = 0;
-      horde.cues.length = 0;
-      horde.clouds.length = 0;
-      horde.rockets.length = 0;
-      horde.pendingHits.length = 0;
-      horde.pendingBlasts.length = 0;
-      horde.shotReveals.clear();
-      horde.life.clear();
-    }
-    if (this.zombies) this.zombies.pendingKinds.length = 0;
-    if (this.siteRot) this.siteRot.order.length = 0;
+  /**
+   * The result is out (the POST tick): release the brains and bodies the summary does not show,
+   * and stop the match stepping ever again. The ground stays as it lies for the end screen (6.4a,
+   * 6.8): the ammo boxes and the pose history are kept, so `getInfo()` and a late burst's rewind
+   * still see the match as it ended. Full teardown is `dispose()`.
+   */
+  finish() {
+    if (this.ended) return;
+    this.finished = true;
     for (const p of this.players.values()) clearPvsTarget(this, p);
     for (const p of this.players.values()) {
       try {
@@ -387,12 +378,42 @@ export class Match {
     this.scoreTable = [];
     this.blasts.length = 0;
     if (this.snapTables) this.snapTables.length = 0;
-    if (this.ammoDrops) this.ammoDrops.length = 0;
     this.sweeps.length = 0;
     this.spawnUsedAt.clear();
-    this.propHp.clear();
-    this.destroyedProps.clear();
-    this.history.clear();
+    this.ended = true;
+  }
+
+  /**
+   * Full teardown: `finish()`'s release, plus the containers a finished match keeps (ammo boxes,
+   * history, prop HP). A match that was `finish()`ed already keeps them: the room may still hold
+   * it for its summary, and a later `dispose()` (room destroy, a private room's `_closeMatch`)
+   * must not take the end screen's ground away.
+   */
+  dispose() {
+    const wasFinished = this.finished;
+    this.finish();
+    // Mode-owned containers (CRITIQUE 24.3 residual) are attached after construction; empty them too.
+    const horde = this.horde;
+    if (horde) {
+      for (const a of horde.actors) a.route.clear();
+      horde.actors.length = 0;
+      horde.frames.length = 0;
+      horde.cues.length = 0;
+      horde.clouds.length = 0;
+      horde.rockets.length = 0;
+      horde.pendingHits.length = 0;
+      horde.pendingBlasts.length = 0;
+      horde.shotReveals.clear();
+      horde.life.clear();
+    }
+    if (this.zombies) this.zombies.pendingKinds.length = 0;
+    if (this.siteRot) this.siteRot.order.length = 0;
+    if (!wasFinished) {
+      if (this.ammoDrops) this.ammoDrops.length = 0;
+      this.propHp.clear();
+      this.destroyedProps.clear();
+      this.history.clear();
+    }
     this.ended = true;
   }
 

@@ -62,6 +62,8 @@ export class History {
    * @param {Map<number, {hasEntity:boolean, state:any}>} players
    */
   record(time, players) {
+    // A clear() left no frames behind (Match.dispose): rebuild the ring, so recording never throws.
+    if (this.frames.length === 0) for (let i = 0; i < FRAMES; i++) this.frames.push(createFrame());
     this.head = (this.head + 1) % FRAMES;
     if (this.size < FRAMES) this.size++;
     const f = this.frames[this.head];
