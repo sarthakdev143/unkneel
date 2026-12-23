@@ -30,7 +30,6 @@ export const BOT_NAMES = Object.freeze([
   'Halvard', 'Mirov', 'Castellan', 'Ibarra', 'Tolliver', 'Nakoa', 'Greaves', 'Solveig', 'Ferro', 'Lindqvist', 'Adeyemi', 'Rourke',
 ]);
 
-const DIFFICULTIES = ['recruit', 'regular', 'veteran'];
 /** A brain that keeps throwing is handed back to the server, which benches it. */
 const MAX_FAULTS = 5;
 /** Fresh brains granted in one match before the server benches the bot for good. */
@@ -60,13 +59,15 @@ export function prepareBots(api) {
  * @returns {import('../../shared/types.js').BotBrain}
  */
 export function createBotBrain(api, playerId, difficulty) {
-  const tier = DIFFICULTIES.includes(difficulty) ? difficulty : 'regular';
-  let bot = new Bot(api, playerId, tier);
+  // No tier is invented here: in a live match the tier is validated room settings
+  // or a rating-derived tier, and anything else is a caller bug refused by
+  // getSkill in the Bot constructor (CRITIQUE 21.11).
+  let bot = new Bot(api, playerId, difficulty);
   let faults = 0;
   let recreations = 0;
   /** A fresh Bot behind the same wrapper: decisions restart, the seat does not idle out. */
   const recreate = () => {
-    bot = new Bot(api, playerId, tier);
+    bot = new Bot(api, playerId, difficulty);
     faults = 0;
     recreations++;
   };

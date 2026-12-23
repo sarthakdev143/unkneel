@@ -683,11 +683,13 @@ test('before the nav grid is ready the bot stands at spawn (like a joining playe
   clearNavCache();
 });
 
-test('odd input: unknown difficulty, events about strangers, dispose', () => {
+test('odd input: an unknown difficulty is refused, events about strangers, dispose', () => {
   const arena = createArena({ seed: 6 });
   arena.add(1, 0, SHOOTER.x, SHOOTER.z, EAST);
-  const brain = createBotBrain(arena.api, 1, /** @type {any} */ ('nightmare'));
-  assert.equal(brain.bot.difficulty, 'regular');
+  // A tier no room setting can carry (applyRoomSettings rejects it) is a caller
+  // bug: refused at the factory door, not seated as a regular (CRITIQUE 21.11).
+  assert.throws(() => createBotBrain(arena.api, 1, /** @type {any} */ ('nightmare')), /unknown bot difficulty: nightmare/);
+  const brain = createBotBrain(arena.api, 1, 'regular');
   arena.bodies.get(1).brain = brain;
   const out = brain.think(DT);
   assert.equal(brain.think(DT), out, 'the same object may be returned every call');
