@@ -308,10 +308,39 @@ export function createWindow() {
     ro.observe(win);
     ro.observe(list);
   }
-  // A focused line is kept clear of the faded edges.
+  // A focused line is kept clear of the faded edges — except under a pointer press: the press
+  // focuses its row between mousedown and mouseup, and scrolling then would move the row under
+  // the pointer (createSelection's rule), so the browser drops or retargets the click (a key
+  // near an edge, of a row low in the list). The reveal lands once the press is over, after its
+  // click, as the selection's repaint does.
+  let pressing = false;
+  let pendingLine = null;
+  let revealTimer = 0;
+  const onDown = () => {
+    pressing = true;
+  };
+  const onUp = () => {
+    if (!pressing) return;
+    pressing = false;
+    revealTimer = setTimeout(() => {
+      revealTimer = 0;
+      const line = pendingLine;
+      pendingLine = null;
+      if (line) reveal(line);
+    }, 0);
+  };
+  win.addEventListener('pointerdown', onDown, true);
+  const winTarget = typeof window !== 'undefined' ? window : null;
+  winTarget?.addEventListener('pointerup', onUp, true);
+  winTarget?.addEventListener('pointercancel', onUp, true);
   win.addEventListener('focusin', (e) => {
     const line = e.target instanceof Element ? e.target.closest(`[${LINE}]`) : null;
-    if (line) reveal(/** @type {HTMLElement} */ (line));
+    if (!line) return;
+    if (pressing) {
+      pendingLine = /** @type {HTMLElement} */ (line);
+      return;
+    }
+    reveal(/** @type {HTMLElement} */ (line));
   });
 
   /** Scrolls so `line` (and the line under it, its explanation) stands inside the window. */
@@ -344,6 +373,9 @@ export function createWindow() {
     dispose() {
       ro?.disconnect();
       if (frame) dropFrame(frame);
+      winTarget?.removeEventListener('pointerup', onUp, true);
+      winTarget?.removeEventListener('pointercancel', onUp, true);
+      if (revealTimer) clearTimeout(revealTimer);
     },
   };
 }

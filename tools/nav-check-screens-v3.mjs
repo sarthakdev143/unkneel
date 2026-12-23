@@ -391,71 +391,98 @@ if (isMain) {
           };
           requestAnimationFrame(tick);
         }).catch(() => {});
-        const died = await pm.waitForFunction(() => document.querySelector('.hud-death.is-on'), null, { timeout: waitMs(150000) }).then(
-          () => true,
-          () => false,
-        );
+        // A death window can expire before any painted frame lands inside it still dead (CI run
+        // 51439040210: the recorder's tail frame already sat 4 s past respawnAt, tuple correct —
+        // the kill snapshot drained a software frame late, so no frame existed in the
+        // intersection to judge, and the [L] press then landed on a respawned player, where it
+        // legitimately does nothing). That is the runner's frame cadence, not the board: a fresh
+        // death gets the same assertions (onboarding-check's retry), up to three windows each for
+        // the board-held judgement and the [L] press, and [L] is pressed only inside a window
+        // judged usable in-page, never at a player the server has already respawned.
+        const diedAt = () =>
+          pm.waitForFunction(() => document.querySelector('.hud-death.is-on'), null, { timeout: waitMs(150000) }).then(
+            () => true,
+            () => false,
+          );
+        const aliveAt = () =>
+          pm.waitForFunction(() => window.__unkneel?.ctx?.game?.getLocalView?.()?.alive === true, null, { timeout: waitMs(150000) }).then(
+            () => true,
+            () => false,
+          );
+        /** The next death after this life: alive first (the last window is over), then the card. */
+        const nextDeath = async () => (await aliveAt()) && (await diedAt());
+        const died = await diedAt();
         if (!died) results.push('SKIP  Death card: no death came in 150 s (the [L] path was not checked)');
         else {
           await sleep(500);
           // Holding the scoreboard while dead: the death card (which shows itself with visibility: visible)
           // steps back with the rest of the HUD; the chat stands over its scrim.
           const board = (down) => pm.evaluate((d) => window.__unkneel.ctx.events.emit('input:action', { action: 'scoreboard', down: d }), down);
-          await board(true);
-          // Judge the recorder's painted frames (armed above, before death), not live driver
-          // samples. The dead window is RESPAWN_DELAY (4 s of server time, shared/constants.js;
-          // respawnAt = ev.time + RESPAWN_DELAY*1000; the scoreboard does not hold the respawn,
-          // only the loadout board does, CONTRACT 9.12), and on software GL a frame spans
-          // 1.3-3.6 s: the waitForFunction wait (CI 50580742053) and the driver-side sample
-          // loop (CI 50589003934, d3ea5dee) both failed with the tuple settled but
-          // stillDead=false, because each evaluate round-trip queues behind a frame task, so by
-          // capture instant the respawn had passed — stillDead judged in-page at capture, so
-          // the sample was truthful but late; the settled tuple only exists for the few painted
-          // frames after the class flip (scoreboard.js update: held sets .hud-board.is-on and
-          // the root's is-board, hudBoard.css steps .hud-fade back), which no poll observes in
-          // time. The recorder runs in the game's own rAF cadence (the game re-registers its
-          // frame callback before running the frame, app.js onAnimationFrame, so a later-armed
-          // recorder reads that frame's post-update DOM) and stamps stillDead from the same
-          // tick's server clock (getServerTime = net.serverNow(), clockSync-slewed; respawnAt
-          // is server time, so the comparison is sound). Pass iff some recorded painted frame
-          // shows the settled tuple while stillDead — the deadLeft budget below stays the
-          // window definition, and the flush slack after it only waits for the recorder to
-          // deliver frames already judged in-page; it cannot widen the window.
-          const deadLeft = await pm.evaluate(() => {
-            const g = window.__unkneel.ctx.game;
-            const info = g.getDeathInfo?.();
-            return info ? info.respawnAt - g.getServerTime() : null;
-          }).catch(() => null);
-          const budget = Number.isFinite(deadLeft) && deadLeft > 0 ? Math.min(waitMs(8000), deadLeft) : 1;
-          const flushDeadline = Date.now() + budget + waitMs(8000);
-          let held = { tuple: '(no sample)', stillDead: false };
-          for (;;) {
-            const found = await pm.evaluate(() => {
-              const R = window.__navHoldFrames || [];
-              return R.find((f) => f.tuple === 'visible,hidden,hidden' && f.stillDead === true) || null;
+          const judgeBoardOnce = async () => {
+            await board(true);
+            // Judge the recorder's painted frames (armed above, before death), not live driver
+            // samples. The dead window is RESPAWN_DELAY (4 s of server time, shared/constants.js;
+            // respawnAt = ev.time + RESPAWN_DELAY*1000; the scoreboard does not hold the respawn,
+            // only the loadout board does, CONTRACT 9.12), and on software GL a frame spans
+            // 1.3-3.6 s: the waitForFunction wait (CI 50580742053) and the driver-side sample
+            // loop (CI 50589003934, d3ea5dee) both failed with the tuple settled but
+            // stillDead=false, because each evaluate round-trip queues behind a frame task, so by
+            // capture instant the respawn had passed — stillDead judged in-page at capture, so
+            // the sample was truthful but late; the settled tuple only exists for the few painted
+            // frames after the class flip (scoreboard.js update: held sets .hud-board.is-on and
+            // the root's is-board, hudBoard.css steps .hud-fade back), which no poll observes in
+            // time. The recorder runs in the game's own rAF cadence (the game re-registers its
+            // frame callback before running the frame, app.js onAnimationFrame, so a later-armed
+            // recorder reads that frame's post-update DOM) and stamps stillDead from the same
+            // tick's server clock (getServerTime = net.serverNow(), clockSync-slewed; respawnAt
+            // is server time, so the comparison is sound). Pass iff some recorded painted frame
+            // shows the settled tuple while stillDead — the deadLeft budget below stays the
+            // window definition, and the flush slack after it only waits for the recorder to
+            // deliver frames already judged in-page; it cannot widen the window.
+            const deadLeft = await pm.evaluate(() => {
+              const g = window.__unkneel.ctx.game;
+              const info = g.getDeathInfo?.();
+              return info ? info.respawnAt - g.getServerTime() : null;
             }).catch(() => null);
-            if (found) {
-              held = found;
-              break;
-            }
-            if (Date.now() >= flushDeadline) break;
-            // A recorded frame past respawn is the last dead frame there will be (after the
-            // spawn, death info is gone and the recorder pushes nothing): no hit is coming.
-            const tail = await pm.evaluate(() => (window.__navHoldFrames || []).at(-1) || null).catch(() => null);
-            if (tail?.deadLeft !== null && tail?.deadLeft <= 0) {
-              // Final find: a hit frame may have been pushed between the poll and the tail read.
-              const last = await pm.evaluate(() => {
+            const budget = Number.isFinite(deadLeft) && deadLeft > 0 ? Math.min(waitMs(8000), deadLeft) : 1;
+            const flushDeadline = Date.now() + budget + waitMs(8000);
+            let held = { tuple: '(no sample)', stillDead: false };
+            for (;;) {
+              const found = await pm.evaluate(() => {
                 const R = window.__navHoldFrames || [];
                 return R.find((f) => f.tuple === 'visible,hidden,hidden' && f.stillDead === true) || null;
               }).catch(() => null);
-              held = last || tail;
-              break;
+              if (found) {
+                held = found;
+                break;
+              }
+              if (Date.now() >= flushDeadline) break;
+              // A recorded frame past respawn is the last dead frame there will be (after the
+              // spawn, death info is gone and the recorder pushes nothing): no hit is coming.
+              const tail = await pm.evaluate(() => (window.__navHoldFrames || []).at(-1) || null).catch(() => null);
+              if (tail?.deadLeft !== null && tail?.deadLeft <= 0) {
+                // Final find: a hit frame may have been pushed between the poll and the tail read.
+                const last = await pm.evaluate(() => {
+                  const R = window.__navHoldFrames || [];
+                  return R.find((f) => f.tuple === 'visible,hidden,hidden' && f.stillDead === true) || null;
+                }).catch(() => null);
+                held = last || tail;
+                break;
+              }
+              await sleep(250);
             }
-            await sleep(250);
-          }
-          if (held.tuple === '(no sample)') {
-            const tail = await pm.evaluate(() => (window.__navHoldFrames || []).at(-1) || null).catch(() => null);
-            if (tail) held = tail;
+            if (held.tuple === '(no sample)') {
+              const tail = await pm.evaluate(() => (window.__navHoldFrames || []).at(-1) || null).catch(() => null);
+              if (tail) held = tail;
+            }
+            return held;
+          };
+          let held = { tuple: '(no sample)', stillDead: false };
+          for (let attempt = 0; attempt < 3; attempt++) {
+            held = await judgeBoardOnce();
+            if (held.tuple === 'visible,hidden,hidden' && held.stillDead === true) break;
+            await board(false);
+            if (attempt < 2 && !(await nextDeath())) break;
           }
           // Stop the recorder before releasing the hold, so its per-frame re-assert cannot undo it.
           await pm.evaluate(() => (window.__navHoldStop = true)).catch(() => {});
@@ -464,10 +491,24 @@ if (isMain) {
           await sleep(300);
           // The killcam plays over the death (the card steps aside with the rest of the HUD while
           // it runs), so the button is not there to click: [L] is the way in, as the card's own
-          // prompt says, and opening the board holds the respawn.
-          await pm.keyboard.press('KeyL');
-          await sleep(500);
-          const over = await pm.evaluate(() => [window.__unkneel.ctx.shell.getPanel(), document.querySelector('.sh-loadout')?.dataset.ground]);
+          // prompt says, and opening the board holds the respawn. Pressed only inside a window
+          // judged usable in-page (card on, respawn still ahead): if this death's window already
+          // expired above, the next death gets the press instead of a respawned player.
+          let over = ['', ''];
+          for (let attempt = 0; attempt < 3; attempt++) {
+            const usable = await pm
+              .evaluate(() => {
+                const g = window.__unkneel.ctx.game;
+                const info = g.getDeathInfo?.();
+                return !!info && info.respawnAt > g.getServerTime() && !!document.querySelector('.hud-death.is-on');
+              })
+              .catch(() => false);
+            if (!usable && !(await nextDeath())) break;
+            await pm.keyboard.press('KeyL');
+            await sleep(500);
+            over = await pm.evaluate(() => [window.__unkneel.ctx.shell.getPanel(), document.querySelector('.sh-loadout')?.dataset.ground]);
+            if (over[0] === 'loadout' && over[1] === 'match') break;
+          }
           check('Death card: [L] Change loadout opens the loadout over the match', over[0] === 'loadout' && over[1] === 'match', over.join(' / '));
           const primary = await pm.evaluate(() => window.__unkneel.ctx.game.getLoadout()?.primary);
           check('Death card: the loadout opens on the primary in use', (await md.active()) === primary, `${await md.active()} / ${primary}`);
