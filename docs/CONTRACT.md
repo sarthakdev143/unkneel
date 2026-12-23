@@ -3526,7 +3526,7 @@ Node ≥ 20, one process. `PORT` env (default 3000). `npm start` = `node server/
 | `server/matchStats.js` | `weaponTally(p, id)`, `startLife(match, p)`, `endLife(match, p)`, `aliveMsOf(match, p)`, `weaponRows(p) -> WeaponStat[]`: the Match report's counters (time alive in the live phase; per weapon kills, shots, hits, headshots, damage), moved on events only (6.3, PROTOCOL 16) |
 | `server/combat.js` | `resolveShot(match, shooter, shot, rewindTime)`, `resolveMelee(match, attacker, rewindTime)`, `spawnProjectile(match, thrower, throwAction)` (`launchProjectile`), `stepProjectiles(match, dt)` (`stepProjectile` of 5.8 for each, then the outcomes of 6.3 step 4), `applyDamage(match, victim, attackerId, amount, cause, zone, px, py, pz, sx, sy, sz)` |
 | `server/deathDrop.js` | `deathDropHeight(match, state, lift) -> number`: where a server-owned drop rests after a death (the ledge-safe rule of 6.4a, the ammo boxes' rule) |
-| `server/ammoDrops.js` | `ammoDropsFor(modeId) -> [] \| null`, `dropAmmo(match, victim)`, `stepAmmoDrops(match)`, `ammoDropsInfo(match) -> Array<{id, x, y, z}>`: the ammo boxes of 6.4a (drop list, walk-over pickup, expiry) |
+| `server/ammoDrops.js` | `ammoDropsFor(modeId) -> [] \| null`, `dropAmmo(match, victim[, tier])`, `stepAmmoDrops(match)`, `ammoDropsInfo(match) -> Array<{id, x, y, z}>`: the ammo boxes of 6.4a (drop list, walk-over pickup, expiry; Graveyard's tiered zombie drops of 6.12 ride the same list and wire) |
 | `server/history.js` | `class History { record(time, players), sample(playerId, time, out: {x, y, z, crouchT, yaw, lean, alive}) -> boolean }` — ring of `HISTORY_MS` (60 ticks); `yaw` is interpolated the short way round (`lerpAngle`), `lean` linearly |
 | `server/spawns.js` | `pickSpawn(match, player) -> Spawn` — maximise distance to the nearest living enemy, reject spawns an enemy can see (`world.sightLine` from its eye to the spawn's eye or chest: a sight blocker hides a spawn as a wall does) or that are within 8 m of one, in TDM use the player's team list, never reuse a spawn used in the last 2 s, deterministic via `match.random()` |
 | `server/modes/classic.js` | `export const classic` = CLASSIC (6.4): a 6v6 team deathmatch with **no rounds**. `{ id: 'tdm', hasTeams: true, assignTeam(room, roomPlayer) -> TeamId, isEnemy(a, b) (two `PlayerState`s: `id` and `team`), spawnList(mapDef, team) -> Spawn[] (the team's own spawns), onKill(match, killer, victim, cause) (the kill is the score: the side's kills go on `match.teamScores`, and the killer's own kills on its row), scoreOf(player) -> number (the player's points), getWinner(match) -> { done, reason, draw, winnerTeam, winnerId } }`: the first side to `SCORE_LIMITS.tdm` **kills** (50 by default) takes the match; at the match's clock the side ahead takes it, a level score is a draw. |
@@ -3977,13 +3977,20 @@ Budget: `Match.step` ≤ 2 ms for 12 players (bots included) on a mid-range CPU.
 
 **PROTOCOL 19.** A kill by another player leaves an ammo box where the body fell, and the first
 living player in reach takes one magazine of reserve for the gun in its hands. Server-owned; the simulation never sees a box.
+In **Graveyard** (6.12) a zombie's death also rolls a box, by kind tier — the in-flow answer to a
+run that would otherwise end with everyone on the knife — and the box's tier stays server-side:
+the wire carries no tier, so the client renders every box identically.
 
 - **Which kills.** `killPlayer` (6.4) calls `dropAmmo` when it has a `killer` (another player: no
   suicide, no `fall`, no `world`, no grenade whose owner left the match) and the mode owns a box
   list (`match.ammoDrops`, set by `ammoDropsFor(mode.id)`): **Classic**, **Deathmatch** and
   **Stronghold**. **Demolition** has no list: the bomb lies where its carrier fell (6.10), and a box
-  there would be a second thing on the ground.
-- **Where.** The victim's death position, at `deathDropHeight(match, state, AMMO_DROP_LIFT)` (0.12 m
+  there would be a second thing on the ground. **Graveyard** has a list too: `onZombieKilled`
+  (`server/modes/zombies.js`) rolls `ZOMBIE_AMMO_DROP_TABLE[a.kind]` from `match.random()` on
+  every settled zombie death — shambler 10%, sprinter 15%, bloater 35%, phantom 30%, screamer
+  50%, undertaker 100% — except a nuke's settled kills, which roll nothing (the flags that
+  suppress their scrap suppress the roll; the buyer is already paid).
+- **Where.** The victim's (in Graveyard, the zombie's) death position, at `deathDropHeight(match, state, AMMO_DROP_LIFT)` (0.12 m
   above the surface; `server/deathDrop.js`, the ledge-safe height rule). A death
   beyond `AMMO_DROP_CAP` (16) live boxes drops the oldest first, with its `ammoend`.
 - **Collecting.** Once a tick, after the mode's own step and only while `phase === LIVE` (as the dog
@@ -3993,7 +4000,9 @@ living player in reach takes one magazine of reserve for the gun in its hands. S
   The payout is `min(magSize, 2 × weapon.reserve − reserve[slot])` **reserve rounds** (never into the
   magazine): a box may lift a gun to twice its spawn reserve, so a player who has just spawned (a
   full reserve) still gets the magazine. At that ceiling a box adds nothing and is left for someone
-  else, so a box is consumed only when it adds rounds.
+  else, so a box is consumed only when it adds rounds. A Graveyard box pays its tier instead:
+  `mags` magazines (`min(mags × magSize, …)` above — shamblers and sprinters 1, bloater, phantom
+  and screamer 2), and the Undertaker's box pays `full`: the whole way to the ceiling.
 - **Expiry.** A box older than `AMMO_DROP_LIFE_MS` (30 s) is removed with `ammoend`. A mid-match
   joiner receives the live boxes in `matchStart.ammoDrops` (id, x, y, z).
 - **Wire.** `ammo` (19) on the drop, `ammotake` (20) with the collector, gun slot and rounds, and
@@ -4625,7 +4634,7 @@ own points stay on the Pts column.
   every player's `roundScore` is cleared. The round's **leftovers go with it**: in Demolition the bomb
   is the round's, and the next round gives it a new carrier and clears the plant and the defuse
   (`assignCarrier`), so nothing of the last round is carried into this one. (Its kills leave no ammo
-  box (6.4a) - the box belongs to the three modes that have no break.) A round that won the match has no break, so its ground stays as it
+  box (6.4a) - in Demolition the bomb lies where the carrier fell instead.) A round that won the match has no break, so its ground stays as it
   lies for the end screen. The round's **number** (`match.round`) goes up when the
   round opens, never when it is scored: the number on the wire is the round in play.
 - **It is fought** while the phase is `LIVE`, with the round's clock running.
@@ -4911,7 +4920,12 @@ HP-by-party factor. At wave ≥ 5 the kind floors apply on top of `rollKind`'s u
 every 10th reserve is a screamer, every 8th a bloater. The boss trigger is unchanged (one
 undertaker per wave divisible by 5, as reserves run out). Kind bodies: shambler/sprinter/phantom/
 screamer 0.70 × 1.80 m, bloater 0.84 × 1.80 m, undertaker 0.84 × 2.20 m — every authored door is
-≥ 1.8 m wide with head ≥ 2.45 m so the boss fits the map it haunts.
+≥ 1.8 m wide with head ≥ 2.45 m so the boss fits the map it haunts. Zombie deaths leave ammo
+boxes by kind tier (6.4a, `ZOMBIE_AMMO_DROP_TABLE`): the common kinds a one-magazine box on a
+small chance, the elite kinds (bloater, phantom, screamer) two magazines on a larger one, and
+the undertaker a guaranteed full top-up — so a long wave feeds the survivors' guns from its own
+dead, and the vending machine's ammo refill (costing scrap and a trip) stays the bought option,
+not the only one. A nuke's settled kills roll nothing.
 
 **Rooms.** Graveyard plays only on the graveyard map, private and botless: `applyRoomSettings` fills the map, zeroes an inherited `botCount` when the mode changes without one, refuses `isPublic: true` and any `botCount > 0` (`botCount: Graveyard has no bots`), and a `zombies` Quick Play room carries no bots. Its score limit and time limit are fixed at 0 (a patched value is refused as out of range for the mode or overwritten to 0). The lobby's Match setup hides the Map, Score limit, Time limit, Bots, Bot skill and Visibility rows in Graveyard (the mode strip is the one control that still applies); the room line reads "No bots" and the mode brief says "no bots".
 

@@ -6,7 +6,7 @@ import { createHarness } from '../server/testkit.js';
 import { testAccounts } from '../server/accounts/testkit.js';
 import { XP } from '../server/accounts/rules.js';
 import { initMaps } from '../shared/maps/index.js';
-import { PHASE, TEAM, ZONE, PREROUND_MS, SPAWN_PROTECTION, BUTTON, ZOMBIE_CUES, DOWNED_BLEED_MS, REVIVED_HEALTH } from '../shared/constants.js';
+import { PHASE, TEAM, ZONE, PREROUND_MS, SPAWN_PROTECTION, BUTTON, ZOMBIE_CUES, DOWNED_BLEED_MS, REVIVED_HEALTH, ZOMBIE_AMMO_DROP_TABLE } from '../shared/constants.js';
 import { spawnActor, damageZombie } from '../server/zombies.js';
 import { applyDamage } from '../server/combat.js';
 import { buyVending, waveReserves, spawnIntervalMs, bossHpMult } from '../server/modes/zombies.js';
@@ -145,6 +145,87 @@ test('combat credit: a gun kill pays the ledger once, headshot pays more', async
   assert.equal(me.survival.scrap, 65, '25 body + 40 headshot total');
   assert.equal(damageZombie(h.match, z2, me.id, 100, ZONE.TORSO, 'kr7'), 0, 'the dead settle once');
   assert.equal(me.survival.kills, 2);
+});
+
+test('zombie drops: the table by kind, a shambler roll gates its box, pickup pays one magazine', async () => {
+  assert.deepEqual(ZOMBIE_AMMO_DROP_TABLE, {
+    shambler: { chance: 0.1, mags: 1, full: false },
+    sprinter: { chance: 0.15, mags: 1, full: false },
+    bloater: { chance: 0.35, mags: 2, full: false },
+    phantom: { chance: 0.3, mags: 2, full: false },
+    screamer: { chance: 0.5, mags: 2, full: false },
+    undertaker: { chance: 1, mags: 0, full: true },
+  });
+  const h = setup(2);
+  const [a] = h.clients;
+  const me = h.player(a);
+  assert.ok(Array.isArray(h.match.ammoDrops), 'Graveyard owns its ammo boxes');
+  const kill = (kind, roll, dx) => {
+    h.match.random = () => roll;
+    const z = spawnActor(h.match, kind, me.state.x + dx, me.state.y, me.state.z, 1);
+    const at = { x: z.x, y: z.y, z: z.z };
+    damageZombie(h.match, z, me.id, 99999, ZONE.TORSO, 'kr7');
+    return at;
+  };
+  const standOn = (box) => {
+    const s = me.state;
+    s.x = box.x; s.y = box.y - 0.9; s.z = box.z;
+    s.vx = 0; s.vy = 0; s.vz = 0; s.onGround = true;
+    s.health = 100; s.downed = false;
+  };
+  kill('shambler', 0.99, 3);
+  assert.equal(h.match.ammoDrops.length, 0, 'a roll above the shambler chance drops nothing');
+  const at = kill('shambler', 0, 3);
+  assert.equal(h.match.ammoDrops.length, 1, 'a roll inside the chance drops one box');
+  const box = h.match.ammoDrops[0];
+  assert.equal(box.x, at.x, 'at the zombie, not the killer');
+  assert.equal(box.z, at.z);
+  assert.equal(box.y, at.y + 0.12, 'resting on the ground where it fell');
+  assert.ok(h.match.events.some((e) => e.type === 'ammo' && e.id === box.id), 'the existing ammo event announces it');
+  const s = me.state;
+  const def = WEAPONS[s.weapons[s.slot]];
+  s.reserve[s.slot] = def.reserve - def.magSize;
+  standOn(box);
+  h.run(0.1);
+  assert.equal(h.match.ammoDrops.length, 0, 'the box is taken');
+  assert.equal(s.reserve[s.slot], def.reserve, 'a shambler box pays one magazine');
+  const take = a.events.filter((e) => e.type === 'ammotake').at(-1);
+  assert.ok(take && take.rounds === def.magSize && take.by === me.id, 'the take is announced with its rounds');
+});
+
+test('zombie drops: an elite pays two magazines and the Undertaker always drops a full box', async () => {
+  const h = setup(2);
+  const [a] = h.clients;
+  const me = h.player(a);
+  const kill = (kind, roll, dx) => {
+    h.match.random = () => roll;
+    const z = spawnActor(h.match, kind, me.state.x + dx, me.state.y, me.state.z, 1);
+    damageZombie(h.match, z, me.id, 99999, ZONE.TORSO, 'kr7');
+  };
+  const standOn = (box) => {
+    const s = me.state;
+    s.x = box.x; s.y = box.y - 0.9; s.z = box.z;
+    s.vx = 0; s.vy = 0; s.vz = 0; s.onGround = true;
+    s.health = 100; s.downed = false;
+  };
+  kill('bloater', 0.99, 3);
+  assert.equal(h.match.ammoDrops.length, 0, 'a bloater roll above its chance drops nothing');
+  kill('bloater', 0, 3);
+  assert.equal(h.match.ammoDrops.length, 1, 'a bloater inside its chance drops');
+  const s = me.state;
+  const def = WEAPONS[s.weapons[s.slot]];
+  s.reserve[s.slot] = 0;
+  standOn(h.match.ammoDrops[0]);
+  h.tick();
+  assert.equal(s.reserve[s.slot], def.magSize * 2, 'an elite box pays two magazines');
+  kill('undertaker', 0.99, 5);
+  assert.equal(h.match.ammoDrops.length, 1, 'the Undertaker drops even on the worst roll');
+  s.reserve[s.slot] = def.reserve;
+  standOn(h.match.ammoDrops[0]);
+  h.run(0.1);
+  assert.equal(s.reserve[s.slot], def.reserve * 2, 'a full box tops the reserve up to twice spawn reserve');
+  const take = a.events.filter((e) => e.type === 'ammotake').at(-1);
+  assert.ok(take && take.rounds === def.reserve, 'the take reports the full top-up');
 });
 
 test('a scripted shot damages a rewound actor and credits the kill', async () => {
