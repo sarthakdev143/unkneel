@@ -1,12 +1,14 @@
 // The bots' weapon roles: every gun in the catalogue has a row of its own.
 //
-// A gun with no row falls back on the KR-7's, so the bots fight a 12-gauge like
-// an assault rifle: they hold at rifle range, they do not push, and the shotgun's
-// whole reason to exist is lost. This file keeps that from happening again.
+// A gun with no row used to fall back on the KR-7's, so the bots fought a 12-gauge
+// like an assault rifle: they held at rifle range, they did not push, and the
+// shotgun's whole reason to exist was lost. Now an unrowed gun (and a typoed
+// difficulty) is refused loudly at the lookup, and this file keeps every gun rowed.
 import test from 'node:test';
 import assert from 'node:assert/strict';
 import { WEAPON_IDS, WEAPONS } from '../shared/weapons.js';
-import { ROLES, getRole, deriveRole } from '../server/bots/skill.js';
+import { ROLES, SKILLS, getRole, getSkill, deriveRole } from '../server/bots/skill.js';
+import { createBotBrain } from '../server/bots/index.js';
 
 test('every gun has a row of its own: no gun falls back on another gun\'s role', () => {
   for (const id of WEAPON_IDS) {
@@ -103,4 +105,23 @@ test('the derived roles equal the authored table: the derivation changed no feel
     const role = ROLES[id];
     assert.deepEqual([role.near, role.ideal, role.far, role.adsFrom], [near, ideal, far, adsFrom], `${id} distances`);
   }
+});
+
+test('a typoed difficulty is refused, not quietly played as regular (CRITIQUE 21.11)', () => {
+  for (const tier of ['recruit', 'regular', 'veteran']) {
+    assert.equal(getSkill(tier), SKILLS[tier], `${tier} is its own row`);
+  }
+  assert.throws(() => getSkill('veteren'), /unknown bot difficulty: veteren/, 'a typo must not become a regular bot');
+});
+
+test('an unrowed weapon is refused, not fought with the KR-7 role (CRITIQUE 21.5 mirror)', () => {
+  assert.throws(() => getRole('railgun'), /unknown weapon role: railgun/, 'a gun with no row must stop the lookup, not borrow a rifle');
+});
+
+test('the brain factory refuses an unknown difficulty at the door (CRITIQUE 21.11)', () => {
+  // The room's own settings are validated upstream, so in a live match the tier is
+  // always one of the three; the factory is the last door for every other caller
+  // (the tuning harness included), and a typo there must not silently seat regulars
+  // under the name the caller asked for. It throws before touching the api.
+  assert.throws(() => createBotBrain({}, 1, 'nightmare'), /unknown bot difficulty: nightmare/);
 });

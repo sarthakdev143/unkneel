@@ -81,7 +81,11 @@ export const SKILLS = Object.freeze({
 
 /** @param {string} difficulty @returns {Skill} */
 export function getSkill(difficulty) {
-  return SKILLS[difficulty] || SKILLS.regular;
+  // An unknown tier is a caller bug (room settings are validated upstream): refuse
+  // it rather than seating regulars under the name asked for (CRITIQUE 21.11).
+  const skill = SKILLS[difficulty];
+  if (!skill) throw new RangeError(`unknown bot difficulty: ${difficulty}`);
+  return skill;
 }
 
 /**
@@ -158,5 +162,10 @@ export const ROLES = Object.freeze(
 
 /** @param {string} weaponId @returns {WeaponRole} */
 export function getRole(weaponId) {
-  return ROLES[weaponId] || ROLES.kr7;
+  // The mirror of getSkill: an unrowed gun is a missing tune, not a rifle. Every
+  // catalogue gun has a row (bots-roles.test.js); a new one must get its own
+  // before any bot is fought with it (CRITIQUE 21.5 mirror).
+  const role = ROLES[weaponId];
+  if (!role) throw new RangeError(`unknown weapon role: ${weaponId}`);
+  return role;
 }
