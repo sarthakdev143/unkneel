@@ -64,7 +64,7 @@ const SHOT_MS = SOFTWARE ? 240000 * SLOW : 30000;
 // The sim is authoritative on its own clock, but a software page's frame backlog starves the shared sim
 // it also runs (prediction) and the state reads come back seconds late: the wall budgets scale there.
 const TIMEOUT_MS = Math.max(60, Number(flag(process.argv, 'timeout', 360))) * 1000;
-// Software scaled-wait maxima at --slow 3 sum to ~1479 s (A live 150, B load/live 120, picker 10, room 30,
+// Software scaled-wait maxima at --slow 3 sum to ~2199 s (A live 150, B load/live 120, press 120x2, picker 10, room 30,
 // HUD 20, wave live 15, sees 8, planner 30, spawns 30, melee walk 70, damage settle 10; READ_MS and the
 // unscaled selector 60/90 not counted). That is the checks' floor only: the goto 120×2, the per-page
 // actionability default 30 and every capture (SHOT_MS 240) scale on top, and six captures precede the damage
@@ -329,14 +329,17 @@ async function waitZombieRoom(ms) {
  * a later main-thread yield and the slice had already discarded its result, while every following
  * slice timed out the same way behind yields further apart than the slice. One outstanding probe
  * also keeps the JOIN ordering the queue used to provide: no later probe exists to fire after a
- * pressed one (and a pressed JOIN reads disabled/pending anyway, panelRoom.js:132). The budget is
- * unchanged (the scaled 30 s the replaced page.click carried), the press is unchanged, and the
- * caller's downstream wait stays the verdict. A timeout throws the last probe (or that no evaluate
+ * pressed one (and a pressed JOIN reads disabled/pending anyway, panelRoom.js:132). The press is
+ * unchanged and the caller's downstream wait stays the verdict, but the budget is the file's goto /
+ * B-live class (120 s base, scaled), not the replaced click's 30 s: run 51439040210 starved B's main
+ * thread beside live A for the whole scaled 90 s (no evaluate answered, 3 checks already passed),
+ * while goto below and B_LIVE_MS already budget a software page beside a live sibling at 120 s.
+ * A timeout throws the last probe (or that no evaluate
  * ever answered), so the next failure names the selector's actual state.
  */
 async function pressWhenReady(page, selector) {
   await page.bringToFront().catch(() => {});
-  const budgetMs = waitMs(30000);
+  const budgetMs = waitMs(120000);
   const until = Date.now() + budgetMs;
   let probe = null;
   const SPENT = {};
