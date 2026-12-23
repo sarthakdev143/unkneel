@@ -1734,6 +1734,30 @@ test('scoreboard: shown while Tab is held, teams by relationship, FFA as one tab
   h.ok();
 });
 
+test('scoreboard: on touch a tap toggles it open and closed; keyboard still holds', opts, () => {
+  const h = harness();
+  let device = 'touch';
+  h.ctx.input.getDevice = () => device;
+  // A tap is the touch button's down edge then its release edge, back to back.
+  const tap = () => {
+    h.emit(EV.INPUT_ACTION, { action: 'scoreboard', down: true });
+    h.emit(EV.INPUT_ACTION, { action: 'scoreboard', down: false });
+    h.frames(1);
+  };
+  tap();
+  assert.ok(h.has('hud-board', 'is-on'), 'a touch tap opens the board and its release leaves it open');
+  tap();
+  assert.ok(!h.has('hud-board', 'is-on'), 'the next touch tap closes it');
+  device = 'kbm';
+  h.emit(EV.INPUT_ACTION, { action: 'scoreboard', down: true });
+  h.frames(1);
+  assert.ok(h.has('hud-board', 'is-on'), 'keyboard: held key shows the board');
+  h.emit(EV.INPUT_ACTION, { action: 'scoreboard', down: false });
+  h.frames(1);
+  assert.ok(!h.has('hud-board', 'is-on'), 'keyboard: releasing the key hides it again');
+  h.ok();
+});
+
 test('click to resume: derived from input mode and panel, asks for the pointer inside the click', opts, () => {
   const h = harness();
   const resume = h.el('hud-resume');
