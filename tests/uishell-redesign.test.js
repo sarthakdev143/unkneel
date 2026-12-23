@@ -521,7 +521,7 @@ test('menu: the flyover plays while the home screen shows, rests under a full-sc
 
 // Home v3 (2026-11-20, the Pause's language): PLAY alone at title size, then the other doors as a
 // text list; who you are top right; today's challenges a quiet corner. The rest of the walk (keys.js
-// and the d-pad) is pinned in tests/uishell-home-lobby-v3.
+// and the d-pad) is pinned in tests/uishell-home-lobby.test.js.
 test('menu: PLAY first, then the grid, then the corner\'s chip (Profile) and gear (Settings); each opens its door', domOpts, async () => {
   await withScreenDom(async () => {
     const { screen, opened } = await menuFixture();
@@ -583,7 +583,7 @@ test('menu: the arrows cross from the grid to the corner and back, in the captur
 });
 
 // The pad and the keys walk Home through these mechanisms; the real browser run is
-// tools/nav-check-home-lobby.mjs and the keys.js walk is tests/uishell-home-lobby-v3.
+// tools/nav-check-home-lobby.mjs and the keys.js walk is tests/uishell-home-lobby.test.js.
 test('menu keys: no text field on Home to trap a pad; a disabled control is stepped over; Esc cancels a search with the ✕\'s sound', domOpts, async () => {
   await withScreenDom(async (dom) => {
     const { screen } = await menuFixture();
@@ -618,7 +618,7 @@ test('menu keys: the walk is registered in the capture phase', () => {
 
 // Review of phase 1 (2026-11-19): a gamepad was trapped in the code field, Profile was off the
 // arrow walk and the lobby opened on Leave room. The lobby's first control and its room column are
-// checked through the real keys.js walk in tests/uishell-home-lobby-v3; the keys themselves here:
+// checked through the real keys.js walk in tests/uishell-home-lobby.test.js; the keys themselves here:
 test('keys: Tab steps on from a field outside the Tab order, Left / Right step past text fields, a cycler keeps Left / Right, views name their first control', domOpts, async () => {
   const { installDom } = await import('./support/v3dom.js');
   const { createKeys } = await import('../client/src/ui/shell/keys.js');

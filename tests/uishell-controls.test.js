@@ -32,4 +32,4 @@ test('tabs: a vertical strip (the pages’ category lists) also steps with Up / 
     dom.restore();
   }
 });
-// (The four-column layout test is gone: B12 made the page one category at a time; tests/uishell-ux-b.test.js pins the grouping.)
+// (The four-column layout test is gone: B12 made the page one category at a time; tests/uishell-ux-journey.test.js pins the grouping.)

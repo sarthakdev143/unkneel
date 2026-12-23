@@ -3,7 +3,7 @@
 // (under the buttons on a narrow window) is a report with four tabs, SUMMARY · MEDALS · WEAPONS · SCOREBOARD,
 // SUMMARY first; it never goes, it stands complete under reduced motion, and the left column's buttons
 // stay live from the first frame. Only what the server records (ResultRow, PROTOCOL 16). Runs the screen
-// on the small DOM of tests/support/v3dom.js, as tests/uishell-postmatch-v3 does.
+// on the small DOM of tests/support/v3dom.js, as tests/uishell-postmatch-debrief.test.js does.
 import { canStubCss } from './support/cssStub.js';
 import { test } from 'node:test';
 import assert from 'node:assert/strict';

@@ -85,7 +85,7 @@ test('one source of truth: no client module reads the URL\'s offline flag or Tra
   assert.deepEqual(offenders, [], 'read ctx.session instead');
   // Kept as source pins: a removed debug URL / page load leaves no behaviour to drive from a module test.
   // The behaviour is driven where the harnesses live: screenMenu's Training tile emits UI_TRAINING and
-  // never assigns a URL (tests/uishell-home-lobby-v3.test.js), and the app opens Training in the page
+  // never assigns a URL (tests/uishell-home-lobby.test.js), and the app opens Training in the page
   // with no page load and no address (tests/core-app.test.js).
   const menu = readFileSync(join(ROOT, 'client/src/ui/shell/screenMenu.js'), 'utf8');
   assert.doesNotMatch(menu, /location\.assign|offline=1/, 'TRAINING is an intent (UI_TRAINING), never a page load');

@@ -1,7 +1,7 @@
 // Screens v4 "clean" (CONTRACT 7.1, 9.12, 9.13): the pieces Home's tiles open (the Challenges and
 // Private room dialogs), the identity slots (one logo mark, one wordmark, one icon set, one motif
-// variable) and the pure helpers behind them. Home itself is pinned in uishell-home-lobby-v3, the
-// Debrief in uishell-postmatch-v3, boot in boot-splash and core-app.
+// variable) and the pure helpers behind them. Home itself is pinned in uishell-home-lobby, the
+// Debrief in uishell-postmatch-debrief, boot in boot-splash and core-app.
 import { canStubCss } from './support/cssStub.js';
 import { createSessionKind, TRAINING_FAILED } from '../client/src/core/sessionKind.js';
 import { test } from 'node:test';
@@ -192,7 +192,7 @@ test('a nameless player has one generated callsign a visit: Home\'s chip, the Pr
   const name = visitCallsign();
   assert.match(name, /^Operator-\d{4}$/);
   assert.equal(visitCallsign(), name, 'the same name every time it is asked for');
-  // Home's chip shows it (uishell-home-lobby-v3) and the Private room saves it (the test above).
+  // Home's chip shows it (uishell-home-lobby) and the Private room saves it (the test above).
   await withPanel(createProfilePanel, { profile: null }, ({ panel, store }) => {
     store.callsign = '';
     panel.show();

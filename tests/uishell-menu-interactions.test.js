@@ -4,8 +4,8 @@
 // its handler repaints what was pressed; the Pause opens with a toggle and Esc answering its question
 // says back; the lobby's Esc, its match setup and its chat; CREATE ROOM busy on its way; and the sheets'
 // small motions (the shared press, the fades, the Debrief's unlock line, the underline and the key
-// settle). Settings and Controls are in uishell-settings-v3-panels, the Debrief's unlock in
-// uishell-postmatch-v3, Profile in uishell-profile-v3, the HUD's chat in hud-widgets, F9 in
+// settle). Settings and Controls are in uishell-settings-panels, the Debrief's unlock in
+// uishell-postmatch-debrief, Profile in uishell-profile-panel, the HUD's chat in hud-widgets, F9 in
 // netplay-gunfeel.
 import { canStubCss } from './support/cssStub.js';
 import { test } from 'node:test';

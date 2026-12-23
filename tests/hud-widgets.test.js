@@ -3512,7 +3512,7 @@ test('the clean HUD look: its own palette, no plates, no key caps, corner shadin
   for (const corner of ['tl', 'tr', 'bl', 'br']) assert.match(hudRule('hud.css', `.hud-scrim--${corner}`), /background:\s*radial-gradient\(/, `corner shading ${corner}`);
   // Behaviour, not the loop's source text (Tier 6.1): the four corner scrims are built,
   // and the top centre gets none (polish 5: a soft oval there read as a smudge on a bright
-  // sky; its text carries the outline instead — tests/uishell-polish-5).
+  // sky; its text carries the outline instead — tests/uishell-first-session.test.js).
   const h = harness();
   h.frames(1);
   for (const corner of ['tl', 'tr', 'bl', 'br']) {

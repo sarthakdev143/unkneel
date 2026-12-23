@@ -173,7 +173,7 @@ test('B2: the pointer moves the focus like the keyboard (one selection); every c
 // ------------------------------------------------------------------- B3 ---
 test('B3: Home never mentions the server or sign-in while all is well, configured or not', opts, async () => {
   // B3's claim: nothing to fix, nothing said. A played guest is told sign-in keeps progress
-  // everywhere (the later guest-honesty line, pinned in uishell-home-lobby-v3) — that guest is
+  // everywhere (the later guest-honesty line, pinned in uishell-home-lobby.test.js) — that guest is
   // not "all is well", so B3 runs on an account and a fresh guest, who get no such line.
   const profiles = [
     { ...GUEST, kind: 'account' },
@@ -232,7 +232,7 @@ test('B4: no access line by the name; Home carries no money (the optional suppor
 // ------------------------------------------------------------------- B5 ---
 // B5 (an EQUIP by the weapon's name, one way out) is the Arsenal Board's now (CONTRACT 9.12): a press
 // on a card equips it, the kit in use is lit (a state, not the word "Equipped"), and ‹ HOME (Esc) is
-// the one way out. tests/uishell-loadout-v4.test.js pins it.
+// the one way out. tests/uishell-loadout-board.test.js pins it.
 test('B5: the loadout has one way out, ‹ HOME, and the kit in use is lit', opts, async () => {
   const { equipButtonState } = await import('../client/src/ui/shell/model.js');
   assert.deepEqual(equipButtonState(false), { label: 'Equip', disabled: false });
@@ -269,7 +269,7 @@ test('B5: the loadout has one way out, ‹ HOME, and the kit in use is lit', opt
 });
 
 // B6, B7, B9 and B12 (the old Settings and Controls pages) are covered for v3 by
-// tests/uishell-settings-v3.test.js and tools/settings-nav-check.mjs.
+// tests/uishell-settings-model.test.js and tools/settings-nav-check.mjs.
 
 // ------------------------------------------------------------------- B8 ---
 test('B8: the home screen has no key hints at all (v4: not even [Enter] Select)', opts, async () => {

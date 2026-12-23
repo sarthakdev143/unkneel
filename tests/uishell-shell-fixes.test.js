@@ -54,7 +54,7 @@ test('home menu (v4): the challenges are a dialog of their own; a long name give
 });
 
 // (UX journey B6: the clear x now shows on the hovered or focused row and always on touch;
-// tests/uishell-ux-b.test.js pins that. Hover-free it is still reachable by keyboard: a focused row shows it.)
+// tests/uishell-ux-journey.test.js pins that. Hover-free it is still reachable by keyboard: a focused row shows it.)
 
 test('bindScrollFade: the fade is on only while more content sits below the fold', async () => {
   const dom = installDom();

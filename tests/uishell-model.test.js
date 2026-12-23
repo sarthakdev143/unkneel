@@ -457,7 +457,7 @@ test('copy: tips are real sentences that agree with the catalogue, every setting
     'crosshairOutlineOpacity', 'crosshairDot', 'crosshairDotSize', 'crosshairOpacity', 'crosshairHitColor', 'crosshairCode', 'scopeSurround']) {
     assert.ok(SETTING_NOTES[key] && SETTING_NOTES[key].length > 10, `setting "${key}" has no explanatory note`);
   }
-  // Where HUD size lives (Settings > HUD, Small / Medium / Large) is pinned by tests/uishell-settings-v3.
+  // Where HUD size lives (Settings > HUD, Small / Medium / Large) is pinned by tests/uishell-settings-model.test.js.
   // CONTRACT 9.12: the quality control says what only applies at the next map load.
   assert.match(SETTING_NOTES.quality, /next map load/);
   assert.match(CALLSIGN_HELP, /2 to 16/);
