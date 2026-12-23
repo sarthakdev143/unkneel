@@ -13,11 +13,12 @@ const brotliAsync = promisify(brotliCompress);
 const gzipAsync = promisify(gzip);
 
 /**
- * Build-time siblings only from 8 KiB up (the M15 dist file budget: every .br/.gz counts):
- * smaller files are compressed on the fly by the static server instead, at no measurable
+ * Build-time siblings only from 32 KiB up (the portal dist file budget: every .br/.gz counts
+ * toward CrazyGames' 1,500-file cap, and the 2026-12-23 audio additions pushed the build past
+ * it): smaller files are compressed on the fly by the static server instead, at no measurable
  * cost for a few KiB. The serving threshold itself (COMPRESS_MIN_BYTES) is unchanged.
  */
-const PRECOMPRESS_MIN_BYTES = 8192;
+const PRECOMPRESS_MIN_BYTES = 32768;
 
 const SKIP = new Set(['index.html', 'site.webmanifest']);
 
