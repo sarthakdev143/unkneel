@@ -4,12 +4,14 @@
 // Pinned: one frame per snapshot whatever the ack; a whole frame whenever the ack cannot be a
 // baseline; a delta against an older one when it can; a reader that drops its ack to 0 so the
 // next frame comes whole; and a future cmd ack in a snapshot that is taken as truth, never replayed.
+// An ack-only input message (no cmds) decodes and refreshes just the baseline; an oversized one
+// still fails whole.
 import { test, before } from 'node:test';
 import assert from 'node:assert/strict';
 import { createHarness } from '../server/testkit.js';
 import { initMaps, loadMap } from '../shared/maps/index.js';
 import { createSnapshotReader, decode, encodeInput, HOT, SNAPSHOT_HISTORY } from '../shared/protocol.js';
-import { SNAPSHOT_EVERY, PREROUND_MS, SPAWN_PROTECTION, TEAM, BUTTON } from '../shared/constants.js';
+import { MAX_CMDS_PER_MESSAGE, SNAPSHOT_EVERY, PREROUND_MS, SPAWN_PROTECTION, TEAM, BUTTON } from '../shared/constants.js';
 import { createPrediction, RECONCILE } from '../client/src/game/prediction.js';
 import { createPlayerState, clonePlayerState, resetForSpawn, playerStatesEqual } from '../shared/playerState.js';
 import { DEFAULT_LOADOUT } from '../shared/loadouts.js';
@@ -196,6 +198,23 @@ test('after a reconnect (a reset reader) the next delta of the same stream is re
   assert.equal(frameHead(next).back, 1);
   assert.ok(decode(next, reader)?.snap, 'and deltas resume');
   assert.equal(reader.ack(), frameHead(next).seq);
+});
+
+test('an ack-only input message queues no cmd but refreshes the baseline it names; an oversized one is still malformed whole', () => {
+  assert.deepEqual(decode(encodeInput([], 0, 42)), { t: 'input', cmds: [], ack: 42 });
+  const cmd = { seq: 1, buttons: 0, yaw: 0, pitch: 0, slot: 0, rt: 0 };
+  assert.equal(decode(encodeInput(Array(MAX_CMDS_PER_MESSAGE + 1).fill(cmd))), null, 'more than MAX_CMDS_PER_MESSAGE fails whole');
+  const h = createHarness({ humans: 2 });
+  const [a] = h.clients;
+  h.run(LIVE_AFTER);
+  const p = h.player(a);
+  snapshotTick(h);
+  const head = lastHead(a);
+  // No cmd is sent: only the ack moves, and the next snapshot is a delta against it.
+  assert.equal(h.match.onInput(p.id, [], head.seq), true);
+  assert.equal(p.snapAck, head.seq);
+  snapshotTick(h);
+  assert.equal(lastHead(a).seq - lastHead(a).back, head.seq, 'a delta against the ack-only baseline');
 });
 
 test('a snapshot naming a cmd seq the client never sent is applied whole, without replaying the future', () => {

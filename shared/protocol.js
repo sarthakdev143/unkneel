@@ -228,7 +228,8 @@ export function readCmd(arr, out) {
 function decodeInput(data) {
   const n = data.length - 2;
   const ack = data[1];
-  if (n < 1 || n > MAX_CMDS_PER_MESSAGE || !Number.isSafeInteger(ack) || ack < 0) return null;
+  // Zero cmds is an ack-only message: it queues nothing but refreshes the sender's snapshot baseline.
+  if (n < 0 || n > MAX_CMDS_PER_MESSAGE || !Number.isSafeInteger(ack) || ack < 0) return null;
   const cmds = [];
   for (let i = 2; i < data.length; i++) {
     /** @type {InputCmd} */
@@ -1338,7 +1339,7 @@ const CLIENT_CHECKS = {
   [C2S.KICK]: (m) => (Number.isInteger(m.id) ? null : 'id: integer required'),
   [C2S.CHAT]: (m) => (typeof m.text !== 'string' ? 'text: string required' : m.team !== undefined && typeof m.team !== 'boolean' ? 'team: boolean expected' : null),
   [C2S.LOADED]: () => null,
-  [C2S.INPUT]: (m) => (Array.isArray(m.cmds) && m.cmds.length >= 1 && m.cmds.length <= MAX_CMDS_PER_MESSAGE ? null : 'cmds: 1..8 expected'),
+  [C2S.INPUT]: (m) => (Array.isArray(m.cmds) && m.cmds.length <= MAX_CMDS_PER_MESSAGE ? null : `cmds: 0..${MAX_CMDS_PER_MESSAGE} expected`),
   [C2S.PING]: (m) => (Number.isFinite(m.clientTime) ? null : 'clientTime: missing'),
   [C2S.EQUIP]: (m) => (typeof m.kind !== 'string' ? 'kind: string required' : typeof m.id !== 'string' ? 'id: string required' : null),
   [C2S.SAVE_LOADOUT]: (m) => (!Number.isInteger(m.slot) ? 'slot: integer required' : !isObj(m.loadout) ? 'loadout: object required' : null),

@@ -25,6 +25,8 @@ const ERROR_TIME = 0.1;
 const STEP_SMOOTH_TIME = 0.09;
 /** An error larger than this is a teleport: it is not smoothed. */
 const ERROR_SNAP = 2;
+/** A frame that stepped no cmd still refreshes its ack this often (ms), and only when the ack moved. */
+const ACK_REFRESH_MS = 250;
 
 /** @param {any} g shared game state (see game/index.js) */
 export function createLocalPlayer(g) {
@@ -40,6 +42,9 @@ export function createLocalPlayer(g) {
   let acc = 0;
   /** The rt of the last cmd built: a clock resync may step renderTime back, rt never goes back. */
   let lastRt = 0;
+  /** The last ack sent in an input message and when, for the ack-only refresh on frames that stepped nothing. */
+  let sentAck = -1;
+  let sentAckAt = 0;
   let errX = 0;
   let errY = 0;
   let errZ = 0;
@@ -249,7 +254,16 @@ export function createLocalPlayer(g) {
       acc %= DT;
     }
     // Each input also acknowledges the newest snapshot rebuilt: the baseline of the next one (CONTRACT 4.5).
-    if (sendList.length > 0 && !g.offline) ctx.net?.send(encodeInput(sendList, sendList.length, ctx.net.snapshotAck ? ctx.net.snapshotAck() : 0));
+    // A frame that stepped no cmd (a sub-60 Hz display) still refreshes it when it moved, throttled:
+    // otherwise the server's baseline evicts and every snapshot comes whole (CRITIQUE 20 missed 1).
+    if (!g.offline && ctx.net?.send) {
+      const ack = ctx.net.snapshotAck ? ctx.net.snapshotAck() : 0;
+      if (sendList.length > 0 || (ack !== sentAck && frame.now - sentAckAt >= ACK_REFRESH_MS)) {
+        ctx.net.send(encodeInput(sendList, sendList.length, ack));
+        sentAck = ack;
+        sentAckAt = frame.now;
+      }
+    }
     frame.alpha = acc / DT;
   }
 
