@@ -4,8 +4,9 @@ Every recorded sound in this folder is built by `tools/sfx/build.mjs` from the r
 Each licence was checked on the source page itself. Most are **CC0 1.0** (public domain dedication):
 free for any use, commercial included, with no attribution required. They are credited here anyway.
 The freesound files used are the site's high-quality previews of the CC0 originals.
-The announcer's voice lines are the exception: three of their five sources are **CC BY** (3.0 and
-4.0), and every row of theirs carries the credit line its licence asks for.
+The announcer's voice lines are exceptions: three of their five sources are **CC BY** (3.0 and
+4.0), and every row of theirs carries the credit line its licence asks for. Seven ElevenLabs
+takes (commercial plan, generated 2026-12-23) are also exceptions and are credited as such.
 
 | Key | Recording | Author | Source | Licence | Used for |
 |---|---|---|---|---|---|

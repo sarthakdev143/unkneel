@@ -8242,9 +8242,10 @@ getSoundIds() -> string[]
   only). Where no CC0 recording of the real part was found a close one stands in (`foley.mjs` names
   each): the SMG's and the machine gun's charging handles are the AR-15's at other tape speeds, the
   SMG's magazines a Glock 17's, the bolt gun's magazine the AR-15's slowed, the machine gun's feed
-  cover, box and belt a steel ammunition box and rounds in a magazine. Two sounds are not CC0 but
-  ElevenLabs Sound Effects generated 2026-12-23 on the owner's commercial plan (ds294, credited in
-  `LICENSES.md`): `ammo:land` (an ammo box's landing) and `distant:hydra`'s ElevenLabs take. They are recorded
+  cover, box and belt a steel ammunition box and rounds in a magazine. Seven takes are not CC0 but
+  ElevenLabs Sound Effects generated 2026-12-23 on the owner's commercial plan (DS294/DS295, credited in
+  `LICENSES.md`): `ammo:land` (an ammo box's landing), `distant:hydra`'s ElevenLabs take, and the
+  five emitter alternates under `emit:ac`, `emit:generator`, and `emit:fire`. They are recorded
   only, through the one gate (recordedOnly.js `recordedOnlyIds`: the world's block, the foley's
   `FOLEY_IDS`, both cut lists, and any table row marked `synth: false`, as the foley's are): the bank's
   `silent` ids never render nor play their recipes, so each is silent until its files are installed

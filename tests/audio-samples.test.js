@@ -173,6 +173,17 @@ test('samples: LICENSES.md names every source with its page, author and its lice
   assert.doesNotMatch(md, /NonCommercial/i, 'nothing that forbids commercial use');
 });
 
+test('samples: the in-game licences page names the ElevenLabs sounds it links (ds310)', async () => {
+  const { LICENSES } = await import('../client/src/ui/shell/licenses.js');
+  const shipped = new Set(Object.values(SAMPLE_FILES).flatMap((e) => e.sources));
+  const elevenLabs = [...shipped].filter((k) => /^ElevenLabs /.test(SOURCES[k]?.licence || ''));
+  assert.ok(elevenLabs.length > 0, 'an ElevenLabs take ships');
+  const sounds = LICENSES.find((l) => l.file === 'sounds.txt');
+  assert.ok(sounds, 'the sounds licence is listed');
+  assert.match(`${sounds.name} · ${sounds.licence}`, /ElevenLabs/, 'the licences page summary names the ElevenLabs sounds, not only CC0/CC BY');
+  assert.match(sounds.licence, /commercial/, 'and states their commercial provenance');
+});
+
 test('samples: footsteps and impacts are null-test distinct — no two surfaces share a waveform (CRITIQUE 14.3/14.5)', () => {
   // The critique's evidence was equal file sizes; §27 showed the sizes coincide but the bytes
   // differ. This is the null-test it asked for: hash every shipped file of every step:/impact:
