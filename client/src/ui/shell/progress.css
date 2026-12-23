@@ -178,8 +178,6 @@
   min-width: 0;
   padding: calc(10 * var(--u)) calc(14 * var(--u)) calc(10 * var(--u)) calc(10 * var(--u));
   background: var(--bl-color-panel);
-  -webkit-backdrop-filter: blur(var(--bl-blur)) saturate(1.1);
-  backdrop-filter: blur(var(--bl-blur)) saturate(1.1);
   border-radius: var(--bl-radius-2);
   box-shadow: inset 0 0 0 var(--bl-rule) var(--bl-color-rule);
   overflow: hidden;
@@ -351,8 +349,6 @@
   min-width: 0;
   padding: calc(11 * var(--u)) calc(12 * var(--u)) calc(10 * var(--u));
   background: var(--bl-color-panel);
-  -webkit-backdrop-filter: blur(var(--bl-blur)) saturate(1.1);
-  backdrop-filter: blur(var(--bl-blur)) saturate(1.1);
   border-radius: var(--bl-radius-2);
   box-shadow: inset 0 0 0 var(--bl-rule) var(--bl-color-rule);
 }
