@@ -16,6 +16,7 @@ const settle = async () => {
 function fakeEnv(search = '') {
   const element = () => ({ classList: { add() {}, remove() {} }, remove() {}, append() {}, appendChild() {}, addEventListener() {}, removeEventListener() {}, style: {}, textContent: '', clientWidth: 1280, clientHeight: 720 });
   const elements = {};
+  const listeners = {};
   const urls = [];
   const assigned = [];
   const scripts = [];
@@ -25,7 +26,9 @@ function fakeEnv(search = '') {
     elements,
     window: { addEventListener() {}, removeEventListener() {}, innerWidth: 1280, innerHeight: 720 },
     document: {
-      hidden: false, pointerLockElement: null, exitPointerLock() {}, addEventListener() {}, removeEventListener() {},
+      hidden: false, pointerLockElement: null, exitPointerLock() {},
+      addEventListener(type, fn) { (listeners[type] ??= []).push(fn); },
+      removeEventListener(type, fn) { listeners[type] = (listeners[type] || []).filter((f) => f !== fn); },
       createElement: (tagName) => ({ tagName }),
       head: {
         appendChild(script) {
@@ -43,6 +46,7 @@ function fakeEnv(search = '') {
     requestFrame: () => 1,
     cancelFrame() {},
   };
+  env.listeners = listeners;
   return env;
 }
 
@@ -121,7 +125,12 @@ async function harness({ search = '', broken = null, phase = PHASE.PREROUND, loa
     emit(EV.MATCH_INCOMING, { match: state.match });
     await settle();
   };
-  return { app, ctx: app.ctx, env, calls, states, resizes, fakes, state, emit, incoming, netErrors, netPayloads };
+  /** Tab visibility change, as the browser fires it. */
+  const visibility = (hidden) => {
+    env.document.hidden = hidden;
+    for (const fn of [...(env.listeners.visibilitychange || [])]) fn();
+  };
+  return { app, ctx: app.ctx, env, calls, states, resizes, fakes, state, emit, incoming, visibility, netErrors, netPayloads };
 }
 
 test('the presentation steps take the bent time; the simulation never does', async () => {
@@ -1023,6 +1032,32 @@ test('a hook disabled in one match runs again in the next (CRITIQUE 24.1)', asyn
   const before = calls;
   h.app.frame(600 * 16);
   assert.equal(calls, before + 1, 'the recovered hook runs in the new match');
+});
+
+test('a hook disabled in a match re-arms when the tab becomes visible again, not before (CRITIQUE 24.1 residual)', async () => {
+  const h = await harness();
+  let calls = 0;
+  h.fakes.hud.update = () => {
+    calls++;
+    throw new Error('hud exploded');
+  };
+  for (let i = 0; i < 300; i++) h.app.frame(i * 16);
+  assert.equal(calls, 240, 'the broken hook was switched off after 240 consecutive failures');
+  for (let i = 300; i < 310; i++) h.app.frame(i * 16);
+  assert.equal(calls, 240, 'without a recovery trigger the hook stays off');
+  // Hiding is not recovering; coming back is.
+  h.visibility(true);
+  h.visibility(false);
+  const reports = h.ctx.debug.errors.filter((e) => e.source === 'hud.update').length;
+  h.app.frame(310 * 16);
+  assert.equal(calls, 241, 'the re-armed hook runs and reports again');
+  assert.ok(h.ctx.debug.errors.filter((e) => e.source === 'hud.update').length > reports, 'its next failure is reported again');
+  // The budget resets with the re-arm: failures up to the new 239th do not switch it off at once.
+  for (let i = 311; i < 549; i++) h.app.frame(i * 16);
+  assert.equal(calls, 479, 'a full new 240-failure budget, not the spent one');
+  h.app.frame(549 * 16);
+  h.app.frame(550 * 16);
+  assert.equal(calls, 480, 'and it switches off again only at the new 240th failure');
 });
 
 test('hidden-frame failures are reported but do not count toward the switch-off (CRITIQUE 4.9 residual)', async () => {

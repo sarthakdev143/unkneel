@@ -738,10 +738,7 @@ export function createApp(options = {}) {
     matchStarted = true;
     // A match is a fresh start for the frame hooks too (CRITIQUE 24.1): one switched off for a
     // transient error burst (a device change, a resize) must not stay off for the page's life.
-    for (const step of [inputStep, ...steps]) {
-      step.disabled = false;
-      step.failures = 0;
-    }
+    rearmFrameHooks();
     const live = ctx.game.getMatch();
     forEachSubsystem('onMatchStart', [live, mapDef]);
     if (stale()) return;
@@ -958,6 +955,14 @@ export function createApp(options = {}) {
   }
 
   // ----------------------------------------------------------------- loop ---
+  /** Recovery boundary for the frame hooks: re-enable a switched-off hook with a fresh failure budget. */
+  function rearmFrameHooks() {
+    for (const step of [inputStep, ...steps]) {
+      step.disabled = false;
+      step.failures = 0;
+    }
+  }
+
   function runStep(step, target, frame, hidden) {
     if (step.disabled || !target) return;
     const fn = target[step.method || 'update'];
@@ -1038,6 +1043,9 @@ export function createApp(options = {}) {
     events.emit(EV.VISIBILITY, { hidden });
     if (hiddenTimer !== null) clearInterval(hiddenTimer);
     hiddenTimer = null;
+    // A tab coming back is a recovery boundary like a match start (CRITIQUE 24.1 residual):
+    // a hook switched off for a transient burst must not stay off for the rest of a long match.
+    if (!hidden) rearmFrameHooks();
     // requestAnimationFrame stops in a hidden tab; keep the connection,
     // prediction and match state alive at a low rate.
     if (hidden && !disposed) hiddenTimer = setInterval(() => doc.hidden && runFrame(env.now(), true), HIDDEN_INTERVAL_MS);
