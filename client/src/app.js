@@ -969,7 +969,10 @@ export function createApp(options = {}) {
       step.failures = 0;
       if (profiling) step.ms += env.now() - t0;
     } catch (err) {
-      step.failures += 1;
+      // A hidden frame is not a rendered frame (CONTRACT 7.5): report it, but do not
+      // spend it toward the switch-off, or a hook that only fails on the hidden timer
+      // dies on its first visible frame back (CRITIQUE 4.9 residual).
+      if (!hidden) step.failures += 1;
       // At most one report per second per hook; a hook that never recovers is
       // switched off so it cannot starve the rest of the frame.
       if (frame.now - step.reportedAt >= ERROR_REPORT_INTERVAL_MS) {

@@ -1025,6 +1025,24 @@ test('a hook disabled in one match runs again in the next (CRITIQUE 24.1)', asyn
   assert.equal(calls, before + 1, 'the recovered hook runs in the new match');
 });
 
+test('hidden-frame failures are reported but do not count toward the switch-off (CRITIQUE 4.9 residual)', async () => {
+  const h = await harness();
+  let calls = 0;
+  h.fakes.game.update = () => {
+    calls++;
+    throw new Error('game exploded');
+  };
+  // 300 failures on hidden (unrendered, 100 ms) frames: past the 240 limit, but hidden
+  // failures must not be spent toward it (CONTRACT 7.5: 240 consecutive *rendered* frames).
+  for (let i = 0; i < 300; i++) h.app.frame(i * 100, true);
+  assert.equal(calls, 300, 'the hidden loop keeps calling the hook');
+  assert.ok(h.ctx.debug.errors.some((e) => e.source === 'game.update'), 'hidden failures are still reported');
+  // Back visible: one (and two) rendered failures must not switch it off at once.
+  h.app.frame(300 * 100);
+  h.app.frame(301 * 100);
+  assert.equal(calls, 302, 'the first visible failures do not inherit the hidden count');
+});
+
 test('a hook switched off for repeated errors says so once, plainly; a healthy frame loop says nothing', async () => {
   const h = await harness();
   const toasts = [];
