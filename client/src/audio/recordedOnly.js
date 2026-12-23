@@ -51,7 +51,7 @@ export const FOLEY_IDS = Object.freeze([
   'charge:lmg', 'charge:pistol', 'charge:rifle', 'charge:smg',
   'cycle:bolt_manual', 'cycle:pump',
   'draw:pistol', 'draw:rifle', 'dry:pistol', 'dry:rifle',
-  'gear', 'holster', 'jump',
+  'gear', 'ammo:land', 'holster', 'jump',
   'knife:concrete', 'knife:draw', 'knife:glass', 'knife:metal', 'knife:soft', 'knife:stab', 'knife:wood', 'knife:world',
   'land:concrete', 'land:dirt', 'land:gravel', 'land:metal', 'land:sand', 'land:soft', 'land:tile', 'land:wood',
   'mag_in:bolt', 'mag_in:rifle', 'mag_in:smg', 'mag_out:bolt', 'mag_out:rifle', 'mag_out:smg',

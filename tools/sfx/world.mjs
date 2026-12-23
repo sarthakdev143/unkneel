@@ -289,6 +289,9 @@ const DISTANT = [
     [['rpgLauncher', 0.11, { len: 1.15, hold: 0.07, tau: 0.3, hp: 130, rate: 0.85, eq: [['peak', 700, 0.9, 3], ['hishelf', 3500, 0.7, -5]] }]],
     [['rpgLauncher', 3.95, { len: 1.15, hold: 0.07, tau: 0.3, hp: 130, rate: 0.82, eq: [['peak', 700, 0.9, 3], ['hishelf', 3500, 0.7, -6]] }]],
     [['rpgLauncher', 7.87, { len: 1.15, hold: 0.07, tau: 0.3, hp: 120, rate: 0.88, eq: [['peak', 650, 0.9, 3], ['hishelf', 3500, 0.7, -5]] }]],
+    // ds294: the ElevenLabs distant shot (one event at ~1.28 s), darkened and slowed like its siblings;
+    // measured in its family (centroid ~730-880 Hz processed against the shipped 940, hp200 ~1 against 0.6)
+    [['elHydraDistant', 1.28, { len: 1.15, hold: 0.07, tau: 0.3, hp: 130, rate: 0.85, eq: [['peak', 700, 0.9, 3], ['hishelf', 3500, 0.7, -5]] }]],
   ], { rate: RATE.tail }),
 ];
 

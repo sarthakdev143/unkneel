@@ -156,6 +156,7 @@ The announcer's voice lines are the exception: three of their five sources are *
 | grassBoots | Hiking Boot Footsteps on Grass | Fission9 | https://freesound.org/people/Fission9/sounds/521587/ | CC0 1.0 (https://creativecommons.org/publicdomain/zero/1.0/) | soft steps and landings: rubber, fabric, sandbags (six steps in hiking boots) |
 | harness | Harness Armour straps - Baldric or military equipment | Vrymaa | https://freesound.org/people/Vrymaa/sounds/805470/ | CC0 1.0 (https://creativecommons.org/publicdomain/zero/1.0/) | kit rattle: gear, aiming, rifle draw, respawn (straps against carabiners and hooks) |
 | jacket | Foley_Cloth_Movement_Jacket_96khz.wav | Nox_Sound | https://freesound.org/people/Nox_Sound/sounds/555307/ | CC0 1.0 (https://creativecommons.org/publicdomain/zero/1.0/) | cloth: rifle draw, aiming, jump, respawn |
+| elAmmoLand | Ammo box landing | ElevenLabs Sound Effects | ElevenLabs Sound Effects (generated 2026-12-23) | ElevenLabs Sound Effects, commercial plan, generated 2026-12-23 | ammo:land: an ammo box thudding onto the ground, its rounds settling after |
 | ledgeClimb | Recording of a Ledge Climb (climbing to a concrete roof from a wall jump) | modusmogulus | https://freesound.org/people/modusmogulus/sounds/812599/ | CC0 1.0 (https://creativecommons.org/publicdomain/zero/1.0/) | vault (Portacapture X8) |
 | bootSlide | Boots Gravel Feet Slide  1_5 | Joao_Janz | https://freesound.org/people/Joao_Janz/sounds/504383/ | CC0 1.0 (https://creativecommons.org/publicdomain/zero/1.0/) | slide (boots sliding on gravel, Tascam DR-40; a second take a little slower) |
 | bodyFallDirt | BODY FALL - V HVY - DIRT | leonelmail | https://freesound.org/people/leonelmail/sounds/504626/ | CC0 1.0 (https://creativecommons.org/publicdomain/zero/1.0/) | body fall |
@@ -280,6 +281,7 @@ The announcer's voice lines are the exception: three of their five sources are *
 | `land:tile` | land-tile-1, land-tile-2 | tiles |
 | `land:soft` | land-soft-1, land-soft-2 | grassBoots |
 | `gear` | gear-1, gear-2, gear-3, gear-4 | harness, jacket |
+| `ammo:land` | ammo-land-1, ammo-land-2 | elAmmoLand |
 | `jump` | jump-1, jump-2 | wetSand, jacket |
 | `vault` | vault-1, vault-2 | ledgeClimb |
 | `slide` | slide-1, slide-2 | bootSlide |
@@ -373,11 +375,12 @@ loudness-matched, never synthesised (`tools/sfx/world.mjs`). An id with no recor
 | dogEcho | dog barks far echo.flac | kyles | https://freesound.org/people/kyles/sounds/453433/ | CC0 1.0 (https://creativecommons.org/publicdomain/zero/1.0/): "You can copy, modify, distribute and perform the sound, even for commercial purposes, all without the need of asking permission to the author." | amb:dog: dog barks far off, with echo |
 | dogFar | Angry big dog barking - Far [d15].wav | v23 | https://freesound.org/people/v23/sounds/440865/ | CC0 1.0 (https://creativecommons.org/publicdomain/zero/1.0/): "You can copy, modify, distribute and perform the sound, even for commercial purposes, all without the need of asking permission to the author." | amb:dog: a big dog barking, 30-40 m away |
 | dynamiteFar | Dynamite explosion in the mountain | felix.blume | https://freesound.org/people/felix.blume/sounds/251401/ | CC0 1.0 (https://creativecommons.org/publicdomain/zero/1.0/): "You can copy, modify, distribute and perform the sound, even for commercial purposes, all without the need of asking permission to the author." | explosion:frag_far: dynamite blasting rock on a mountain road, its echoes |
-| elAc2 | emit-ac-2.wav (ElevenLabs generation) | ElevenLabs Sound Effects (commercial account) | ElevenLabs Sound Effects (commercial account) | ElevenLabs Sound Effects (commercial account), generated 2026-12-23 | emit:ac variant 2: an air-conditioning unit hum |
+<| elAc2 | emit-ac-2.wav (ElevenLabs generation) | ElevenLabs Sound Effects (commercial account) | ElevenLabs Sound Effects (commercial account) | ElevenLabs Sound Effects (commercial account), generated 2026-12-23 | emit:ac variant 2: an air-conditioning unit hum |
 | elAc3 | emit-ac-3.wav (ElevenLabs generation) | ElevenLabs Sound Effects (commercial account) | ElevenLabs Sound Effects (commercial account) | ElevenLabs Sound Effects (commercial account), generated 2026-12-23 | emit:ac variant 3: an air-conditioning unit hum |
 | elFire3 | emit-fire-3.wav (ElevenLabs generation) | ElevenLabs Sound Effects (commercial account) | ElevenLabs Sound Effects (commercial account) | ElevenLabs Sound Effects (commercial account), generated 2026-12-23 | emit:fire variant 2: a fire crackling (the weakest accept: a hiss swell repeats) |
 | elGen2 | emit-generator-2.wav (ElevenLabs generation) | ElevenLabs Sound Effects (commercial account) | ElevenLabs Sound Effects (commercial account) | ElevenLabs Sound Effects (commercial account), generated 2026-12-23 | emit:generator variant 2: a running generator |
 | elGen3 | emit-generator-3.wav (ElevenLabs generation) | ElevenLabs Sound Effects (commercial account) | ElevenLabs Sound Effects (commercial account) | ElevenLabs Sound Effects (commercial account), generated 2026-12-23 | emit:generator variant 3: a running generator |
+| elHydraDistant | Rocket launcher shot, distant | ElevenLabs Sound Effects | ElevenLabs Sound Effects (generated 2026-12-23) | ElevenLabs Sound Effects, commercial plan, generated 2026-12-23 | distant:hydra variant 4: a distant launcher shot, cut and darkened like its siblings |
 | fireAmb | fire ambience, flames, crackles, pops, burning | ahriik | https://freesound.org/people/ahriik/sounds/508110/ | CC0 1.0 (https://creativecommons.org/publicdomain/zero/1.0/): "You can copy, modify, distribute and perform the sound, even for commercial purposes, all without the need of asking permission to the author." | emit:fire: a fire burning, crackles and pops |
 | firecrackerCity | Firecracker Explosion | unfa | https://freesound.org/people/unfa/sounds/609588/ | CC0 1.0 (https://creativecommons.org/publicdomain/zero/1.0/): "You can copy, modify, distribute and perform the sound, even for commercial purposes, all without the need of asking permission to the author." | explosion:flash: a firecracker in a concrete city street |
 | flagHighWind | flag flaps back and forth between 2 flags in high wind on mountain good crisp fabric detail.flac | kyles | https://freesound.org/people/kyles/sounds/451958/ | CC0 1.0 (https://creativecommons.org/publicdomain/zero/1.0/): "You can copy, modify, distribute and perform the sound, even for commercial purposes, all without the need of asking permission to the author." | amb:flap: flags flapping in high wind on a mountain |
@@ -480,7 +483,7 @@ loudness-matched, never synthesised (`tools/sfx/world.mjs`). An id with no recor
 | `distant:bulwark` | dist-bulwark-1, dist-bulwark-2, dist-bulwark-3, dist-bulwark-4 | distAr15, distBurst |
 | `distant:cinder` | dist-cinder-1, dist-cinder-2, dist-cinder-3, dist-cinder-4 | distShotguns, distShotgunWar |
 | `distant:hammer` | dist-hammer-1, dist-hammer-2, dist-hammer-3, dist-hammer-4 | distShotguns, distShotgunWar, distVeryFar |
-| `distant:hydra` | dist-hydra-1, dist-hydra-2, dist-hydra-3 | rpgLauncher |
+| `distant:hydra` | dist-hydra-1, dist-hydra-2, dist-hydra-3, dist-hydra-4 | rpgLauncher, elHydraDistant |
 | `distant:judge` | dist-judge-1, dist-judge-2, dist-judge-3, dist-judge-4 | dist9mm, distPistolSet, distPistolMid |
 | `distant:kr7` | dist-kr7-1, dist-kr7-2, dist-kr7-3, dist-kr7-4 | distAr15, distRifleNat, distSemi |
 | `distant:longbow` | dist-longbow-1, dist-longbow-2, dist-longbow-3, dist-longbow-4 | distRifleNat, distRifleBoom, distWoods |

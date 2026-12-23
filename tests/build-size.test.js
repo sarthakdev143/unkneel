@@ -128,9 +128,11 @@ const SHEET_WORKER_GZIP = 5190;
  * Re-baselined (2026-12-23, DS295): five ElevenLabs emitter takes joined the audio folder
  * (+570,868 B in both formats, 10 files, no other byte changed), so audio/ is 9,698,635 bytes
  * (.webm 4,073,531 + .mp3 5,625,104 by tools/sfx/manifest.mjs) and dist/ grows by the same delta.
+ * DS294 then added ammo:land (2 takes) and distant:hydra variant 4 (+32,961 B both formats,
+ * 6 files), taking audio/ to 9,731,596 bytes (.webm 4,087,616 + .mp3 5,643,980).
  */
-const DIST_TOTAL_BYTES = 52272999;
-const AUDIO_TOTAL_BYTES = 9698635;
+const DIST_TOTAL_BYTES = 52305960;
+const AUDIO_TOTAL_BYTES = 9731596;
 /**
  * Portal bundle gate (docs/PORTALS.md, CrazyGames requirements, read 2026-12-18): "Keep the complete
  * build at or below 250 MB, at or below 1,500 files, and initial download at or below 50 MB".

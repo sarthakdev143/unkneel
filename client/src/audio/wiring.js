@@ -169,6 +169,7 @@ export function createWiring(deps) {
   const crack = rec('crack');
   const whizz = rec('whizz');
   const gear = rec('gear');
+  const ammoLand = rec('ammo:land');
   const shell = {};
   for (const type of ['rifle', 'pistol', 'shotgun']) {
     shell[type] = {};
@@ -672,6 +673,10 @@ export function createWiring(deps) {
   // A kill's ammo box, taken: the kit's own foley (the same gear rustle the stance uses), flat on the
   // local bus. No new sample and no new bank entry.
   on(EV.RESUPPLY, () => player.flat(gear, 1.6));
+  // An ammo box lands where its death left it (serverEvents' AMMO_DROP spawn carries the box's place):
+  // the landing thud at the box, positional, so a box heard is a box to find. Take/end stay silent here
+  // (the take already rustles the gear above, on the local bus alone).
+  on(EV.AMMO_DROP, (ev) => { if (ev.action === 'spawn') player.at(ammoLand, ev.x, ev.y + 0.2, ev.z); });
   on(EV.SWEEP, (ev) => player.flat(sting(ev.friendly ? 'sweep' : 'sweep_enemy')));
   on(EV.ANNOUNCE, (ev) => {
     // MATCH_LIVE binds nothing here on purpose: the APP_STATE 'live' handler below plays sting:match_start once per match, late joiners included, so a branch here would double-play it.

@@ -134,17 +134,18 @@ test('world: every recording is CC0, its licence quoted from its page, with its 
   assert.ok(section.length > 100, 'LICENSES.md has the block\'s section');
   const keys = new Set(WORLD.filter((id) => SAMPLE_FILES[id]).flatMap((id) => SAMPLE_FILES[id].sources));
   assert.ok(keys.size >= 40);
-  // DS295: five takes are the owner's ElevenLabs generations (commercial account, 2026-12-23), not
-  // freesound pages: their provenance is that account and date, and no page quote exists to carry.
-  const ELEVENLABS = new Set(['elAc2', 'elAc3', 'elGen2', 'elGen3', 'elFire3']);
+  // DS295 + DS294: six takes are the owner's ElevenLabs generations (commercial account,
+  // 2026-12-23), not freesound pages: their provenance is that account and date, and no page
+  // quote exists to carry.
+  const ELEVENLABS = new Set(['elAc2', 'elAc3', 'elGen2', 'elGen3', 'elFire3', 'elHydraDistant']);
   for (const key of keys) {
     const s = SOURCES[key];
     assert.ok(s, key);
     const row = section.split('\n').find((l) => l.startsWith(`| ${key} |`));
     assert.ok(row, `${key} has a row in the block's section`);
     if (ELEVENLABS.has(key)) {
-      assert.equal(s.licence, 'ElevenLabs Sound Effects (commercial account), generated 2026-12-23', `${key}: provenance`);
-      assert.match(s.file, /^emit-(ac|generator|fire)-\d\.wav$/, `${key}: an archive filename`);
+      assert.match(s.licence, /^ElevenLabs Sound Effects(?: \(commercial account\)|, commercial plan), generated 2026-12-23$/, `${key}: provenance`);
+      assert.ok(s.author && s.note, key);
       assert.ok(row.includes(s.author) && row.includes(s.licence), `${key}: its row names the account and date`);
       continue;
     }
@@ -160,7 +161,7 @@ test('world: every recording is CC0, its licence quoted from its page, with its 
   for (const id of WORLD) {
     if (SAMPLE_FILES[id]) assert.ok(section.includes(`\`${id}\``), `${id} is listed with its files`);
   }
-  // The world's own block is CC0. The announcer's voice lines above it are CC BY and credited.
+  // The world's own block is CC0 but the six ElevenLabs takes above. The announcer's voice lines are CC BY and credited.
   assert.doesNotMatch(section, /CC[- ]BY|Attribution 3|Attribution 4|NonCommercial/i, 'the world block is CC0');
 });
 

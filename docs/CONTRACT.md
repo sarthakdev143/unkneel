@@ -8228,27 +8228,29 @@ getSoundIds() -> string[]
   assets: nothing in index.html names or preloads them (tests/audio-samples: at most 512 KB in one
   format, 1.2 MB in both; the world block its own, tests/audio-world: at most 1.8 MB of Opus, a map's
   place at most 700 KB; the foley its own, tests/audio-foley: at most 560 KB of Opus, 1.2 MB in both).
-  The whole `audio/` folder in both formats is budgeted in `tests/build-size` (9,698,635 B measured 2026-12-23 after the five emitter alternates, plus 10%).
+  The whole `audio/` folder in both formats is budgeted in `tests/build-size` (9,731,596 B measured 2026-12-23 after the five emitter alternates, `ammo:land`, and `distant:hydra`'s fourth take, plus 10%).
 - **Two formats, kept by decision** (CRITIQUE 4.4, 2026-12-21): every recorded clip ships both `.webm` (Opus) and `.mp3`. The choice is deterministic: `pickFormat` asks `canPlayType('audio/webm; codecs="opus"')` and fetches WebM when the answer is `probably` or `maybe`, else MP3, so a browser that does not decode Opus-in-WebM (Safari included) still has every cue; where the browser plays WebM, an id whose WebM copy cannot be fetched or decoded falls back to the MP3 before it fails, and a failure is retried (`MAX_ATTEMPTS`). The choice is reported in `audio.stats().format` (`samples.stats().format`: the format fetched first). `tests/audio-manifest` pins the manifest against the folder and every pair symmetric (a lone copy is a 404 for the other browser), so dropping a format stays a measured, later decision, not drift; `tests/audio-samples` pins the pick, the fallback and the recorded format.
-- **Recorded-only foley** (rec-foley, 2026-11-30: `tools/sfx/foley.mjs`, tests/audio-foley). The 60
+- **Recorded-only foley** (rec-foley, 2026-11-30: `tools/sfx/foley.mjs`, tests/audio-foley). The 61
   weapon handling and movement ids (`dry:*`, `mag_out:*` / `mag_in:*` of the rifle, SMG and bolt gun,
   `charge:*`, `cycle:pump`, `cycle:bolt_manual`, `shell_insert`, `belt:*`, `holster`, `draw:*`, `ads:*`,
   `release:rifle`, `bolt:open` / `bolt:close`, `pin_pull`, `throw`, `knife:world` / `draw` / `stab` /
-  `metal` / `wood` / `concrete` / `glass` / `soft`, `step:*`, `land:*`, `jump`, `vault`, `slide`, `gear`, `body_fall`,
+  `metal` / `wood` / `concrete` / `glass` / `soft`, `step:*`, `land:*`, `jump`, `vault`, `slide`, `gear`, `ammo:land`, `body_fall`,
   `respawn`) play CC0 recordings (real firearms handled: an AR-15, a Glock 17, a Remington 870, a
   Mauser 98k; boots on each surface, kit, holsters, a blade on steel, wood and cinderblock) and
   nothing else: no synthesised layer (cuts, fades, filters, tape-speed changes and splices of one take
   only). Where no CC0 recording of the real part was found a close one stands in (`foley.mjs` names
   each): the SMG's and the machine gun's charging handles are the AR-15's at other tape speeds, the
   SMG's magazines a Glock 17's, the bolt gun's magazine the AR-15's slowed, the machine gun's feed
-  cover, box and belt a steel ammunition box and rounds in a magazine. They are recorded
+  cover, box and belt a steel ammunition box and rounds in a magazine. Two sounds are not CC0 but
+  ElevenLabs Sound Effects generated 2026-12-23 on the owner's commercial plan (ds294, credited in
+  `LICENSES.md`): `ammo:land` (an ammo box's landing) and `distant:hydra`'s fourth take. They are recorded
   only, through the one gate (recordedOnly.js `recordedOnlyIds`: the world's block, the foley's
   `FOLEY_IDS`, both cut lists, and any table row marked `synth: false`, as the foley's are): the bank's
   `silent` ids never render nor play their recipes, so each is silent until its files are installed
   and silent for good if they fail (the recipe stays for Node and the viewer). They load with the interface (`FOREGROUND_LATER`), always at low fetch priority, and while a
   match loads (`APP_STATE` `loading`) none of them starts a request (`samples.pause`) but the match's
   own: `matchFoleyIds` (the footsteps and landings of every footstep class its map's solids are made
-  of, the spawn, jump, vault, slide and kit, the knife's draw, the loadout's draws, dry fire, manual
+  of, the spawn, jump, vault, slide, kit and ammo box's landing, the knife's draw, the loadout's draws, dry fire, manual
   cycle and reload steps), asked for as urgent when its world is loaded and again at `onMatchStart`,
   behind the loadout's guns and ahead of the others, so that the first step of a match is a recording. Each is levelled to the synthesised sound it replaces
   (`FOLEY_REFERENCE_LUFS`); the footsteps and landings to today's loudness exactly (each surface's mean
@@ -8345,6 +8347,7 @@ distant report's effective pitch against its source recording runs ≈0.72–0.9
 | `REPLAY_STATE`, `REPLAY_EVENT` (the killcam, 7.5: `audio/killcam.js`, a chunk `MATCH_INCOMING` of the first online match loads) | the death's muffle opens while its replay plays (`setMuffle(0, 0.12)`) and closes to `KILLCAM_MUFFLE` 0.6 after it (Play of the Match's end opens it, `setMuffle(0, 0.3)`: the Debrief follows; it has no sound of its own); the subject's own shots close and dry from its ear (`shotLocal`, its bolt or pump), its hits ticking (`hit:marker`, `hit:head` at `KILLCAM_MARKER_GAIN` 0.8; the killing one the kill's own sound `hit:kill` at its first step, never through the player's kill streak); everyone else's shots, reloads, throws and blasts where they are drawn (the listener is the replay's camera). No live sound plays under it (7.5) |
 | `MEDAL`, `SCORE_POPUP`, `SWEEP`, `ANNOUNCE`, `COUNTDOWN` | stings and beeps |
 | `RESUPPLY` | the local player took an ammo box (6.4a): the kit's own `gear` foley, flat, at gain 1.6 |
+| `AMMO_DROP` `spawn` | an ammo box landed where its death left it (6.4a): `ammo:land` positional at the box (`y + 0.2`), so a box heard is a box to find; `take`/`end` play nothing here (the take already rustles `gear` on `RESUPPLY`, local bus only) |
 | `APP_STATE` `live` | `sting:match_start`, once per match, when the player enters play: the preround running out in front of them, or a match already live when its load finished (Quick Play into a running match, or a load that outlasted the preround, whose `PHASE_CHANGED` the loading screen never sees); armed again by any state but `preround` and `live` |
 | `MATCH_RESULT` | `sting:victory` / `sting:defeat` / `sting:draw` by `outcome`, started on the audio clock `OUTCOME_STING_DELAY` (60 ms) ahead, never through the cue queue (which drops a cue the frame loop reaches late, as it may while the results screen builds): the hit at the win, with the outcome's music swelling in under it (the end-of-match moment, 7.5). `MATCH_END` clears the cues and brings the Debrief; the sting is not played again |
 | `UI_SOUND` | `playUi(id)` |

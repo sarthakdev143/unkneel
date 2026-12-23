@@ -97,6 +97,8 @@ export const FOLEY_REFERENCE_LUFS = Object.freeze({
   'knife:draw': -21.1, 'knife:stab': -23.6, 'knife:metal': -23.9, 'knife:wood': -23.7, 'knife:concrete': -23.2,
   'knife:glass': -23.4, 'knife:soft': -24.0,
   'jump': -22.6, 'vault': -19.5, 'slide': -13.4, 'gear': -28.2, 'body_fall': -21.3, 'respawn': -20.1,
+  // the ammo box's landing (ds294): a box dropped at a death, heard where it fell; body_fall's level
+  'ammo:land': -21.3,
   // the footsteps and landings: the mean of each surface's synthesised variants
   'step:concrete': -23.7, 'step:tile': -25.9, 'step:metal': -21.1, 'step:wood': -21.3,
   'step:gravel': -18.5, 'step:dirt': -22.8, 'step:sand': -16.5, 'step:soft': -23.7,
@@ -120,7 +122,7 @@ export const FOLEY_SCOPE = Object.freeze([
   'knife:world', 'knife:draw', 'knife:stab', 'knife:metal', 'knife:wood', 'knife:concrete', 'knife:glass', 'knife:soft',
   ...FOOTSTEP_CLASSES.map((c) => `step:${c}`),
   ...FOOTSTEP_CLASSES.map((c) => `land:${c}`),
-  'jump', 'vault', 'slide', 'gear', 'body_fall', 'respawn',
+  'jump', 'vault', 'slide', 'gear', 'body_fall', 'respawn', 'ammo:land',
 ]);
 
 /** Ids in scope without a recording yet, and why: they stay silent in a match (never the synth). */
@@ -334,6 +336,12 @@ export const FOLEY_RECIPES = [
     const t = [0.47, 3.71, 6.835, 9.495][v];
     const c = [2.005, 4.78, 13.335, 13.405][v];
     return timeline(h, 0.3, [['harness', t - 0.04, t + 0.24, t - 0.02, t + 0.03, 0.06], ['jacket', c - 0.08, c + 0.2, c - 0.02, c + 0.05, 0.05, 0.6]], { hp: 200, eq: [['hishelf', 9000, 0.7, -3]] });
+  }),
+  // the ammo box landing (ElevenLabs, ds294): one clean thud at ~0.98 s in the take and its rounds
+  // rattling after it, cut whole; variant 2 is the same landing a hair slower (the siblings' pattern)
+  rec('ammo:land', 'ammo-land', ['elAmmoLand'], 2, (v, h) => {
+    const y = cut(h, 'elAmmoLand', 0.98, { pre: 0.008, len: 0.4, hold: 0.06, tau: 0.1, hp: 80, win: [0.05, 0.1] });
+    return v === 0 ? y : h.resample(y, 0.95);
   }),
   rec('jump', 'jump', ['wetSand', 'jacket'], 2, (v, h) => {
     const s = [49.335, 51.375][v];
