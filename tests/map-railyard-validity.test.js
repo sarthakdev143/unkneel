@@ -54,10 +54,10 @@ test('building twice gives the very same map (deterministic, side-effect free)',
   assert.equal(JSON.stringify(again), JSON.stringify(def));
 });
 
-test('spawn counts: 12 per team (>= 8) and at least 16 FFA, mirrored east / west', () => {
+test('spawn counts: 12 per team (>= 8) and 19 FFA, mirrored east / west', () => {
   assert.equal(def.spawns.alpha.length, 12);
   assert.equal(def.spawns.bravo.length, 12);
-  assert.ok(def.spawns.ffa.length >= 16, `ffa spawns ${def.spawns.ffa.length}`);
+  assert.equal(def.spawns.ffa.length, 19, `ffa spawns ${def.spawns.ffa.length}`);
   def.spawns.alpha.forEach((a, i) => {
     const c = def.spawns.bravo[i];
     assert.ok(a.x < -40 && c.x > 40, 'teams start behind their own screen');

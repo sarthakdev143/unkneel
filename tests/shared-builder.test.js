@@ -3,7 +3,7 @@ import assert from 'node:assert/strict';
 import { MapBuilder, validateMap, computeMapHash, DEFAULT_LIGHTING, stretchCoord, unstretchCoord } from '../shared/maps/builder.js';
 import { build as buildTestrange } from '../shared/maps/testrange.js';
 import { initMaps, listMaps, selectableMaps, defaultMapId, isMapAvailable, isMapId, getMap, loadMap, getMapMeta, getMapError, registerMap, MAP_IDS } from '../shared/maps/index.js';
-import { SOLID, MOVE, MIN_TEAM_SPAWNS, MIN_FFA_SPAWNS, MAP_MAX_LIGHTS, DECAL_KINDS } from '../shared/constants.js';
+import { SOLID, MOVE, MAP_MAX_LIGHTS, DECAL_KINDS } from '../shared/constants.js';
 import { SURFACES, isSurfaceId } from '../shared/materials.js';
 import { PROPS, PROP_CATEGORIES } from '../shared/props.js';
 
@@ -25,9 +25,9 @@ test('testrange builds, validates and has everything a map needs', () => {
   assert.deepEqual(validateMap(map), []);
   assert.equal(map.id, 'testrange');
   assert.ok(map.name && map.blurb);
-  assert.ok(map.spawns.alpha.length >= MIN_TEAM_SPAWNS);
-  assert.ok(map.spawns.bravo.length >= MIN_TEAM_SPAWNS);
-  assert.ok(map.spawns.ffa.length >= MIN_FFA_SPAWNS);
+  assert.equal(map.spawns.alpha.length, 8);
+  assert.equal(map.spawns.bravo.length, 8);
+  assert.equal(map.spawns.ffa.length, 16);
   assert.ok(map.lights.length >= 3 && map.lights.length <= MAP_MAX_LIGHTS);
   assert.ok(map.decals.length >= 10);
   assert.ok(map.zones.length >= 4);
