@@ -361,6 +361,35 @@ test('http delete: a signed-in account needs confirm, clears the cookie and is g
   assert.deepEqual(res.body, { error: 'unavailable' });
 });
 
+test('http security headers (CRITIQUE 15 N3): JSON answers, the 204 logout and the /r/ redirect carry the central security headers like static answers do', async () => {
+  const { accounts, store } = await testAccounts();
+  try {
+    const route = createAccountRoutes(accounts);
+    const security = {
+      'Content-Security-Policy': "default-src 'none'",
+      'Referrer-Policy': 'same-origin',
+      'Permissions-Policy': 'camera=(), microphone=(self), geolocation=()',
+    };
+    const denied = await post(route, '/api/auth/delete', { confirm: true });
+    assert.equal(denied.status, 401);
+    for (const [name, value] of Object.entries(security)) assert.equal(denied.headers[name], value, `JSON answer: ${name}`);
+    assert.equal(denied.headers['X-Content-Type-Options'], 'nosniff');
+
+    const out = await post(route, '/api/auth/logout', {});
+    assert.equal(out.status, 204);
+    for (const [name, value] of Object.entries(security)) assert.equal(out.headers[name], value, `logout 204: ${name}`);
+
+    const req = Readable.from([]);
+    Object.assign(req, { method: 'GET', url: '/r/ANN001', headers: { host: '127.0.0.1:3000' }, socket: { remoteAddress: '127.0.0.1' } });
+    const res = fakeRes();
+    assert.equal(await route(req, res), true);
+    assert.equal(res.status, 302);
+    for (const [name, value] of Object.entries(security)) assert.equal(res.headers[name], value, `/r/ redirect: ${name}`);
+  } finally {
+    store.close();
+  }
+});
+
 test('http export: an account and a guest get their data with the hidden rating fields left out; no auth is 401, no store 503, a row-less guest 404', async () => {
   const { accounts, store, clock } = await testAccounts();
   try {

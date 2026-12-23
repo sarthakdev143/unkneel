@@ -4264,7 +4264,10 @@ but the guest stays as it was and the reply says `mergeCapped: true`. `?devlogin
 `sameOrigin` accepts (403), `Content-Type: application/json` (415), a body of at most 16 KiB (413),
 valid JSON (400), and at most 30 requests a minute per counted address (`clientAddress`; this
 machine and everyone behind an untrusted local proxy share one bucket) (429). JSON answers carry
-`Cache-Control: no-store`.
+`Cache-Control: no-store`, `X-Content-Type-Options: nosniff` and the security headers the
+static server puts on its answers (`Content-Security-Policy: default-src 'none'`, `Referrer-Policy: same-origin`,
+`Permissions-Policy: camera=(), microphone=(self), geolocation=()`); the 204 logout and the
+`/r/<code>` redirect carry the same three.
 
 | Route | Body | Answer |
 |---|---|---|

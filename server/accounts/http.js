@@ -38,7 +38,15 @@ const BUCKETS_MAX = 4096;
 /** How long one leaderboard answer is reused (CONTRACT 6.7 "Leaderboards"). */
 const LEADERBOARD_CACHE_MS = 60000;
 
-const JSON_HEADERS = { 'Content-Type': 'application/json; charset=utf-8', 'Cache-Control': 'no-store', 'X-Content-Type-Options': 'nosniff' };
+// The same security headers server/static.js puts on static answers (CRITIQUE 15 N3), with a
+// JSON-tight CSP: an API answer is never a document, so nothing may load from it.
+const SECURITY_HEADERS = {
+  'Content-Security-Policy': "default-src 'none'",
+  'Referrer-Policy': 'same-origin',
+  'Permissions-Policy': 'camera=(), microphone=(self), geolocation=()',
+};
+
+const JSON_HEADERS = { 'Content-Type': 'application/json; charset=utf-8', 'Cache-Control': 'no-store', 'X-Content-Type-Options': 'nosniff', ...SECURITY_HEADERS };
 
 function sendJson(res, status, body, extra = {}) {
   const text = body === undefined ? '' : JSON.stringify(body);
@@ -202,7 +210,7 @@ export function createAccountRoutes(accounts, { proxyTrust = parseProxyTrust('')
     if (!g.ok) return true;
     const id = accounts.sessionFromCookie(req.headers.cookie);
     if (id > 0) accounts.signOut(id);
-    res.writeHead(204, { 'Cache-Control': 'no-store', 'Set-Cookie': clearSessionCookie(cookieSecure(req)) });
+    res.writeHead(204, { 'Cache-Control': 'no-store', 'Set-Cookie': clearSessionCookie(cookieSecure(req)), ...SECURITY_HEADERS });
     res.end();
     return true;
   }
@@ -256,7 +264,7 @@ export function createAccountRoutes(accounts, { proxyTrust = parseProxyTrust('')
    */
   function referral(req, res, rawPath) {
     const code = decodeSegment(rawPath.slice(3)).toUpperCase();
-    const headers = { Location: '/', 'Cache-Control': 'no-store' };
+    const headers = { Location: '/', 'Cache-Control': 'no-store', ...SECURITY_HEADERS };
     if (isReferralCode(code)) headers['Set-Cookie'] = refCookie(code, cookieSecure(req));
     res.writeHead(302, headers);
     res.end();
