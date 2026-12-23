@@ -5284,6 +5284,8 @@ hook that has thrown on 240 consecutive rendered frames is switched off and repo
 so a module that never recovers cannot starve the rest of the frame). Switching a hook off also
 raises one player-facing `warn` toast through `EV.TOAST` naming what stopped working and saying the
 match continues — once per disable, never per frame, never debug-gated (the debug report still fires).
+A hook switched off in one match is re-enabled, with its failure count reset, at the next match start:
+a transient burst (an audio device change, a resize) must not silence a sense for the page's life.
 While `document.hidden`, a 100 ms timer runs steps 1–3 only, so the connection, prediction and
 match state stay alive. Browsers clamp timers of hidden pages to about one per second, so a
 hidden client produces only a few cmds per second; that is fine, because the server coasts a
