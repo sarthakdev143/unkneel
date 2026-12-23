@@ -2033,9 +2033,10 @@ front door overwrites `X-Forwarded-For` with that client IP (`headers.set`, or d
 when no `CF-Connecting-IP` is present, so a browser-supplied value never survives) and sets
 `X-Forwarded-Host`/`-Proto` → the VPC fetch to the server → the server receives the chain the
 Worker wrote (plus any entry the tunnel appends) and `TRUST_PROXY=1 PROXY_HOPS=2`
-(`server/address.js`) picks the entry `hops` from the right, a shorter chain clamped to its
-whole list. That is the address the per-address limits (room joins and the rest) count under,
-and a spoofed header from the browser cannot move it. No tunnel hostname exists to publish or
+(`server/address.js`) picks the entry `hops` from the right; a chain shorter than `hops` is not
+believed at all (its entries may be the client's own) and the socket peer is counted instead —
+fail closed (CRITIQUE §15.3). That is the address the per-address limits (room joins and the
+rest) count under, and a spoofed header from the browser cannot move it. No tunnel hostname exists to publish or
 rotate: the named tunnel and the VPC service are account-side configuration, named in no page
 and no deployed source (the binding carries the service id in Worker metadata, not code).
 

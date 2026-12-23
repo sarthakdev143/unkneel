@@ -14,7 +14,7 @@
 // Both front doors forward every request, WebSockets included, and name the address players used
 // (X-Forwarded-Host / -Proto / -For), so start the server with TRUST_PROXY=1 PROXY_HOPS=2. The
 // Worker overwrites any spoofed X-Forwarded-For with CF-Connecting-IP (CONTRACT 4); the server
-// reads the chain from the right, clamping a shorter chain to its whole list.
+// reads the chain from the right and refuses a chain shorter than the hops.
 //
 // The Pages deployment also holds the build's static files (tools/pages-assets.mjs), so they come
 // from Cloudflare's edge instead of the laptop's Wi-Fi: hashed build files, models, art, audio,
@@ -124,8 +124,8 @@ async function edgeFile(request, env, url) {
  * X-Forwarded-For trust basis (PROXY_HOPS=2, CONTRACT 4): CF-Connecting-IP is set by Cloudflare's
  * edge from the real peer; the front door overwrites X-Forwarded-For with it (deleting it when
  * absent, so a client-supplied value never survives). The server reads the chain from the right
- * and clamps a shorter chain to its whole list (server/address.js), so the counted address is
- * the real client IP whether or not the tunnel appends its own entry. No page ever names an
+ * (server/address.js) and refuses a chain shorter than the hops, so the counted address is the
+ * real client IP on the [clientIP, edgeIP] chain the tunnel appends to. No page ever names an
  * internal address: the client connects to its own host's /ws and the upgrade is proxied here.
  * @param {{base: string, invoke: string, checkOrigin?: boolean, urlDeclared?: boolean}} opts
  */

@@ -353,6 +353,10 @@ test('the address behind a proxy: only a trusted proxy is believed, and its entr
   assert.equal(clientAddress('10.0.0.7', '203.0.113.9', remote).ip, '10.0.0.7');
   // Two proxies in a row (a CDN in front of the local one): the player is the second entry from the right.
   assert.equal(clientAddress('127.0.0.1', '6.6.6.6, 203.0.113.9, 172.68.1.1', twoHops).ip, '203.0.113.9');
-  assert.equal(clientAddress('127.0.0.1', '203.0.113.9', twoHops).ip, '203.0.113.9', 'a shorter list is used whole');
+  assert.equal(clientAddress('127.0.0.1', '203.0.113.9, 172.68.1.1', twoHops).ip, '203.0.113.9', 'a chain exactly hops long is believed');
+  // A chain shorter than the configured hops was not written by all of them: its only entry may be
+  // the client's own, so it is not believed at all and the socket peer is counted instead (CRITIQUE 15.3, fail closed).
+  assert.deepEqual(clientAddress('127.0.0.1', '203.0.113.9', twoHops), { ip: '', ignoredHeader: true, localProxy: false });
+  assert.equal(clientAddress('10.0.0.5', '203.0.113.9', parseProxyTrust('10.0.0.5', '2')).ip, '10.0.0.5', 'a named proxy with a short chain: counted by its own address, not the header');
   assert.equal(clientAddress('127.0.0.1', 'x'.repeat(500), local).ip.length, 64);
 });
