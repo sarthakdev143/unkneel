@@ -736,6 +736,12 @@ export function createApp(options = {}) {
       return;
     }
     matchStarted = true;
+    // A match is a fresh start for the frame hooks too (CRITIQUE 24.1): one switched off for a
+    // transient error burst (a device change, a resize) must not stay off for the page's life.
+    for (const step of [inputStep, ...steps]) {
+      step.disabled = false;
+      step.failures = 0;
+    }
     const live = ctx.game.getMatch();
     forEachSubsystem('onMatchStart', [live, mapDef]);
     if (stale()) return;

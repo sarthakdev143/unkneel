@@ -1003,6 +1003,28 @@ test('a hook that never recovers is switched off; one that recovers is not', asy
   assert.ok(h.ctx.debug.errors.some((e) => /disabled after/.test(e.message)));
 });
 
+test('a hook disabled in one match runs again in the next (CRITIQUE 24.1)', async () => {
+  const h = await harness();
+  let calls = 0;
+  const real = () => {
+    calls++;
+  };
+  // Drive hud.update to the 240-consecutive-failure switch-off.
+  h.fakes.hud.update = () => {
+    calls++;
+    throw new Error('hud exploded');
+  };
+  for (let i = 0; i < 300; i++) h.app.frame(i * 16);
+  assert.equal(calls, 240, 'the broken hook was switched off after 240 consecutive failures');
+  // A new match starts (onMatchStart is the match boundary): the hook must be
+  // given its chance again, not stay dead for the page's life.
+  h.fakes.hud.update = real;
+  await h.incoming(2);
+  const before = calls;
+  h.app.frame(600 * 16);
+  assert.equal(calls, before + 1, 'the recovered hook runs in the new match');
+});
+
 test('a hook switched off for repeated errors says so once, plainly; a healthy frame loop says nothing', async () => {
   const h = await harness();
   const toasts = [];
