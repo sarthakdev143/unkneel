@@ -8097,7 +8097,7 @@ getSoundIds() -> string[]
   the credit given in full in `client/public/music/LICENSES.md` and in the game's own licence page) — and
   `victory` (Victory), `defeat` (Transmission), from the **Dark Sci-Fi Audio Pack** by SRG774 (**CC0 1.0**).
   No `match` bed ships:
-  the reactive slots play in a match. Each file is an Ogg Vorbis loop, cut at the place its slot names (`start`,
+  the reactive slots play in a match. Each bed file is an Ogg Vorbis loop, cut at the place its slot names (`start`,
   seconds into the recording) and joined with an equal-power crossfade so it loops without a click, mastered at
   -14 LUFS (BS.1770) like every other track
   and measured from the encoded file (`tools/music/measured.json`); the build is `tools/music/build.mjs` and
@@ -8105,7 +8105,10 @@ getSoundIds() -> string[]
   anything (CC0, or CC BY 4.0 with the credit the licence names; nothing else is fetched) and checks each
   MacLeod recording's own tempo tag against the tempo its slot declares.
   A track does **not** silence the end-of-match sting: the sting is the moment (the hit at the win), the track
-  the bed under the results (`wiring.js`, `MATCH_END`). The synthesised catalogue renders in the bank's worker from the first gesture (or a
+  the bed under the results (`wiring.js`, `MATCH_END`) — except `victory`, a 4.4 s sting (`STING_SLOTS` in
+   `musicFiles.js`): it plays once (`loop` off) and on `ended` hands back to the `menu` bed, and a spent sting is
+   not restarted while the end screen still names the outcome. `defeat` (40 s) is a bed of the menu's own length
+   class and keeps looping. The synthesised catalogue renders in the bank's worker from the first gesture (or a
   page that already had one) in priority order, the menu theme second, except when the page is not on its way to Home
   (CrazyGames' boot, whose launch goes into a match, or a match): then it is last of the first takes (coldstart: its
   2 s of rendering ran through the match load) and Home asks for it when it shows. 3D sources use
