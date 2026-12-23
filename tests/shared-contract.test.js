@@ -160,6 +160,94 @@ test('the 19-element snapshot array of 4.5 is in shared/protocol.js order', () =
   for (let i = 1; i < 19; i++) assert.equal(reads.get(i), prop(want[i]), `a[${i}] reads ${want[i]}`);
 });
 
+test('the binary snapshot block of 4.5 lists the field order of writeSnapshot and the reader', () => {
+  const part = section('### 4.5 Hot message layouts', '### 4.6');
+  const block = /```\n(u8\s+3\b[\s\S]*?)\n```/.exec(part);
+  assert.ok(block, 'the binary snapshot block exists');
+  const documented = [];
+  for (const line of block[1].split('\n')) {
+    if (/^\s/.test(line)) continue; // continuation lines
+    const t = line.trim();
+    let m;
+    if (/^u8\s+3\b/.test(t)) m = ['HOT.SNAPSHOT'];
+    else if (/^uv\s+seq\b/.test(t)) m = ['seq'];
+    else if (/^uv\s+back\b/.test(t)) m = ['back'];
+    else if (/^u8\s+flags\b/.test(t)) m = ['flags'];
+    else if ((m = /^num\s+(.+)$/.exec(t))) m = m[1].replace(/\s{2,}.*$/, '').split(',').map((s) => s.trim());
+    else if ((m = /^table\s+(\w+)\b/.exec(t))) m = m.slice(1);
+    else if ((m = /^\[(\w+)\]/.exec(t))) m = m.slice(1);
+    else if (/^events\b/.test(t)) m = ['events'];
+    assert.ok(m, `recognised layout line: ${t}`);
+    documented.push(...m);
+  }
+  // The block names the score pair the MatchInfo way and the byte by value.
+  const alias = (n) => ({ 3: 'HOT.SNAPSHOT', scoreAlpha: 'scoreA', scoreBravo: 'scoreB' }[n] ?? n);
+  const want = documented.map(alias);
+
+  const proto = read('shared/protocol.js');
+  const head = /^const HEAD = \[([^\]]+)\];$/m.exec(proto);
+  assert.ok(head, 'HEAD exists');
+  const headNames = head[1].split(',').map((s) => s.trim().replace(/^'|'$/g, ''));
+
+  // The write: the calls of writeSnapshot in source order.
+  const writeBody = /export function writeSnapshot\(w, cur, base, events\) \{([\s\S]*?)\n\}/.exec(proto)?.[1];
+  assert.ok(writeBody, 'writeSnapshot exists');
+  const writeMarks = [
+    [/w\.u8\(HOT\.SNAPSHOT\)/, ['HOT.SNAPSHOT']],
+    [/w\.uv\(cur\.seq\)/, ['seq']],
+    [/w\.uv\(base \? cur\.seq - base\.seq : 0\)/, ['back']],
+    [/w\.u8\([^\n]*SNAP_SELF/, ['flags']],
+    [/for \(let i = 0; i < HEAD\.length; i\+\+\) w\.num\(/, headNames],
+    [/if \(cur\.self\) writeSelf\(/, ['self']],
+    [/writeTable\(w, PUBLIC_ROW,/, ['players']],
+    [/writeTable\(w, PROJECTILE_ROW,/, ['projectiles']],
+    [/writeTable\(w, SMOKE_ROW,/, ['smokes']],
+    [/writeTable\(w, SCORE_ROW,/, ['scores']],
+    [/if \(cur\.bomb\)/, ['bomb']],
+    [/if \(cur\.revives && cur\.revives\.length\)/, ['revives']],
+    [/if \(cur\.control !== null && cur\.control !== undefined\)/, ['control']],
+    [/if \(cur\.zombies\)/, ['zombies']],
+    [/w\.bytes\(events\)/, ['events']],
+  ];
+  const codedWrite = [];
+  for (const [re, names] of writeMarks) {
+    const hits = [...writeBody.matchAll(new RegExp(re.source, 'g'))];
+    assert.equal(hits.length, 1, `writeSnapshot has one ${re.source}`);
+    codedWrite.push({ at: hits[0].index, names });
+  }
+  codedWrite.sort((a, b) => a.at - b.at);
+  assert.deepEqual(codedWrite.flatMap((x) => x.names), want, 'documented order == writeSnapshot order');
+
+  // The read: the calls of readFrame in source order.
+  const readBody = /function readFrame\(bytes\) \{([\s\S]*?)return snap;/.exec(proto)?.[1];
+  assert.ok(readBody, 'readFrame exists');
+  const readMarks = [
+    [/if \(r\.u8\(\) !== HOT\.SNAPSHOT\) return null;/, ['HOT.SNAPSHOT']],
+    [/const seq = r\.uv\(\);/, ['seq']],
+    [/const back = r\.uv\(\);/, ['back']],
+    [/const flags = r\.u8\(\);/, ['flags']],
+    [/const tick = head\('tick'\);[\s\S]*?const round = head\('round'\);/, headNames],
+    [/const self = flags & SNAP_SELF \? readSelf\(/, ['self']],
+    [/const players = readTable\(r, PUBLIC_ROW,/, ['players']],
+    [/const projectiles = readTable\(r, PROJECTILE_ROW,/, ['projectiles']],
+    [/const smokes = readTable\(r, SMOKE_ROW,/, ['smokes']],
+    [/const scores = readTable\(r, SCORE_ROW,/, ['scores']],
+    [/const bomb = flags & SNAP_BOMB \?/, ['bomb']],
+    [/if \(flags & SNAP_REVIVES\) \{/, ['revives']],
+    [/const control = flags & SNAP_CONTROL \? r\.u8\(\) : null;/, ['control']],
+    [/if \(flags & SNAP_ZOMBIES\) \{/, ['zombies']],
+    [/const events = readEvents\(r\);/, ['events']],
+  ];
+  const codedRead = [];
+  for (const [re, names] of readMarks) {
+    const hits = [...readBody.matchAll(new RegExp(re.source, 'g'))];
+    assert.equal(hits.length, 1, `readFrame has one ${re.source}`);
+    codedRead.push({ at: hits[0].index, names });
+  }
+  codedRead.sort((a, b) => a.at - b.at);
+  assert.deepEqual(codedRead.flatMap((x) => x.names), want, 'documented order == readFrame order');
+});
+
 test('the design tokens of 10.2 are exactly shared/ui/tokens.css', () => {
   const part = section('### 10.2 Design tokens', '### 10.3');
   const m = part.match(/```css\n([\s\S]*?)\n```/);
