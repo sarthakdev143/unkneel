@@ -5,8 +5,12 @@
 // is a gzip stream already (the world assets) gets no siblings.
 import { readdir, readFile, stat, writeFile } from 'node:fs/promises';
 import { basename, extname, join } from 'node:path';
-import { brotliCompressSync, gzipSync, constants as zlib } from 'node:zlib';
+import { brotliCompress, gzip, constants as zlib } from 'node:zlib';
+import { promisify } from 'node:util';
 import { COMPRESSIBLE_EXTENSIONS, COMPRESS_MAX_BYTES } from './static.js';
+
+const brotliAsync = promisify(brotliCompress);
+const gzipAsync = promisify(gzip);
 
 /**
  * Build-time siblings only from 8 KiB up (the M15 dist file budget: every .br/.gz counts):
@@ -17,18 +21,23 @@ const PRECOMPRESS_MIN_BYTES = 8192;
 
 const SKIP = new Set(['index.html', 'site.webmanifest']);
 
+/** Files compressed at once: brotli-11 is the build's long pole (CRITIQUE 17.8/C8), and the
+ *  async zlib calls run on the threadpool, so a few files in flight overlap without
+ *  holding every file's bytes in memory at once. */
+const BATCH = 4;
+
 /**
- * Write `.br` and `.gz` siblings under `dir`. Returns how many files were compressed.
+ * Eligible files under `dir`, by the rules above.
  * @param {string} dir
- * @returns {Promise<number>}
+ * @param {string[]} out
+ * @returns {Promise<string[]>}
  */
-export async function writePrecompressed(dir) {
+async function collect(dir, out) {
   const entries = await readdir(dir, { withFileTypes: true });
-  let count = 0;
   for (const ent of entries) {
     const file = join(dir, ent.name);
     if (ent.isDirectory()) {
-      count += await writePrecompressed(file);
+      await collect(file, out);
       continue;
     }
     if (!ent.isFile()) continue;
@@ -37,15 +46,39 @@ export async function writePrecompressed(dir) {
     if (!COMPRESSIBLE_EXTENSIONS.has(ext)) continue;
     const info = await stat(file);
     if (info.size < PRECOMPRESS_MIN_BYTES || info.size > COMPRESS_MAX_BYTES) continue;
-    const raw = await readFile(file);
-    // Gzip already (the world assets, CONTRACT 9.7): a sibling would only cost the build time.
-    if (raw[0] === 0x1f && raw[1] === 0x8b) continue;
-    const br = brotliCompressSync(raw, {
-      params: { [zlib.BROTLI_PARAM_QUALITY]: 11, [zlib.BROTLI_PARAM_SIZE_HINT]: raw.length },
-    });
-    await writeFile(`${file}.br`, br);
-    await writeFile(`${file}.gz`, gzipSync(raw, { level: 9 }));
-    count += 1;
+    out.push(file);
+  }
+  return out;
+}
+
+/**
+ * Write `.br` and `.gz` siblings for one file. Returns 1 when compressed, 0 for a gzip
+ * stream already (the world assets, CONTRACT 9.7: a sibling would only cost build time).
+ * @param {string} file
+ * @returns {Promise<number>}
+ */
+async function compressOne(file) {
+  const raw = await readFile(file);
+  if (raw[0] === 0x1f && raw[1] === 0x8b) return 0;
+  const [br, gz] = await Promise.all([
+    brotliAsync(raw, { params: { [zlib.BROTLI_PARAM_QUALITY]: 11, [zlib.BROTLI_PARAM_SIZE_HINT]: raw.length } }),
+    gzipAsync(raw, { level: 9 }),
+  ]);
+  await Promise.all([writeFile(`${file}.br`, br), writeFile(`${file}.gz`, gz)]);
+  return 1;
+}
+
+/**
+ * Write `.br` and `.gz` siblings under `dir`. Returns how many files were compressed.
+ * @param {string} dir
+ * @returns {Promise<number>}
+ */
+export async function writePrecompressed(dir) {
+  const files = await collect(dir, []);
+  let count = 0;
+  for (let i = 0; i < files.length; i += BATCH) {
+    const batch = await Promise.all(files.slice(i, i + BATCH).map(compressOne));
+    count += batch.reduce((a, b) => a + b, 0);
   }
   return count;
 }
