@@ -6322,16 +6322,16 @@ Touch and gamepad sensitivity, touch-button opacity and size are validated and p
 other settings. So is the HUD size (`hudSize`: `'small' | 'medium' | 'large'`, default `'medium'`;
 `shared/hudSize.js` `HUD_SIZES`, and `HUD_SIZE_SCALE` 0.85 / 1 / 1.2 for the HUD's `--hud-size`, 9.13);
 anything else is Medium.
-The record carries its version (`_v`, `SETTINGS_VERSION` 9: version 9 added the `fullscreen`
+The record carries its version (`_v`, `SETTINGS_VERSION` 10: version 9 added the `fullscreen`
 switch, on by default; a record without it is on). A record older than 2 whose `fov` is
 still the old default 90 moves to 103; one older than 3 whose `scopeSurround` is still the old
 default 0.55 moves to `SCOPE_SURROUND.def` (0.8). A newer record keeps those values as chosen.
 A record older than 4 gets `aimFeel: 'steady'` whatever it held (the F8 A/B key saved whichever feel
 was flipped last, so a stored Classic proves no choice); a Classic picked after that is kept. A record older than 5 whose `bindings.mute` is exactly the old default `['KeyM']` gets `[]` (mute unbound, the new default); any other mute list (two keys, another key, none) is the player's own and is kept, and so is an M bound after it. A record
 older than 6 gets `gunFeel: 'heavy'` whatever it held (polish 5: Heavy is the only gun feel, 7.6), and
-the setting takes no other value (anything set or stored reads Heavy). A record older than 7 whose stored `showPing` is `true` gets `false` (firstmin-1: that on was the old default, never a choice; the HUD still shows a slow ping by itself, 9.13); one turned on since is kept. The frame rate and the ping now default on (the owner's call). A
+the setting takes no other value (anything set or stored reads Heavy). A record older than 7 whose stored `showPing` is `true` gets `false` (firstmin-1: that on was the old default, never a choice; the HUD still shows a slow ping by itself, 9.13); one turned on since is kept. The frame rate and the ping now default on (the owner's call). A record older than 8 whose `volMusic` is still the old default 0.7 moves to 0.35 (Music is 35 % by default, 9.11, because the reactive in-match music plays under the gunfire); any other `volMusic` is the player's own and is kept. A record older than 10 runs `migrateBindingDefaults` (`core/bindings.js`): the `chat_team` default `['KeyY']` becomes `['KeyU']`, `inspect` gains `KeyY` (now `['KeyI', 'KeyY']`), and the `ping` default `['KeyT']` becomes `['Mouse1', 'KeyZ']` — each only where the stored list is exactly that old default and the new code is held by no other action; any other list, an intentional empty one included, is kept. A
 record of an older version (or one found under the former name) is written back at once, migrated,
-with its new `_v`, so each migration runs once; a fresh guest has nothing stored and gets the defaults.
+with its new `_v`, so each migration runs once; a fresh guest has nothing stored and gets the defaults. A record from a newer build (`_v` above `SETTINGS_VERSION`) keeps its unknown keys and its higher version across this build's writes (its migrations already ran there, so writing this version back would run them twice; dropping its keys would lose them for good), while the keys this build knows are read and written as usual.
 Defaults are the ones in the `Settings` typedef (among them `showFps: true`, `showPing: true`,
 `quality: 'auto'`, hold-to-aim and hold-to-crouch). Every value is validated on the way in,
 whatever its source (UI, a peer, an old or hand-edited storage entry): numbers are clamped to
