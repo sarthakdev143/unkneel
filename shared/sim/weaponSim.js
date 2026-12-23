@@ -342,13 +342,21 @@ export function stepWeapons(state, cmd, dt, out) {
   } else if (switchBefore > 0 && state.switchTimer <= 0) {
     out.switchEnd = true;
   }
+  // A pin-in ready frag (latched or being aimed, cookTimer 0) can be put back by switching away;
+  // once the pin is pulled (cookTimer > 0) the throw is committed and no switch starts.
+  const putAwayFrag = state.equipPhase === EQUIP_PHASE.COOK && state.equipKind === EQUIP_KIND.LETHAL && state.cookTimer === 0;
   if (
     state.nextSlot < 0 &&
     cmd.slot !== state.slot &&
     (cmd.slot === 0 || cmd.slot === 1 || cmd.slot === KNIFE_SLOT) &&
-    state.equipPhase === EQUIP_PHASE.NONE &&
+    (state.equipPhase === EQUIP_PHASE.NONE || putAwayFrag) &&
     !isMeleeSwinging(state)
   ) {
+    if (putAwayFrag) {
+      state.equipPhase = EQUIP_PHASE.NONE;
+      state.equipKind = EQUIP_KIND.NONE;
+      state.equipTimer = 0;
+    }
     cancelReload(state, out);
     state.nextSlot = cmd.slot;
     state.switchTimer = def !== null ? def.holsterTime : MELEE.holsterTime;

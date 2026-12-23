@@ -3054,7 +3054,8 @@ what the next shot would use (speed fraction from `sqrt(vx² + vz²)`, capped at
    `out.cycleStart` on the tick `cycleTimer` crosses from above `def.cycleTime` to at or below it.
 2. **Weapon switch**. Request = `cmd.slot !== state.slot`, `cmd.slot` one of 0, 1, `KNIFE_SLOT`
    (anything else is ignored), while `nextSlot < 0`,
-   `equipPhase === NONE`, no melee swing. On request: abort any reload (`out.reloadCancel`),
+   `equipPhase === NONE` (or a pin-in ready frag, rule 4: `COOK`/`LETHAL` with `cookTimer === 0` —
+   the switch puts it back, below), no melee swing. On request: abort any reload (`out.reloadCancel`),
    `nextSlot = cmd.slot`, `switchTimer = def.holsterTime` (`MELEE.holsterTime` from the knife),
    `out.switchStart`, `out.switchTo = cmd.slot`. A holster cannot be cancelled. When a holster ends
    (`nextSlot >= 0`, timer 0): `slot = nextSlot`, `nextSlot = -1`,
@@ -3104,7 +3105,10 @@ what the next shot would use (speed fraction from `sqrt(vx² + vz²)`, capped at
      `equipKind = LETHAL`, `equipTimer = 0`, `cookTimer = 0`, `out.equipStart = EQUIP_KIND.LETHAL`,
      abort any reload. While `COOK` (pin in): a tap (hold under 0.25 s) latches the frag in hand
      (`equipTimer = 0`, no cooking); holding LETHAL only aims (`equipTimer` counts the hold, no
-     cooking) and releasing after a hold throws with the pin in. A fresh LETHAL press edge from
+     cooking) and releasing after a hold throws with the pin in. Switching away while the pin is
+     still in (latched ready or aiming, `cookTimer === 0`) puts the frag back — `equipPhase = NONE`,
+     `equipKind = NONE`, `equipTimer = 0`, the frag unspent (rule 2); once the pin is pulled there
+     is no putting it away. A fresh LETHAL press edge from
      the ready latch, or a CROUCH press edge while aiming, pulls the pin: `cookTimer` runs while
      held or latched cooking in hand; a quick release re-latches it, a release after a hold → 
      `equipPhase = WINDUP`, `equipTimer = 0`, and a fresh LETHAL press from the cooking latch
