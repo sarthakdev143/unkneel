@@ -6615,9 +6615,10 @@ gone, so no toast, hint or style in the tally; every match, Training included, d
 knife (9.8 "The knife's motion"). The offline authority
 (`game/offline.js`) and `knifeLab.js` are chunks of their own: `game/index.js` `import()`s the
 authority only offline, the authority `import()`s the targets when the match starts, and neither is
-modulepreloaded (the build preloads only the entry's own `import()`s, `vite.config.js`
-bootPreloads), so no online player downloads either (tests/build-size). The practice tally counts
-the knife's hits and kills. With `&knife=1` the knife targets (`KNIFE_PIT`, `knifePit`; put down by
+modulepreloaded (the build preloads only the entry's own `import()`s of 8 KB or more, their
+static imports at that size and the world assets' codec, `tools/bootPreloads.mjs` through
+`vite.config.js` bootPreloads), so no online player downloads either (tests/build-size). The practice
+tally counts the knife's hits and kills. With `&knife=1` the knife targets (`KNIFE_PIT`, `knifePit`; put down by
 `offline.js`) stand in front of ALPHA spawn 0, put down through `world.moveBox` on the first tick:
 one 1.6 m ahead facing the spawn (inside the knife's 2 m), one turned away, one side on, and one
 5.6 m ahead walking 1.4 m to and fro over 7 s (about 1.3 m/s at most); they never strafe with
@@ -7619,7 +7620,7 @@ setCamo(id)          // the peace-time kit finish (camo id); the preview stage's
     inverse bind matrix carries its part onto our joint (snap, direction, stretch along the bone).
     `characters.init` loads it (`soldier.bin` + JPEG maps) before the shader warm-up; any failure,
     a load past 12 s (the boot waits on it; a late scan is dropped, never swapped in), Node, or
-    `?classicsoldier=1` keeps the procedural soldier for the session. `index.html` preloads `soldier.bin` (`as=fetch`, CORS anonymous, which is credentials `same-origin`: the loader's fetch keeps fetch()'s own mode so the two requests match and the file is downloaded once; firstrun-2: a `credentials: 'omit'` fetch missed the preload and fetched the 225 KB again) and the six JPEG maps (`as=image`, CORS anonymous, the same mode `TextureLoader` uses) from page-relative `models/soldier/` (the loader's base, so a subfolder host requests each file once) unless `?classicsoldier=1`. The four files the boot preloads (`soldier.bin` and the three LOD0 maps) are budgeted in `tests/build-size` (1,214,330 B measured 2026-12-21, plus 10%) and counted in the portal initial download. `parseScanAsset` refuses a
+    `?classicsoldier=1` keeps the procedural soldier for the session. `index.html` preloads `soldier.bin` (`as=fetch`, CORS anonymous, which is credentials `same-origin`: the loader's fetch keeps fetch()'s own mode so the two requests match and the file is downloaded once; firstrun-2: a `credentials: 'omit'` fetch missed the preload and fetched the 225 KB again) and the three LOD0 JPEG maps (`as=image`, CORS anonymous, the same mode `TextureLoader` uses) from page-relative `models/soldier/` (the loader's base, so a subfolder host requests each file once) unless `?classicsoldier=1` or Data Saver is on. The four files the boot preloads (`soldier.bin` and the three LOD0 maps) are budgeted in `tests/build-size` (1,214,330 B measured 2026-12-21, plus 10%) and counted in the portal initial download. `parseScanAsset` refuses a
     file this build cannot use (format word and header version 1, 24 bones, two LODs, every array
     the length its counts imply, every index and bone in range, three texture names per LOD), so a
     stale cached `soldier.bin` falls back at boot instead of throwing in the frame loop. Its maps (both LODs) take the quality
