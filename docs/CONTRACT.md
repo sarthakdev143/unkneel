@@ -3245,7 +3245,8 @@ unchanged. **Lean 0 is the old body**, on the old code path (one torso cylinder)
 is at most 0.54 m from the axis, so `rayNearPlayer`'s default radius (1.0) stays a sound broad
 phase. `zoneCenter(out, x, y, z, crouchT, zone, yaw = 0, lean = 0)` (`shared/pose.js`) follows
 the same body: `HEAD` adds `(hx, hy, hz)`, `TORSO` adds `(hx/2, 0, hz/2)` (its chest point lies
-above `mid`), `LIMB` adds nothing.
+above `mid`), `LIMB` adds nothing. A downed (prone, 6.4) body leans the same way: its head sphere
+moves by the whole offset on `DOWNED_EYE`, its torso capsule by `(hx/2, 0, hz/2)`, and its legs stay.
 
 **A posed head** (hitbox-pose, `shared/sim/posture.js`; `hx, hy, hz` = `postureOffset(ahead, right, up, yaw)` of the
 body's posture). A crouch-walk carries the head ahead of the axis and over the crouched head height (17 to 30 cm

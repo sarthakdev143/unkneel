@@ -599,3 +599,21 @@ test('prone (downed) hit zones lie along the ground behind the eyes', () => {
   hitboxLayout(layout, 1, true);
   assert.deepEqual([layout.legsTop, layout.torsoTop, layout.headY], [0.2, 0.42, 0.55]);
 });
+
+test('prone (downed) hit zones follow a lean: the head moves by the whole eye offset (CRITIQUE 9.1 residual)', () => {
+  // A downed player can lean (the eye and the drawn head move by leanOffset, CONTRACT 5.2 rule 14 /
+  // 5.5): the prone head sphere must sit on the leaned eye, not the feet axis, and the torso capsule
+  // carries half of it sideways as a standing chest does. Legs stay.
+  const off = leanOffset({ x: 0, y: 0, z: 0 }, 0, 1);
+  const proneLean = (oy, ox = 0, lean = 1, yaw = 0) => rayVsPlayer(ox, oy, 5, 0, 0, -1, 50, 0, 0, 0, 1, hit, yaw, lean, 0, 0, 0, true) ? hit.zone : ZONE.NONE;
+  assert.equal(proneLean(0.55 + off.y, off.x), ZONE.HEAD, 'a shot at the leaned prone head takes the head');
+  assert.equal(proneLean(0.55, 0), ZONE.NONE, 'the unleaned prone head centre is empty air at full lean');
+  assert.equal(proneLean(0.55 + off.y, -off.x, -1), ZONE.HEAD, 'a left lean mirrors it');
+  assert.equal(proneLean(0.55, 0, 0), ZONE.HEAD, 'lean 0 is the old prone body');
+  const hc = zoneCenter({ x: 0, y: 0, z: 0 }, 0, 0, 0, 1, ZONE.HEAD, 0, 1, 0, 0, 0, true);
+  assert.ok(Math.abs(hc.x - off.x) < 1e-12 && Math.abs(hc.y - (0.55 + off.y)) < 1e-12 && Math.abs(hc.z - off.z) < 1e-12, `zoneCenter HEAD follows the lean: ${JSON.stringify(hc)}`);
+  const tc = zoneCenter({ x: 0, y: 0, z: 0 }, 0, 0, 0, 1, ZONE.TORSO, 0, 1, 0, 0, 0, true);
+  assert.ok(Math.abs(tc.x - off.x / 2) < 1e-12 && Math.abs(tc.y - 0.31) < 1e-12 && Math.abs(tc.z - off.z / 2) < 1e-12, `zoneCenter TORSO carries half the lean sideways, no drop: ${JSON.stringify(tc)}`);
+  const lc = zoneCenter({ x: 0, y: 0, z: 0 }, 0, 0, 0, 1, ZONE.LIMB, 0, 1, 0, 0, 0, true);
+  assert.deepEqual([lc.x, lc.y, lc.z], [0, 0.1, 0], 'zoneCenter LIMB does not follow the lean');
+});
