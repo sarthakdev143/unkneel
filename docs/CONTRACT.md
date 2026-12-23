@@ -5995,8 +5995,9 @@ applied. Buttons map as follows (no new wire bits or server behavior):
 | D-pad left | `spectateNext` (cycle the spectate target while dead; while scoped it is `zoomIn` instead, the base action suppressed; in shell screens the D-pad still sends its arrow keys) |
 | D-pad right | `ping` (the discrete action of 7.7, no `BUTTON` bit; D-pad up/down were already lethal/tactical and left is spectateNext, so right is the free direction in-match; while scoped it is `zoomOut` instead) |
 | Start / Back | pause / held scoreboard |
-| Back + Y (chord) | `loadout` (the kit key of 9.13; the one pad chord, so no single button changes meaning) |
-| Button 16 (pad extra/home, where reported) | `interact` (Graveyard vending; buttons 0–15 are all assigned above, so Interact rides the first index past the standard sixteen — a pad without one simply has no pad Interact, keyboard/touch unaffected) |
+| Back + Y (chord) | `loadout` (the kit key of 9.13; a pad chord, so no single button changes meaning) |
+| Back + L3 (chord) | `interact` (Graveyard vending; buttons 0–15 are all assigned above and button 16 is the pad's Home button — it opens system UI and is absent on many pads, so it never carries a game action; L3 keeps its own `SPRINT`, exactly as Y keeps `swap`) |
+| Back + D-pad up (chord) | `chat_all` (the keyboard's Enter action; D-pad up keeps its own `LETHAL`, exactly as Y keeps `swap`) |
 
 In shell screens, the D-pad sends the existing arrow-key navigation, A clicks the focused button,
 B sends Escape, LB / RB send PageUp / PageDown once a press (the post-match Match report's tabs, 9.12), and

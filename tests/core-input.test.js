@@ -1384,13 +1384,54 @@ test('a connected gamepad feeds held bits, weapon swap, scoreboard edges and pau
   assert.ok(Math.abs(look.dy - -0.4 * k * 15) < 1e-9, `look dy ${look.dy}`);
   assert.ok(h.input.isDown('scoreboard'));
   // Back(8)+Y(3) held together is the loadout chord (b1081a7b): its edge rides along.
-  assert.deepEqual(h.actions, ['scoreboard:true', 'pause:true', 'loadout:true']);
+  assert.deepEqual(h.actions, ['scoreboard:true', 'pause:true', 'interact:true', 'loadout:true', 'chat_all:true']);
   down.delete(8);
   down.delete(9);
   pad.buttons = pad.buttons.map((button, i) => ({ pressed: down.has(i), value: down.has(i) ? 1 : 0 }));
   h.input.update({ dt: 1 / 60 });
   assert.equal(h.input.isDown('scoreboard'), false);
-  assert.deepEqual(h.actions, ['scoreboard:true', 'pause:true', 'loadout:true', 'scoreboard:false']);
+  assert.deepEqual(h.actions, ['scoreboard:true', 'pause:true', 'interact:true', 'loadout:true', 'chat_all:true', 'scoreboard:false']);
+});
+
+test('pad interact and chat moved off button 16 onto Back chords; existing pad actions unchanged (CRITIQUE 10.2)', () => {
+  const h = harness({ settings: { gamepadSensitivity: 1 } });
+  const pad = standardPad({ down: [16] });
+  h.win.navigator.getGamepads = () => [pad];
+  h.win.fire('gamepadconnected', { gamepad: { index: 0 } });
+  h.input.update({ dt: 1 / 60 });
+  assert.equal(h.input.getMode(), 'game');
+  assert.deepEqual(h.actions, [], 'button 16 (home) drives nothing: no interact, no chat');
+  assert.equal(h.input.isDown('interact'), false);
+  // Same-mechanism chords on Back: interact and chat, each co-firing Back's held scoreboard
+  // exactly as the loadout chord always has.
+  pad.buttons[16] = { pressed: false, value: 0 };
+  pad.buttons[8] = { pressed: true, value: 1 };
+  pad.buttons[10] = { pressed: true, value: 1 };
+  h.input.update({ dt: 1 / 60 });
+  assert.ok(h.actions.includes('interact:true'), 'Back+L3 emits interact');
+  assert.equal(h.input.isDown('interact'), true, 'and it is held while the chord is held');
+  pad.buttons[10] = { pressed: false, value: 0 };
+  pad.buttons[12] = { pressed: true, value: 1 };
+  h.input.update({ dt: 1 / 60 });
+  assert.ok(h.actions.includes('chat_all:true'), 'Back+D-pad up emits chat_all');
+  assert.ok(h.actions.includes('scoreboard:true'), 'Back alone (held for the chords) still shows the scoreboard');
+  assert.equal(h.input.isDown('interact'), false, 'releasing L3 releases interact');
+  // The partner buttons keep their own actions: L3 alone sprints, D-pad up alone throws the lethal,
+  // and Back+Y is still the loadout chord.
+  pad.buttons[8] = { pressed: false, value: 0 };
+  pad.buttons[12] = { pressed: false, value: 0 };
+  pad.buttons[10] = { pressed: true, value: 1 };
+  h.input.update({ dt: 1 / 60 });
+  assert.ok(h.input.getButtons() & BUTTON.SPRINT, 'L3 alone: sprint');
+  pad.buttons[10] = { pressed: false, value: 0 };
+  pad.buttons[12] = { pressed: true, value: 1 };
+  h.input.update({ dt: 1 / 60 });
+  assert.ok(h.input.getButtons() & BUTTON.LETHAL, 'D-pad up alone: lethal');
+  pad.buttons[12] = { pressed: false, value: 0 };
+  pad.buttons[8] = { pressed: true, value: 1 };
+  pad.buttons[3] = { pressed: true, value: 1 };
+  h.input.update({ dt: 1 / 60 });
+  assert.ok(h.actions.includes('loadout:true'), 'Back+Y still opens loadout');
 });
 
 test('gamepad D-pad left rides spectateNext like the key does (and releases cleanly)', () => {

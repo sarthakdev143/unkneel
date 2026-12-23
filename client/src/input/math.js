@@ -49,7 +49,7 @@ const moveStick = { x: 0, y: 0 };
 const lookStick = { x: 0, y: 0 };
 const frameOut = {
   moveX: 0, moveY: 0, lookX: 0, lookY: 0, buttons: 0,
-  actions: { swap: false, scoreboard: false, pause: false, spectateNext: false, ping: false, interact: false, loadout: false, zoomIn: false, zoomOut: false },
+  actions: { swap: false, scoreboard: false, pause: false, spectateNext: false, ping: false, interact: false, loadout: false, chat_all: false, zoomIn: false, zoomOut: false },
 };
 
 // Every action key is zeroed here: core/input keeps the last frame's actions for its rising edges,
@@ -67,6 +67,7 @@ function zeroFrame(out) {
   out.actions.ping = false;
   out.actions.interact = false;
   out.actions.loadout = false;
+  out.actions.chat_all = false;
   out.actions.zoomIn = false;
   out.actions.zoomOut = false;
   return out;
@@ -117,9 +118,12 @@ export function gamepadFrame(pad, deadzones) {
   // would also have sent (CONTRACT 7.8).
   out.actions.zoomIn = out.actions.spectateNext;
   out.actions.zoomOut = out.actions.ping;
-  // Interact (Graveyard vending): every standard button 0-15 is already assigned, so it rides
-  // button 16 (the pad's extra/home button) where the pad reports one; keyboard/touch always work.
-  out.actions.interact = isPressed(buttons, 16);
+  // Interact (Graveyard vending) and chat ride Back chords, the loadout chord's mechanism:
+  // every standard button 0-15 is already assigned, and button 16 is the pad's Home button
+  // (opens system UI, often absent), so it must never carry a game action. The partner button
+  // keeps its own action, exactly as Back+Y co-fires swap and scoreboard.
+  out.actions.interact = isPressed(buttons, 8) && isPressed(buttons, 10);
+  out.actions.chat_all = isPressed(buttons, 8) && isPressed(buttons, 12);
   // The loadout chord: Back + Y (the death card's and the pre-round's key, on a pad).
   out.actions.loadout = isPressed(buttons, 8) && isPressed(buttons, 3);
   return out;
