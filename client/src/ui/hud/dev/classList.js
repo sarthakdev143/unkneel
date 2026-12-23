@@ -6,8 +6,20 @@
  * @param {(name: string, on: boolean) => void} [changed] called after each real change
  */
 export function makeClassList(set, changed = () => {}) {
+  // DOMTokenList rejects an empty or whitespace-bearing token with a SyntaxError (and validates a
+  // multi-token call before applying any of it): a widget that adds a bad token must fail the test
+  // here, not pass it and throw on the page. Both fake DOMs share this, so the drift is fixed once.
+  const check = (name) => {
+    if (name === '' || /\s/.test(name)) {
+      const err = new Error(`The token provided ('${name}') must not be empty or contain whitespace.`);
+      err.name = 'SyntaxError';
+      throw err;
+    }
+    return name;
+  };
   return {
     add(...names) {
+      names.forEach(check);
       for (const name of names) {
         if (set.has(name)) continue;
         set.add(name);
@@ -15,9 +27,11 @@ export function makeClassList(set, changed = () => {}) {
       }
     },
     remove(...names) {
+      names.forEach(check);
       for (const name of names) if (set.delete(name)) changed(name, false);
     },
     toggle(name, force) {
+      check(name);
       const want = force === undefined ? !set.has(name) : !!force;
       if (want !== set.has(name)) {
         if (want) set.add(name);
@@ -26,6 +40,6 @@ export function makeClassList(set, changed = () => {}) {
       }
       return want;
     },
-    contains: (name) => set.has(name),
+    contains: (name) => (check(name), set.has(name)),
   };
 }
