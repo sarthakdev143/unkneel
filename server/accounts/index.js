@@ -26,7 +26,7 @@ import {
 import { createGoogleVerifier } from './google.js';
 import { isReferralCode, newReferralCode } from './referrals.js';
 import { BMC, verifyBmcSignature, parseBmcEvent, describeDelivery } from './support.js';
-import { drawFor, periods, touchStreak, streakBonus, utcDay, scoreMatch, SET_ID } from './rules.js';
+import { drawFor, periods, touchStreak, streakBonus, utcDay, scoreMatch, advance, SET_ID } from './rules.js';
 import { RATING, BOT_RATING, playerPerformance, rateMatch, inflateRd, mergeRatings, skillTier } from './rating.js';
 import { createFunnel, FUNNEL, portalMetric, fromPortal } from './funnel.js';
 
@@ -1120,7 +1120,7 @@ export function createAccounts({
               if (!theirs) continue;
               const mine = acctRows.find((x) => x.challengeId === def.id);
               const before = mine ? mine.progress : 0;
-              const after = Math.min(def.target, before + theirs.progress);
+              const after = advance(def, before, theirs.progress);
               const doneAt = (mine && mine.doneAt) || theirs.doneAt || 0;
               if (!mine || after !== before || doneAt !== (mine.doneAt || 0)) store.setChallenge(accountId, key, def.id, after, doneAt);
             }
