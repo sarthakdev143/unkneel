@@ -9,7 +9,7 @@ import { EV } from '../../../../shared/events.js';
 import { h, svg, textCell, flag, boundKey } from './util.js';
 import { formatXp } from '../num.js';
 
-export const PERK_BADGES = Object.freeze([
+const PERK_BADGES = Object.freeze([
   [PERK_BIT.UV_LIGHT, 'UV'],
   [PERK_BIT.OVERKILL, 'OVERKILL'],
   [PERK_BIT.TITAN_TONIC, 'TITAN'],
