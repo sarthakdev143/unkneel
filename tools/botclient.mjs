@@ -25,15 +25,14 @@ const isMain = process.argv[1] && import.meta.url === pathToFileURL(process.argv
 /**
  * Benign S2C types this probe accepts and ignores: informational pushes it never acts on
  * (profile/progress/challenge account pushes, the idle warning, the spawn-swap and economy
- * notices, the Demolition bomb notices, a teammate's context ping, a voice-signalling relay
- * addressed to a named target, and a vending acknowledgement). Everything else the switch
+ * notices, a teammate's context ping, a voice-signalling relay addressed to a named target,
+ * and a vending acknowledgement). Everything else the switch
  * does not handle still fails, so a future S2C type must be classified here or in the switch,
  * never silently swallowed. Exported for tests/tools-botclient.test.js.
  */
 export const IGNORED_S2C = Object.freeze(new Set([
   S2C.PROFILE, S2C.PROGRESS, S2C.CHALLENGE, S2C.IDLE_WARNING, S2C.SPAWN_SWAP, S2C.ECONOMY,
-  S2C.BOMB_DROP, S2C.BOMB_PICKUP, S2C.BOMB_PLANT, S2C.BOMB_PLANTED, S2C.BOMB_DEFUSE,
-  S2C.BOMB_DEFUSED, S2C.BOMB_EXPLODE, S2C.CONTEXT_PING, S2C.VOICE, S2C.VENDING_RESULT,
+  S2C.CONTEXT_PING, S2C.VOICE, S2C.VENDING_RESULT,
 ]));
 /** @param {string} t @returns {boolean} true when the dispatcher accepts `t` and does nothing */
 export function isIgnoredS2C(t) {

@@ -86,14 +86,7 @@ export const S2C = Object.freeze({
   IDLE_WARNING: 'idleWarning',
   SPAWN_SWAP: 'spawnSwap',
   ECONOMY: 'economy',
-  // The bomb (Demolition, 6.10): discrete messages, never the hot frame.
-  BOMB_DROP: 'bombdrop',
-  BOMB_PICKUP: 'bombpickup',
-  BOMB_PLANT: 'bombplant',
-  BOMB_PLANTED: 'bombplanted',
-  BOMB_DEFUSE: 'bombdefuse',
-  BOMB_DEFUSED: 'bombdefused',
-  BOMB_EXPLODE: 'bombexplode',
+  // The bomb (Demolition, 6.10) has no cold types: its notices are snapshot events 24-31.
   // The contextual ping (4.5), relayed to the pinger's team only: {by, name, x, y, z, kind}.
   CONTEXT_PING: 'contextPing',
   VOICE: 'voice',
