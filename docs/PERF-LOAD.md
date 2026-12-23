@@ -17,7 +17,7 @@ Requests on the menu: 147 before, 42 after. On the match: 149 before (Fast 3G), 
 
 The initial download is about 2.2 MB, under the 20 MB portal target.
 
-Gzip level 9 of the JS and CSS reachable from `dist/index.html` (the entry, its modulepreloads, and every chunk those files name): **780,190 bytes before, 783,007 bytes after**. `tests/build-size.test.js` fails if that grows past 783,007 plus 10% (861,308). The sum rose slightly because `three` now includes the addons in one chunk and the map modules sit in the `shared` chunk. The time win is fewer round trips on HTTP/1.1, not a smaller gzip total.
+Gzip level 9 of the JS and CSS reachable from `dist/index.html` (the entry, its modulepreloads, and every chunk those files name): **780,190 bytes before, 783,007 bytes after**. `tests/build-size.test.js` now budgets the first load at 861,446 bytes measured (2026-12-16), failing past that plus 10% (947,591 bytes). The sum rose slightly because `three` now includes the addons in one chunk and the map modules sit in the `shared` chunk. The time win is fewer round trips on HTTP/1.1, not a smaller gzip total.
 
 ## What changed
 
@@ -38,13 +38,13 @@ Fonts are woff2 only (`client/src/ui/fonts.css`), with the fontsource unicode-ra
 | `models/soldier/lod0-normal.jpg` | 249,274 | unchanged JPEG |
 | `assets/shared-_qnBS31W.js` | 208,794 | brotli |
 
-There is no music file to compress or to lazy-load. Music is synthesised. `og-image.jpg` (92,467) is not on the gameplay request list. The dev viewer is not a Vite input. The loadout 3D stage was already a dynamic import.
+There was no music file to compress or to lazy-load then (music was synthesised); the six recorded `.ogg` beds under `client/public/music/` (menu, calm, victory, defeat, lift, final) now ship and stream like the other audio. `og-image.jpg` (92,467) is not on the gameplay request list. The dev viewer is not a Vite input. The loadout 3D stage was already a dynamic import.
 
 ## Checked and left alone
 
 Soldier textures were not recompressed. A WebP quality-90 re-encode of `lod0-color.jpg` moved pixels (max channel delta 34, mean about 1.7). The normal map moved more (mean about 8, max about 200). Lossless WebP was larger than the JPEG. The JPEGs stay as they are, so the match picture is the same file as before.
 
-Latin woff2 files were not glyph-subset. Chrome already requests only the latin file per face (about 22 KB × 6). latin-ext and vietnamese stay, because a callsign may be any letter.
+Latin woff2 files were not glyph-subset. Chrome already requested only the latin file per face (about 22 KB × 6 faces then; the Archivo/Barlow set now is Archivo latin + latin-ext + vietnamese and Barlow Condensed 700, two fetched per latin page — see the Fonts line above). latin-ext and vietnamese stay, because a callsign may be any letter.
 
 `soldier.bin` shows up twice in the cache-disabled trace above (225,505 bytes each). That is the preload finishing, then `fetch` running after DevTools has disabled the cache. With the cache left on, the same page transfers it once: the preload is 225,500 bytes on the wire and the later `fetch` is `transferSize: 0` (`fromDiskCache`). The six JPEGs are not duplicated in either trace.
 
