@@ -8,7 +8,7 @@ import { stepMovement, canStand } from '../shared/sim/movement.js';
 import { createWorld } from '../shared/sim/world.js';
 import { MapBuilder } from '../shared/maps/builder.js';
 import { loadMap } from '../shared/maps/index.js';
-import { BUTTON, DT, MOVE, STEP_KIND, RELOAD } from '../shared/constants.js';
+import { BUTTON, DT, MOVE, STEP_KIND, RELOAD, DOWNED_EYE } from '../shared/constants.js';
 import { WEAPONS, WEAPON_LIST } from '../shared/weapons.js';
 import { fallDamage, moveSpeed, isHardLanding } from '../shared/ballistics.js';
 import { createSimEventEmitter } from '../shared/simEvents.js';
@@ -1872,6 +1872,36 @@ test('lean: crouched in a 1.3 m crawl space the lean still works', () => {
   assert.ok(a.state.x > 6 && a.state.x < 8.5 && !canStand(a.state, world), `inside the crawl space (x ${a.state.x})`);
   a.step(CROUCH | LEAN_RIGHT, 20);
   assert.equal(a.state.lean, 1, 'the crouched head box (top 1.05 + 0.15 m) fits under the 1.3 m roof');
+});
+
+test('lean: the wall clamp reads the downed eye (DOWNED_EYE), not the crouch eye; upright and crouched heads are unchanged', () => {
+  // Facing EAST the right vector is +Z. The high wall's underside (0.8 m) is above the prone head box
+  // (DOWNED_EYE 0.55, top 0.66 m at full lean) and below the crouch head box (eye 1.05, bottom 0.86 m).
+  const high = arena((b) => b.box([-2, 0.8, 0.4], [2, 2.5, 0.6], 'concrete'));
+  const a = leanActor(high);
+  a.step(CROUCH, 20);
+  a.state.downed = true;
+  a.state.lean = 1;
+  a.step(0, 1);
+  assert.ok(near(a.state.lean, 1 - LEAN_OUT, 1e-12), `downed under the high wall keeps its lean: ${a.state.lean}`);
+  assert.ok(near(eyeOffset(a.state).y, DOWNED_EYE - MOVE.LEAN_DROP * leanAmount(a.state.lean), 1e-12), 'the downed eye is at DOWNED_EYE');
+  assert.ok(!headInWall(high, a.state), 'the prone head box is clear of the high wall');
+  // Upright and crouched against the same high wall still clamp short.
+  for (const buttons of [LEAN_RIGHT, CROUCH | LEAN_RIGHT]) {
+    const u = leanActor(high);
+    u.step(buttons, 20);
+    assert.ok(u.state.lean > 0 && u.state.lean < 1, `cut short (buttons ${buttons}): ${u.state.lean}`);
+    assert.ok(!headInWall(high, u.state));
+  }
+  // A wall at prone head height does clamp the downed lean short, and the stored lean stays clear.
+  const low = arena((b) => b.box([-2, 0, 0.4], [2, 0.75, 0.6], 'concrete'));
+  const d = leanActor(low);
+  d.step(CROUCH, 20);
+  d.state.downed = true;
+  d.state.lean = 1;
+  d.step(0, 1);
+  assert.ok(d.state.lean > 0 && d.state.lean < 1 - LEAN_OUT, `downed clamps short at a prone-height wall: ${d.state.lean}`);
+  assert.ok(!headInWall(low, d.state));
 });
 
 test('lean: turning, crouching and strafing in a corner never put the head in a wall', () => {
