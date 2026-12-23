@@ -4783,7 +4783,12 @@ played in rounds (6.8) and the only one with an economy (6.9).
 **The sides.** ALPHA attacks in the odd rounds and defends in the even ones; BRAVO the other way
 round. Neither side attacks twice in a row, and the map is played from both ends over the match.
 
-**The bomb.** One attacker carries it at the start of every round (the attacker with the lowest id).
+**The bomb.** One attacker carries it at the start of every round, rotated among the round's
+attackers: the attackers sorted by id, indexed by this side's attack turn
+(`floor((round - 1) / 2) mod attackers.length` — the sides swap who attacks every round, so rounds
+1-2 are each side's first attack, 3-4 their second, and so on). A side's first attack therefore
+opens with its lowest-id attacker, its next attack with the next attacker, wrapping after the
+last; a lone attacker always carries. The choice is deterministic from the round alone.
 The bomb is a **server-owned object**, not a weapon: `match.bomb` (the state `carried`, `dropped` or
 `planted`), the carrier's id, and its position when it lies on the ground.
 
