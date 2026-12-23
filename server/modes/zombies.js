@@ -2,7 +2,7 @@
 // ledgers, spawn legality, wave clears, wipe. AI lives in server/zombies.js;
 // damage to survivors routes through combat applyDamage with cause 'zombie'.
 
-import { TEAM, PHASE, ZONE, ZOMBIE_KIND, ZOMBIE_CAP, REVIVED_HEALTH, PERK_BIT, VENDING_CATALOG, VENDING_MACHINES } from '../../shared/constants.js';
+import { TEAM, PHASE, ZONE, ZOMBIE_KIND, ZOMBIE_CAP, REVIVED_HEALTH, PERK_BIT, VENDING_CATALOG, VENDING_MACHINES, ZOMBIE_AMMO_DROP_TABLE } from '../../shared/constants.js';
 import { WEAPONS, PRIMARY_IDS } from '../../shared/weapons.js';
 import { createHorde, spawnActor, stepHorde, damageZombie, pushCue } from '../zombies.js';
 import { applyDamage } from '../combat.js';
@@ -11,6 +11,7 @@ import { undownPlayerState } from '../../shared/playerState.js';
 import { weaponTally } from '../matchStats.js';
 import { WEAPON_IDS } from '../../shared/weapons.js';
 import { clearPvsZombie } from '../pvs.js';
+import { dropAmmo } from '../ammoDrops.js';
 
 /** The per-survivor ledger every Graveyard surface reads (match-local, never by name). */
 export function ensureSurvival(p) {
@@ -378,7 +379,6 @@ export const zombies = {
   onKill() {},
 
   onZombieKilled(match, a, byId, zone, cause) {
-    void a;
     const d = match.zombies;
     if (d) d.totalKills++;
     const by = byId ? match.players.get(byId) : null;
@@ -391,6 +391,13 @@ export const zombies = {
         weaponTally(by, cause).kills++;
         by.killsBy[cause] = (by.killsBy[cause] || 0) + 1;
       }
+    }
+    // Graveyard drops (6.4a/6.12): the death rolls its kind's tier from the match
+    // RNG — the Undertaker always. A nuke's settled kills roll nothing (`noCredit`):
+    // the buyer is already paid, and eighteen boxes would be a second reward.
+    if (match.ammoDrops && !match.horde.noCredit && !match.horde.suppressScrap) {
+      const drop = ZOMBIE_AMMO_DROP_TABLE[a.kind];
+      if (drop && (drop.chance >= 1 || match.random() < drop.chance)) dropAmmo(match, a, drop);
     }
     clearPvsZombie(match, a.id);
   },

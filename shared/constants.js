@@ -873,13 +873,26 @@ export const DEFAULT_TIME_LIMIT_BY_MODE = Object.freeze({ tdm: 10, ffa: 10, bomb
 /** Is this mode played in rounds? @param {string} mode */
 export const isRoundMode = (mode) => ROUND_MODES.includes(mode);
 
-/** Ammo drops from a kill (the three modes without a break: Classic, Deathmatch and Stronghold). Server-owned; the sim does not see them. */
+/** Ammo drops from a kill (Classic, Deathmatch, Stronghold, and Graveyard's zombie deaths). Server-owned; the sim does not see them. */
 export const AMMO_DROP_RADIUS = 1.2;
 export const AMMO_DROP_LIFE_MS = 30000;
 /** A flat can resting on the floor: this far above the surface its centre sits. */
 export const AMMO_DROP_LIFT = 0.12;
 /** Boxes kept at once; the oldest goes when another would be over it. */
 export const AMMO_DROP_CAP = 16;
+/**
+ * Graveyard zombie deaths (6.4a/6.12): the chance a kind leaves a box, and what the box pays —
+ * `mags` magazines of reserve, or `full` (the whole way to the pickup ceiling, twice spawn
+ * reserve). Server-only, rolled from `match.random()`; the wire carries no tier.
+ */
+export const ZOMBIE_AMMO_DROP_TABLE = Object.freeze({
+  [ZOMBIE_KIND.SHAMBLER]: Object.freeze({ chance: 0.1, mags: 1, full: false }),
+  [ZOMBIE_KIND.SPRINTER]: Object.freeze({ chance: 0.15, mags: 1, full: false }),
+  [ZOMBIE_KIND.BLOATER]: Object.freeze({ chance: 0.35, mags: 2, full: false }),
+  [ZOMBIE_KIND.PHANTOM]: Object.freeze({ chance: 0.3, mags: 2, full: false }),
+  [ZOMBIE_KIND.SCREAMER]: Object.freeze({ chance: 0.5, mags: 2, full: false }),
+  [ZOMBIE_KIND.UNDERTAKER]: Object.freeze({ chance: 1, mags: 0, full: true }),
+});
 
 /** The bomb (Demolition, 6.10). The plant and the defuse run on their own: no key, no button. */
 export const PLANT_MS = 4000;

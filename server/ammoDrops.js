@@ -1,7 +1,8 @@
 // Ammo drops (CONTRACT 6.4a): a kill by another player leaves a box where the
-// body fell, and the first living player in reach takes one magazine of reserve
-// for the gun in its hands. Server-owned and independent of the mode's own step:
-// the list exists for every mode whose kills drop one, and every mode's tick runs it.
+// body fell, and the first living player in reach takes reserve for the gun in
+// its hands (one magazine, a Graveyard zombie's tiered box aside). Server-owned
+// and independent of the mode's own step: the list exists for every mode whose
+// kills drop one, and every mode's tick runs it.
 
 import { AMMO_DROP_CAP, AMMO_DROP_LIFE_MS, AMMO_DROP_LIFT, AMMO_DROP_RADIUS, KNIFE_SLOT, PHASE } from '../shared/constants.js';
 import { WEAPONS } from '../shared/weapons.js';
@@ -13,8 +14,8 @@ const BODY = 0.9;
 /** A box may lift a gun's reserve to this many times its spawn reserve: a player on a full reserve still gets the magazine. */
 const RESERVE_CEILING = 2;
 /** Modes whose kills leave a box: every mode of 6.4 but Demolition, whose bomb lies where the
- * carrier fell instead. */
-const MODES = new Set(['tdm', 'ffa', 'sitehold']);
+ * carrier fell instead, plus Graveyard, whose zombie deaths roll one (6.12). */
+const MODES = new Set(['tdm', 'ffa', 'sitehold', 'zombies']);
 
 /** The empty list a match of this mode owns, or null when its kills drop nothing. */
 export function ammoDropsFor(modeId) {
@@ -24,24 +25,29 @@ export function ammoDropsFor(modeId) {
 /**
  * The box a death leaves. `match.ammoDrops` must exist (the caller checks the
  * mode). The victim's own position is kept: the state was killed, not moved.
- * @param {import('./match.js').Match} match @param {any} victim MatchPlayer
+ * `drop` is a Graveyard tier (`{mags, full}` from ZOMBIE_AMMO_DROP_TABLE); a
+ * player kill drops the plain one-magazine box. The tier stays server-side:
+ * the wire (`ammo`, `ammoDropsInfo`) carries only id/x/y/z.
+ * @param {import('./match.js').Match} match @param {any} victim MatchPlayer or zombie actor
+ * @param {{mags?:number, full?:boolean}} [drop]
  */
-export function dropAmmo(match, victim) {
-  const s = victim.state;
+export function dropAmmo(match, victim, drop) {
+  const s = victim.state || victim;
   const list = match.ammoDrops;
   if (list.length >= AMMO_DROP_CAP) {
     const old = list.shift();
     match.emit({ type: 'ammoend', id: old.id });
   }
-  const box = { id: match.nextAmmoDropId++, x: s.x, y: deathDropHeight(match, s, AMMO_DROP_LIFT), z: s.z, born: match.time };
+  const box = { id: match.nextAmmoDropId++, x: s.x, y: deathDropHeight(match, s, AMMO_DROP_LIFT), z: s.z, born: match.time, mags: drop?.mags ?? 1, full: !!drop?.full };
   list.push(box);
   match.emit({ type: 'ammo', id: box.id, x: box.x, y: box.y, z: box.z });
 }
 
 /**
- * Top the player's held gun up from `box`: one magazine of reserve, up to twice the
- * gun's spawn reserve. The knife in the hands tops up the primary. Nothing happens
- * only at the ceiling.
+ * Top the player's held gun up from `box`: one magazine of reserve (a Graveyard
+ * tier its `mags`, or the whole way up when `full`), up to twice the gun's spawn
+ * reserve. The knife in the hands tops up the primary. Nothing happens only at
+ * the ceiling.
  * @returns {boolean} whether the box was used
  */
 function takeBox(match, box, player) {
@@ -49,7 +55,8 @@ function takeBox(match, box, player) {
   const slot = s.slot === KNIFE_SLOT ? 0 : s.slot;
   const def = WEAPONS[s.weapons[slot]];
   if (!def) return false;
-  const rounds = Math.min(def.magSize, def.reserve * RESERVE_CEILING - s.reserve[slot]);
+  const room = def.reserve * RESERVE_CEILING - s.reserve[slot];
+  const rounds = Math.min(box.full ? room : def.magSize * (box.mags || 1), room);
   if (rounds <= 0) return false;
   s.reserve[slot] += rounds;
   match.emit({ type: 'ammotake', id: box.id, by: player.id, slot, rounds });
