@@ -38,7 +38,7 @@ Fonts are woff2 only (`client/src/ui/fonts.css`), with the fontsource unicode-ra
 | `models/soldier/lod0-normal.jpg` | 249,274 | unchanged JPEG |
 | `assets/shared-_qnBS31W.js` | 208,794 | brotli |
 
-There was no music file to compress or to lazy-load then (music was synthesised); the six recorded `.ogg` beds under `client/public/music/` (menu, calm, victory, defeat, lift, final) now ship and stream like the other audio. `og-image.jpg` (92,467) is not on the gameplay request list. The dev viewer is not a Vite input. The loadout 3D stage was already a dynamic import.
+There was no music file to compress or to lazy-load then (music was synthesised); the six recorded `.ogg` beds under `client/public/music/` (menu, calm, victory, defeat, lift, final) now ship; five of them stream in play like the other audio (`final`'s file is unused since 2026-12-10). `og-image.jpg` (92,467) is not on the gameplay request list. The dev viewer is not a Vite input. The loadout 3D stage was already a dynamic import.
 
 ## Checked and left alone
 
