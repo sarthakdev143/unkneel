@@ -13,6 +13,7 @@ import { createRecipeBank } from '../client/src/audio/synth/recipes.js';
 import { createPlayer } from '../client/src/audio/player.js';
 import { createWiring, VOICE_STREAKS, VOICE_ANNOUNCES, VOICE_NEUTRAL, VOICE_DELAY } from '../client/src/audio/wiring.js';
 import { SAMPLE_FILES } from '../client/src/audio/sampleFiles.js';
+import { VOICE_RECIPES } from '../tools/sfx/voice.mjs';
 
 const ROOT = resolve(dirname(fileURLToPath(import.meta.url)), '..');
 const AUDIO = join(ROOT, 'client', 'public', 'audio');
@@ -129,6 +130,38 @@ test('voice: the match moments speak for our side, and the enemy keeps their sti
   assert.deepEqual(say(ANNOUNCE.MATCH_LIVE, 'neutral'), [], 'MATCH_LIVE plays no voice or sting from ANNOUNCE (neutral)');
   assert.deepEqual(say(ANNOUNCE.MATCH_LIVE, 'friendly'), [], 'MATCH_LIVE plays no voice or sting from ANNOUNCE (friendly)');
   assert.deepEqual(say(ANNOUNCE.MATCH_LIVE, 'hostile'), [], 'MATCH_LIVE plays no voice or sting from ANNOUNCE (hostile)');
+});
+
+test('voice: a line measured dull or over-bright carries the channel compensation its measurement calls for', () => {
+  // The shared channel lifts presence by 3 dB for every line (voice.mjs BAND); loudness is
+  // already one level (-16 LUFS) for all eight, so what can still differ is the spectrum: a
+  // line whose shipped take sits far under the family's centroid, or loses far more to a
+  // 200 Hz high-pass (what a laptop speaker throws away), needs a stronger lift and a higher
+  // corner before it is levelled; the over-bright outlier needs a weaker one. The recipe
+  // fields are what the next build of that line runs through.
+  const SHARED_PRESENCE_DB = 3;
+  const ids = [...Object.values(VOICE_STREAKS), ...Object.values(VOICE_ANNOUNCES)];
+  const sorted = (pick) => ids.map(pick).sort((a, b) => a - b);
+  const hz = sorted((id) => SAMPLE_FILES[id].hz);
+  const hp = sorted((id) => SAMPLE_FILES[id].hp200);
+  const medHz = (hz[3] + hz[4]) / 2;
+  const medHp = (hp[3] + hp[4]) / 2;
+  const recipes = new Map(VOICE_RECIPES.map((r) => [r.id, r]));
+  for (const id of ids) {
+    const r = recipes.get(id);
+    const e = SAMPLE_FILES[id];
+    assert.ok(r, `${id}: a recipe`);
+    assert.ok(r.presenceDb >= 0 && r.presenceDb <= 6, `${id}: presence ${r.presenceDb} dB in bounds`);
+    assert.ok(r.hp >= 0 && r.hp <= 260, `${id}: extra high-pass corner ${r.hp} Hz in bounds`);
+    if (e.hz < medHz * 0.75 || e.hp200 > medHp + 0.7) {
+      assert.ok(r.presenceDb > SHARED_PRESENCE_DB && r.hp > 180,
+        `${id}: dull (centroid ${e.hz} Hz, hp200 ${e.hp200} dB) but no extra presence/high-pass in its recipe`);
+    }
+    if (e.hz > medHz * 1.6) {
+      assert.ok(r.presenceDb < SHARED_PRESENCE_DB,
+        `${id}: over-bright (centroid ${e.hz} Hz) but takes the full shared presence lift`);
+    }
+  }
 });
 
 test('voice: every line is a recorded file, never a tone', () => {

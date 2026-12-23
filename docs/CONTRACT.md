@@ -8309,7 +8309,13 @@ distant report's effective pitch against its source recording runs ≈0.72–0.9
   `ANNOUNCE.MATCH_LIVE` has no cue in this handler: the match opens with `APP_STATE`'s `sting:match_start`
   (below), once per match, late joiners included. Every line
   is **recorded only** (`synth: false`): without its file the line is silence, never a tone (the
-  catalogue's own render is a quiet hush that marks the moment and says nothing). They are on the
+  catalogue's own render is a quiet hush that marks the moment and says nothing). Three lines take a
+  compensated channel (`tools/sfx/voice.mjs`): the two dullest takes (`voice:streak7` at 484 Hz centroid
+  and 2.1 dB under a 200 Hz high-pass, `voice:streak15` at 491 Hz and 1.0 dB, against a ~825 Hz family
+  median) get an extra 220-240 Hz high-pass pair and a 5-6 dB presence lift, and the brightest
+  (`voice:streak20`, 1651 Hz) a 1 dB lift instead of the shared 3 dB; each is re-levelled to the same
+  -16 LUFS on the next sfx build, so the spectrum converges without any line getting louder.
+  `tests/audio-voice` pins a dull or over-bright measurement to its recipe compensation. They are on the
   `alert` category (the interface's volume, not music's), and their credits (CC BY 3.0 and 4.0, in
   full) are in `client/public/audio/LICENSES.md` and on the game's own licence page.
 - **The board's own recordings** (2026-12-07; `tools/sfx/boardUi.mjs`; the owner's picks, cut and mastered on the board, every take **CC0 1.0**, credited with its page and its author in `client/public/audio/LICENSES.md` and on the game's own licence page).
