@@ -14,6 +14,7 @@ import { WORLD_ASSET_FORMAT, WORLD_ASSET_META } from './client/src/world/worldAs
 import { assetPreloadScript } from './client/src/world/assetPreload.js';
 import { QUALITY } from './client/src/render/quality.js';
 import { bootPreloadHrefs } from './tools/bootPreloads.mjs';
+import { validateMap } from './shared/maps/validate.js';
 
 const SERVER_PORT = Number(process.env.PORT || 3000);
 
@@ -129,6 +130,32 @@ export function licencePages(root = import.meta.dirname) {
 }
 
 /**
+ * Every map this build embeds (the catalogue in shared/maps/index.js, whose files the registry's
+ * glob ships as lazy chunks) must build and pass validateMap, or the build fails naming it.
+ * initMaps({build: true}) only marks a broken map unavailable, so without this a map that fails
+ * validation vanishes from the shipped game behind a green build (CRITIQUE 25.16). Exported for
+ * tests/world-assets-ci.test.js, which drives it with fixture registries.
+ * @param {{MAP_IDS: string[], initMaps: (opts?: {build?: boolean}) => Promise<unknown>, isMapAvailable: (id: string) => boolean, getMapError: (id: string) => string, getMap: (id: string) => import('./shared/types.js').MapDef}} mapsModule the shared/maps/index.js module
+ */
+export async function assertShippedMapsValid(mapsModule) {
+  await mapsModule.initMaps({ build: true });
+  const broken = [];
+  for (const id of mapsModule.MAP_IDS) {
+    if (!mapsModule.isMapAvailable(id)) {
+      broken.push(`${id}: ${mapsModule.getMapError(id) || 'not available'}`);
+      continue;
+    }
+    try {
+      const problems = validateMap(mapsModule.getMap(id));
+      if (problems.length) broken.push(`${id}: invalid (${problems.join('; ')})`);
+    } catch (err) {
+      broken.push(`${id}: ${String((err && err.message) || err)}`);
+    }
+  }
+  if (broken.length) throw new Error(`world-assets: shipped maps unavailable or invalid: ${broken.join('; ')}`);
+}
+
+/**
  * The world assets (tools/worldAssets.mjs, CONTRACT 9.7): each map's static mesh and light bake,
  * made at build time by the code buildMap runs, emitted as content-hashed files under assets/ and
  * named in index.html by a meta tag the world module reads. The dev server has no tag: there the
@@ -143,6 +170,13 @@ function worldAssets() {
     apply: 'build',
     async buildStart() {
       made = null;
+      // The shipped maps are validated before the assets switch below, so even a build without
+      // baked assets (UNKNEEL_WORLD_ASSETS=0, a local build) fails rather than embedding a map
+      // that vanishes at runtime. The maps module itself, from an absolute URL, so the config's
+      // bundler cannot inline a copy whose map imports would not resolve (a build once preloaded
+      // testrange: that copy found no map available).
+      const mapsModule = await import(pathToFileURL(resolve(import.meta.dirname, 'shared/maps/index.js')).href);
+      await assertShippedMapsValid(mapsModule);
       if (!worldAssetsEnabled()) return;
       const assets = await buildWorldAssets({ log: (line) => this.info(line) });
       const files = [];
@@ -158,11 +192,7 @@ function worldAssets() {
         }
         maps[a.id] = { mesh: `/${mesh}`, light };
       }
-      // The default map as the client's boot finds it (initMaps, then the first selectable map), from the maps module
-      // itself: an absolute URL, so the config's bundler cannot inline a copy whose map imports would not resolve (a
-      // build once preloaded testrange: that copy found no map available).
-      const mapsModule = await import(pathToFileURL(resolve(import.meta.dirname, 'shared/maps/index.js')).href);
-      await mapsModule.initMaps();
+      // The default map as the client's boot finds it (initMaps, then the first selectable map).
       made = { files, manifest: { format: WORLD_ASSET_FORMAT, maps }, defaultMap: mapsModule.defaultMapId() };
     },
     transformIndexHtml: {
