@@ -285,6 +285,25 @@ test('signInGoogle: merging a guest keeps the account\'s own challenge progress 
   assert.equal(got[mine[1].id].progress, b, 'the guest\'s progress on the account\'s draw is added');
 });
 
+test('signInGoogle: merging a guest takes the larger progress on a best-of (max) challenge, never the sum', async () => {
+  const t = await testAccounts();
+  const first = await t.accounts.signInGoogle(credential(t));
+  const p = periods(t.clock.now);
+  const def = drawFor(first.profileId, p.weekly.key, 'weekly', []).find((d) => d.mode === 'max');
+  assert.ok(def, 'the account weekly draw holds a max challenge');
+  const v = Math.floor(def.target / 2) + 1;
+  t.store.setChallenge(first.profileId, p.weekly.key, def.id, v, 0);
+  const device = fakeConn();
+  const { guestToken } = t.accounts.bindHello(device);
+  const guestRow = t.store.getProfile(t.accounts.ensureProfile(device));
+  t.store.setChallenge(guestRow.id, p.weekly.key, def.id, v, 0);
+  await t.accounts.signInGoogle(credential(t), guestToken);
+  const view = t.accounts.profileView({ kind: 'account', profileId: first.profileId, guestId: 'x' });
+  const got = Object.fromEntries(view.challenges.map((c) => [c.id, c]));
+  assert.equal(got[def.id].progress, v, 'a best streak of v on each side merges to v, not 2v');
+  assert.equal(got[def.id].done, false, 'and does not complete the challenge nobody completed');
+});
+
 test('signInGoogle: a returning account on a new device merges that new guest into the existing account', async () => {
   const t = await testAccounts();
   const first = await t.accounts.signInGoogle(credential(t));
