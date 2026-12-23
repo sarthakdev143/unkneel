@@ -130,9 +130,13 @@ const SHEET_WORKER_GZIP = 5190;
  * (.webm 4,073,531 + .mp3 5,625,104 by tools/sfx/manifest.mjs) and dist/ grows by the same delta.
  * DS294 then added ammo:land (2 takes) and distant:hydra variant 4 (+32,961 B both formats,
  * 6 files), taking audio/ to 9,731,596 bytes (.webm 4,087,616 + .mp3 5,643,980).
+ * DS299 (2026-12-24) then dropped the redundant second take of eleven distant:* ids (the
+ * Mantis, four distinct recordings, keeps its four): -181,430 B both formats, 22 files,
+ * taking audio/ to 9,550,166 bytes (.webm 4,011,046 + .mp3 5,539,120 by tools/sfx/manifest.mjs);
+ * dist/ falls by the same delta. 22 files is the portal-cap lever: 1,514 -> 1,492 files.
  */
-const DIST_TOTAL_BYTES = 52305960;
-const AUDIO_TOTAL_BYTES = 9731596;
+const DIST_TOTAL_BYTES = 52124530;
+const AUDIO_TOTAL_BYTES = 9550166;
 /**
  * Portal bundle gate (docs/PORTALS.md, CrazyGames requirements, read 2026-12-18): "Keep the complete
  * build at or below 250 MB, at or below 1,500 files, and initial download at or below 50 MB".

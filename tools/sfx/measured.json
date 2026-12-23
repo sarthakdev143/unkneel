@@ -1259,18 +1259,9 @@
     "decodedDb": -6.51,
     "decodeTrimDb": 0,
     "lenMs": 875,
-    "limited": 0
-   },
-   {
-    "leadMs": 4.1,
-    "onsetMs": 5.3,
-    "peakMs": 12.6,
-    "lufs": -19.6,
-    "peakDb": -6.8,
-    "decodedDb": -6.32,
-    "decodeTrimDb": 0,
-    "lenMs": 904,
-    "limited": 0
+    "limited": 0,
+    "hz": 1703,
+    "flatness": 0.24
    },
    {
     "leadMs": 3.3,
@@ -1281,7 +1272,9 @@
     "decodedDb": -1.59,
     "decodeTrimDb": 0,
     "lenMs": 857,
-    "limited": 0
+    "limited": 0,
+    "hz": 1072,
+    "flatness": 0
    },
    {
     "leadMs": 3.4,
@@ -1292,7 +1285,9 @@
     "decodedDb": -2.29,
     "decodeTrimDb": 0,
     "lenMs": 885,
-    "limited": 0
+    "limited": 0,
+    "hz": 1047,
+    "flatness": 0
    }
   ]
  },
@@ -1308,18 +1303,9 @@
     "decodedDb": -6.3,
     "decodeTrimDb": 0,
     "lenMs": 865,
-    "limited": 0
-   },
-   {
-    "leadMs": 3.3,
-    "onsetMs": 3.8,
-    "peakMs": 45.3,
-    "lufs": -19.1,
-    "peakDb": -7.4,
-    "decodedDb": -7.42,
-    "decodeTrimDb": 0,
-    "lenMs": 865,
-    "limited": 0
+    "limited": 0,
+    "hz": 1327,
+    "flatness": 0.14
    },
    {
     "leadMs": 3.3,
@@ -1330,7 +1316,9 @@
     "decodedDb": -0.76,
     "decodeTrimDb": 0,
     "lenMs": 865,
-    "limited": 8.3
+    "limited": 8.3,
+    "hz": 1156,
+    "flatness": 0.1
    },
    {
     "leadMs": 3.7,
@@ -1341,7 +1329,9 @@
     "decodedDb": -0.67,
     "decodeTrimDb": 0,
     "lenMs": 840,
-    "limited": 8.4
+    "limited": 8.4,
+    "hz": 976,
+    "flatness": 0.08
    }
   ]
  },
@@ -1357,18 +1347,9 @@
     "decodedDb": -2.39,
     "decodeTrimDb": 0,
     "lenMs": 1015,
-    "limited": 0
-   },
-   {
-    "leadMs": 3.2,
-    "onsetMs": 5.1,
-    "peakMs": 54.3,
-    "lufs": -19.1,
-    "peakDb": -2,
-    "decodedDb": -2.02,
-    "decodeTrimDb": 0,
-    "lenMs": 735,
-    "limited": 0
+    "limited": 0,
+    "hz": 1138,
+    "flatness": 0.09
    },
    {
     "leadMs": 3.3,
@@ -1379,7 +1360,9 @@
     "decodedDb": -0.72,
     "decodeTrimDb": 0,
     "lenMs": 1015,
-    "limited": 8.4
+    "limited": 8.4,
+    "hz": 916,
+    "flatness": 0.07
    },
    {
     "leadMs": 3.3,
@@ -1390,7 +1373,9 @@
     "decodedDb": -1.1,
     "decodeTrimDb": 0,
     "lenMs": 707,
-    "limited": 7.4
+    "limited": 7.4,
+    "hz": 628,
+    "flatness": 0
    }
   ]
  },
@@ -1409,19 +1394,6 @@
     "limited": 0,
     "hz": 940,
     "flatness": 0.05
-   },
-   {
-    "leadMs": 3.6,
-    "onsetMs": 5.4,
-    "peakMs": 29.7,
-    "lufs": -19.1,
-    "peakDb": -3.5,
-    "decodedDb": -3.33,
-    "decodeTrimDb": 0,
-    "lenMs": 1418,
-    "limited": 0,
-    "hz": 873,
-    "flatness": 0.04
    },
    {
     "leadMs": 3.5,
@@ -1463,18 +1435,9 @@
     "decodedDb": -0.95,
     "decodeTrimDb": 0,
     "lenMs": 1087,
-    "limited": 3.7
-   },
-   {
-    "leadMs": 4.1,
-    "onsetMs": 5.4,
-    "peakMs": 6.5,
-    "lufs": -19.5,
-    "peakDb": -1,
-    "decodedDb": -0.87,
-    "decodeTrimDb": 0,
-    "lenMs": 1113,
-    "limited": 2.7
+    "limited": 3.7,
+    "hz": 1393,
+    "flatness": 0.11
    },
    {
     "leadMs": 3.5,
@@ -1485,7 +1448,9 @@
     "decodedDb": -3.3,
     "decodeTrimDb": 0,
     "lenMs": 1062,
-    "limited": 0
+    "limited": 0,
+    "hz": 1491,
+    "flatness": 0.21
    },
    {
     "leadMs": 3.8,
@@ -1496,7 +1461,9 @@
     "decodedDb": -6.98,
     "decodeTrimDb": 0,
     "lenMs": 1140,
-    "limited": 0
+    "limited": 0,
+    "hz": 519,
+    "flatness": 0
    }
   ]
  },
@@ -1512,18 +1479,9 @@
     "decodedDb": -8.5,
     "decodeTrimDb": 0,
     "lenMs": 1265,
-    "limited": 0
-   },
-   {
-    "leadMs": 4.1,
-    "onsetMs": 5.1,
-    "peakMs": 13.5,
-    "lufs": -20.6,
-    "peakDb": -8.4,
-    "decodedDb": -8.58,
-    "decodeTrimDb": 0,
-    "lenMs": 1317,
-    "limited": 0
+    "limited": 0,
+    "hz": 1962,
+    "flatness": 0.28
    },
    {
     "leadMs": 3.3,
@@ -1534,7 +1492,9 @@
     "decodedDb": -8.38,
     "decodeTrimDb": 0,
     "lenMs": 1265,
-    "limited": 0
+    "limited": 0,
+    "hz": 835,
+    "flatness": 0
    },
    {
     "leadMs": 3.4,
@@ -1545,7 +1505,9 @@
     "decodedDb": -1.05,
     "decodeTrimDb": 0,
     "lenMs": 1240,
-    "limited": 3.6
+    "limited": 3.6,
+    "hz": 2180,
+    "flatness": 0.35
    }
   ]
  },
@@ -1561,18 +1523,9 @@
     "decodedDb": -7.5,
     "decodeTrimDb": 0,
     "lenMs": 1615,
-    "limited": 0
-   },
-   {
-    "leadMs": 3.4,
-    "onsetMs": 4.4,
-    "peakMs": 38.8,
-    "lufs": -17.6,
-    "peakDb": -8.4,
-    "decodedDb": -8.12,
-    "decodeTrimDb": 0,
-    "lenMs": 1665,
-    "limited": 0
+    "limited": 0,
+    "hz": 1165,
+    "flatness": 0
    },
    {
     "leadMs": 3.4,
@@ -1583,7 +1536,9 @@
     "decodedDb": -7.43,
     "decodeTrimDb": 0,
     "lenMs": 1615,
-    "limited": 0
+    "limited": 0,
+    "hz": 996,
+    "flatness": 0.01
    },
    {
     "leadMs": 3.1,
@@ -1594,7 +1549,9 @@
     "decodedDb": -0.97,
     "decodeTrimDb": 0,
     "lenMs": 1665,
-    "limited": 5.5
+    "limited": 5.5,
+    "hz": 751,
+    "flatness": 0.01
    }
   ]
  },
@@ -1659,18 +1616,9 @@
     "decodedDb": -7.38,
     "decodeTrimDb": 0,
     "lenMs": 1415,
-    "limited": 0
-   },
-   {
-    "leadMs": 3.3,
-    "onsetMs": 4.1,
-    "peakMs": 47.7,
-    "lufs": -18,
-    "peakDb": -2.9,
-    "decodedDb": -3.32,
-    "decodeTrimDb": 0,
-    "lenMs": 1504,
-    "limited": 0
+    "limited": 0,
+    "hz": 950,
+    "flatness": 0.05
    },
    {
     "leadMs": 3.2,
@@ -1681,7 +1629,9 @@
     "decodedDb": -6.81,
     "decodeTrimDb": 0,
     "lenMs": 1415,
-    "limited": 0
+    "limited": 0,
+    "hz": 766,
+    "flatness": 0
    },
    {
     "leadMs": 3.1,
@@ -1692,7 +1642,9 @@
     "decodedDb": -0.62,
     "decodeTrimDb": 0,
     "lenMs": 1473,
-    "limited": 10
+    "limited": 10,
+    "hz": 335,
+    "flatness": 0.01
    }
   ]
  },
@@ -1708,18 +1660,9 @@
     "decodedDb": -0.54,
     "decodeTrimDb": 0,
     "lenMs": 715,
-    "limited": 2
-   },
-   {
-    "leadMs": 4,
-    "onsetMs": 5,
-    "peakMs": 5.9,
-    "lufs": -23,
-    "peakDb": -1,
-    "decodedDb": -1.39,
-    "decodeTrimDb": 0,
-    "lenMs": 715,
-    "limited": 2
+    "limited": 2,
+    "hz": 2084,
+    "flatness": 0.18
    },
    {
     "leadMs": 4.2,
@@ -1730,7 +1673,9 @@
     "decodedDb": -8.69,
     "decodeTrimDb": 0,
     "lenMs": 715,
-    "limited": 0
+    "limited": 0,
+    "hz": 824,
+    "flatness": 0
    },
    {
     "leadMs": 3.8,
@@ -1741,7 +1686,9 @@
     "decodedDb": -1.53,
     "decodeTrimDb": 0,
     "lenMs": 695,
-    "limited": 0
+    "limited": 0,
+    "hz": 3771,
+    "flatness": 0.45
    }
   ]
  },
@@ -1757,18 +1704,9 @@
     "decodedDb": -1.3,
     "decodeTrimDb": 0,
     "lenMs": 815,
-    "limited": 3.8
-   },
-   {
-    "leadMs": 3.9,
-    "onsetMs": 5,
-    "peakMs": 5.9,
-    "lufs": -21.2,
-    "peakDb": -1,
-    "decodedDb": -0.69,
-    "decodeTrimDb": 0,
-    "lenMs": 815,
-    "limited": 2.8
+    "limited": 3.8,
+    "hz": 2043,
+    "flatness": 0.18
    },
    {
     "leadMs": 3.8,
@@ -1779,7 +1717,9 @@
     "decodedDb": -0.32,
     "decodeTrimDb": 0,
     "lenMs": 815,
-    "limited": 4.8
+    "limited": 4.8,
+    "hz": 3129,
+    "flatness": 0.36
    },
    {
     "leadMs": 3.7,
@@ -1790,7 +1730,9 @@
     "decodedDb": -0.39,
     "decodeTrimDb": 0,
     "lenMs": 792,
-    "limited": 3.5
+    "limited": 3.5,
+    "hz": 1681,
+    "flatness": 0.13
    }
   ]
  },
@@ -1806,18 +1748,9 @@
     "decodedDb": -0.97,
     "decodeTrimDb": 0,
     "lenMs": 1314,
-    "limited": 3.2
-   },
-   {
-    "leadMs": 3.5,
-    "onsetMs": 4.1,
-    "peakMs": 4.8,
-    "lufs": -18.5,
-    "peakDb": -2,
-    "decodedDb": -1.69,
-    "decodeTrimDb": 0,
-    "lenMs": 1382,
-    "limited": 3.9
+    "limited": 3.2,
+    "hz": 2196,
+    "flatness": 0.16
    },
    {
     "leadMs": 3.9,
@@ -1828,7 +1761,9 @@
     "decodedDb": -6.91,
     "decodeTrimDb": 0,
     "lenMs": 1315,
-    "limited": 0
+    "limited": 0,
+    "hz": 731,
+    "flatness": 0.01
    },
    {
     "leadMs": 3.1,
@@ -1839,7 +1774,9 @@
     "decodedDb": -0.88,
     "decodeTrimDb": 0,
     "lenMs": 1398,
-    "limited": 4.5
+    "limited": 4.5,
+    "hz": 486,
+    "flatness": 0.05
    }
   ]
  },

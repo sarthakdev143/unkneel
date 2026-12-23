@@ -6,7 +6,7 @@
 // rings on, a far report has a tail).
 import test from 'node:test';
 import assert from 'node:assert/strict';
-import { readFileSync, statSync } from 'node:fs';
+import { existsSync, readFileSync, statSync } from 'node:fs';
 import { dirname, join, resolve } from 'node:path';
 import { fileURLToPath } from 'node:url';
 import { SAMPLE_FILES } from '../client/src/audio/sampleFiles.js';
@@ -47,6 +47,28 @@ test('world: every id of the block is recorded or cut on purpose, never both, an
     assert.ok(SAMPLE_FILES[r.id], `${r.id} is built (node tools/sfx/build.mjs)`);
   }
   assert.equal(WORLD_RECIPES.length + Object.keys(WORLD_CUT).length, 68); // +distant:hydra (the RPG launcher's far report, the launcher lane)
+});
+
+/** DS299 (2026-12-24): the distant reports ship three takes each, the Mantis four. The dropped
+ *  second take of eleven ids was the second cut from a source recording already used by the
+ *  first (in kr7/warden/bulwark the very same shot re-cut at another tape speed: shipped
+ *  envelope correlations 0.987-0.999); the Mantis keeps four because its four takes are four
+ *  distinct recordings. Saves 11 takes x 2 formats = 22 files against the portal cap. */
+const DISTANT_TAKES = {
+  'distant:bulwark': 3, 'distant:cinder': 3, 'distant:hammer': 3, 'distant:hydra': 3,
+  'distant:judge': 3, 'distant:kr7': 3, 'distant:longbow': 3, 'distant:mantis': 4,
+  'distant:meridian': 3, 'distant:p9': 3, 'distant:vesper': 3, 'distant:warden': 3,
+};
+
+test('world: distant reports ship their pinned take counts, recipe and files in step (ds299)', () => {
+  const distant = WORLD.filter((x) => x.startsWith('distant:')).sort();
+  assert.deepEqual(distant, Object.keys(DISTANT_TAKES).sort(), 'the twelve distant ids');
+  for (const [id, takes] of Object.entries(DISTANT_TAKES)) {
+    const r = WORLD_RECIPES.find((x) => x.id === id);
+    assert.equal(r.variants, takes, `${id}: its recipe makes ${takes} takes`);
+    assert.equal(SAMPLE_FILES[id].files.length, takes, `${id}: ${takes} files ship in each format`);
+    assert.ok(SAMPLE_FILES[id].files.every((f) => existsSync(join(AUDIO, `${f}.webm`)) && existsSync(join(AUDIO, `${f}.mp3`))), `${id}: both formats present`);
+  }
 });
 
 /** DS295: the emitters' takes, shipped loop pairs per file (variant 0 the original recording,
