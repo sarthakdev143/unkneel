@@ -20,7 +20,7 @@ import {
   ZONE, RESPAWN_DELAY, demolitionSiteIndex, demolitionSite,
 } from '../shared/constants.js';
 import { applyRoomSettings, defaultRoomSettings } from '../shared/protocol.js';
-import { BOMB_STATE, inSite } from '../server/bomb.js';
+import { BOMB_STATE, assignCarrier, inSite } from '../server/bomb.js';
 
 before(async () => {
   await initMaps({ build: true });
@@ -133,6 +133,53 @@ test('the sides swap who attacks from one round to the next, and the bomb is car
       h.run(PREROUND_MS / 1000 + 0.3);
     }
     assert.deepEqual(attackers, [TEAM.ALPHA, TEAM.BRAVO, TEAM.ALPHA], 'neither side attacks twice in a row');
+  }
+});
+
+test('DS313: the carrier rotates between a side\'s attacks (attackers by id, by attack turn), deterministically', () => {
+  const h = start({ humans: 4 });
+  const sorted = {
+    [TEAM.ALPHA]: sides(h)[TEAM.ALPHA].map((p) => p.id).sort((a, b) => a - b),
+    [TEAM.BRAVO]: sides(h)[TEAM.BRAVO].map((p) => p.id).sort((a, b) => a - b),
+  };
+  assert.ok(sorted[TEAM.ALPHA].length >= 2 && sorted[TEAM.BRAVO].length >= 2, 'both sides have at least two attackers to rotate between');
+  const carriers = [];
+  for (let round = 1; round <= 4; round++) {
+    assert.equal(h.match.round, round, `round ${round} is the round in play`);
+    assert.equal(h.match.phase, PHASE.LIVE);
+    const bomb = h.match.bomb;
+    assert.equal(bomb.state, BOMB_STATE.CARRIED, 'the round opens carried');
+    // Sides swap every round, so rounds 1-2 are each side's first attack, 3-4 their second.
+    const expected = sorted[bomb.attackers][Math.floor((round - 1) / 2) % sorted[bomb.attackers].length];
+    assert.equal(bomb.carrierId, expected, `round ${round}: carrier is attacker ${expected} of sorted [${sorted[bomb.attackers]}]`);
+    // Deterministic repeatability: re-assigning the same round picks the same carrier.
+    assignCarrier(h.match);
+    assert.equal(bomb.carrierId, expected, `round ${round}: re-assignment is stable`);
+    assignCarrier(h.match);
+    assert.equal(bomb.carrierId, expected, `round ${round}: a second re-assignment is stable`);
+    carriers.push(bomb.carrierId);
+    // End the round on its clock (no plant), landing live in the next.
+    h.match.phaseEndsAt = h.match.time;
+    h.tick();
+    h.run(PREROUND_MS / 1000 + SPAWN_PROTECTION + 0.3);
+  }
+  assert.notEqual(carriers[1], carriers[0], 'successive rounds open with different carriers');
+  assert.notEqual(carriers[2], carriers[0], 'ALPHA\'s second attack rotates to a different carrier than its first');
+  assert.notEqual(carriers[3], carriers[1], 'BRAVO\'s second attack rotates to a different carrier than its first');
+});
+
+test('DS313: a lone attacker carries every round, unchanged', () => {
+  const h = start({ humans: 2 });
+  for (let round = 1; round <= 3; round++) {
+    assert.equal(h.match.round, round, `round ${round} is the round in play`);
+    const bomb = h.match.bomb;
+    const attackers = sides(h)[bomb.attackers];
+    assert.equal(attackers.length, 1, `round ${round}: the attacking side has one player`);
+    assert.equal(bomb.state, BOMB_STATE.CARRIED);
+    assert.equal(bomb.carrierId, attackers[0].id, `round ${round}: the sole attacker carries`);
+    h.match.phaseEndsAt = h.match.time;
+    h.tick();
+    h.run(PREROUND_MS / 1000 + SPAWN_PROTECTION + 0.3);
   }
 });
 

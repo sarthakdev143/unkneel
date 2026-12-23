@@ -137,18 +137,26 @@ function atBomb(p, bomb, radius) {
 }
 
 /**
- * The round's carrier: the attacker with the lowest id. The bomb is never lost - if there is no
- * attacker to carry it (a side that never loaded), the bomb waits for the first one to appear.
+ * The round's carrier (DS313): the round's attackers sorted by id, rotated by this side's
+ * attack turn - `floor((round - 1) / 2) % attackers.length`, since the sides swap who attacks
+ * every round (rounds 1-2 are each side's first attack, 3-4 their second). So a side's first
+ * attack still opens with its lowest-id attacker, its next attack goes to the next attacker,
+ * and so on, wrapping; a lone attacker always carries. Deterministic - no random state.
+ * The bomb is never lost - if there is no attacker to carry it (a side that never loaded), the
+ * bomb waits for the first one to appear.
  * @param {import('./match.js').Match} match
  */
 export function assignCarrier(match) {
   const bomb = match.bomb;
-  let carrier = null;
+  const attackers = [];
   for (const p of match.players.values()) {
     if (!p.hasEntity) continue;
     if (p.state.team !== bomb.attackers) continue;
-    if (!carrier || p.id < carrier.id) carrier = p;
+    attackers.push(p);
   }
+  attackers.sort((a, b) => a.id - b.id);
+  const round = Math.max(1, match.round || bomb.round || 1);
+  const carrier = attackers.length ? attackers[Math.floor((round - 1) / 2) % attackers.length] : null;
   bomb.plantMs = 0;
   bomb.defuseMs = 0;
   bomb.defuseBy = 0;
