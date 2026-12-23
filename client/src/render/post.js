@@ -10,8 +10,10 @@
 //
 // "final" is always ONE shader doing resolve, exposure, ACES, grade, vignette,
 // grain, aberration and every screen effect. The pause blur and the flash
-// afterimage add three small downsamples (1/2, 1/4, 1/8) only while they are
-// on screen.
+// afterimage add two small downsamples (1/2, 1/4) only while they are on
+// screen; the blur taps the 1/4 target (CRITIQUE 7.12: at 1/8 its 5 taps
+// broke into visible blocks, at 1/4 the same taps at twice the texel step
+// keep the radius and read smooth).
 //
 // Cost in texture taps per output pixel (the unit that scales with fill rate):
 //   low     5 on flat areas, 9 on edges (FXAA) + 1 bloom tap; the grain is hash arithmetic, no taps.
@@ -99,7 +101,7 @@ export function createPost(renderer) {
     tDepth: { value: scene.depthTexture },
     tAo: { value: ao.texture },
     tBloom: { value: black },
-    tBlur: { value: soft[2].texture },
+    tBlur: { value: soft[1].texture },
     tAfter: { value: after.texture },
     uTexel: { value: new THREE.Vector2(1, 1) },
     uAoTexel: { value: new THREE.Vector2(1, 1) },
@@ -207,12 +209,14 @@ export function createPost(renderer) {
     ao.setSize(hw, hh);
     aoBlur.setSize(hw, hh);
     for (let i = 0; i < bloomMips.length; i++) bloomMips[i].setSize(Math.max(2, w >> (i + 1)), Math.max(2, h >> (i + 1)));
+    // soft[2] is no longer drawn into (the blur reads soft[1]); it only sizes `after` below.
     for (let i = 0; i < soft.length; i++) soft[i].setSize(Math.max(2, w >> (i + 1)), Math.max(2, h >> (i + 1)));
     after.setSize(soft[2].width, soft[2].height);
     smaa?.setSize(w, h);
     u.uTexel.value.set(1 / w, 1 / h);
     u.uAoTexel.value.set(1 / hw, 1 / hh);
-    u.uBlurTexel.value.set(1 / soft[2].width, 1 / soft[2].height);
+    // The blur's tap step: 2 texels of soft[1] (1/4 res) is the old 1 texel of soft[2] on screen.
+    u.uBlurTexel.value.set(2 / soft[1].width, 2 / soft[1].height);
   }
 
   function downsample(source, target, threshold, exposure) {
@@ -435,8 +439,8 @@ export function createPost(renderer) {
 
       const blurring = fx.blur > 0.002;
       if (blurring || fx.capture) {
+        // The blur taps soft[1] itself, so blurring needs no further downsample.
         runSoftChain();
-        if (blurring) downsample(soft[1], soft[2], 0, 1);
         if (fx.capture) downsample(soft[1], after, 0, 1);
       }
 
@@ -480,7 +484,7 @@ export function createPost(renderer) {
       const sharp = u.uSharpen.value;
       passes.push(`final${cfg.fxaa ? '+fxaa' : ''}${sharp > 0 ? '+sharpen' : ''}${cfg.ao ? '+ao' : ''}${cfg.bloom ? '+bloom' : ''}${cfg.grain ? '+grain' : ''}${cfg.ca ? '+ca' : ''}`);
       if (cfg.smaa) passes.push('smaa x3');
-      return { hdr, width: size.x, height: size.y, passes, sharpen: Math.round(sharp * 100) / 100, grain: cfg.grain ? u.uNoise.value.z : 0 };
+      return { hdr, width: size.x, height: size.y, passes, sharpen: Math.round(sharp * 100) / 100, grain: cfg.grain ? u.uNoise.value.z : 0, blurWidth: u.tBlur.value.width, blurHeight: u.tBlur.value.height, blurTexel: [u.uBlurTexel.value.x, u.uBlurTexel.value.y] };
     },
 
     dispose() {
