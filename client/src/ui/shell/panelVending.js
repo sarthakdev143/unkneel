@@ -64,7 +64,7 @@ const ITEM_DESC = Object.freeze({
   cryo_surge: 'Reloads chill whatever is close.',
   ammo: 'Refill both weapons to full reserve.',
   mystery_crate: 'A random primary you are not carrying replaces one of your guns.',
-  tactical_nuke: 'Ends every infected standing. Once.',
+  tactical_nuke: 'Ends every infected standing. One blast per buy.',
 });
 
 /** Whether a catalogue item is already owned (perk bit held, or the Hydra in hand). */

@@ -88,6 +88,32 @@ test('vending helpers: hint radius, owned rows and refusal text', { skip }, asyn
   assert.equal(REFUSAL_TEXT.stale, "That didn't go through. Try again.", 'player language, not protocol-speak');
 });
 
+test('vending copy: the nuke says what it ends — the standing infected, and only once per blast', { skip }, async () => {
+  const dom = installDom();
+  const events = createEventBus();
+  const state = { x: 0, y: 2, z: -24, alive: true, downed: false, weapons: [], perks: 0 };
+  const ctx = {
+    events,
+    game: {
+      getLocalState: () => state,
+      getLocalId: () => 1,
+      getZombiesState: () => ({ survivors: [{ id: 1, scrap: 5000, perks: 0 }], waveInfo: { nukeAt: 0 } }),
+    },
+  };
+  const shell = { closePanel() {}, sound() {} };
+  const { createVendingPanel } = await import('../client/src/ui/shell/panelVending.js');
+  const view = createVendingPanel(ctx, shell);
+  dom.doc.body.append(view.el);
+  view.show();
+  const nukeRow = [...view.el.querySelectorAll('.sh-vending__item')].find((r) => r.dataset.id === 'vending-tactical_nuke');
+  assert.ok(nukeRow, 'the nuke machine lists the nuke');
+  const desc = nukeRow.querySelector('.sh-vending__desc')?.textContent || '';
+  assert.match(desc, /standing/i, `the nuke copy names its scope (got: ${desc})`);
+  assert.doesNotMatch(desc, /\bonce\.?$/i, `the nuke copy claims a one-time buy it does not have (got: ${desc})`);
+  view.hide();
+  view.dispose?.();
+});
+
 test('HUD plate: wave padding, scrap from the local row, boss line only while it walks', { skip }, async () => {
   installDom();
   const { zombiesPlate } = await import('../client/src/ui/hud/zombies.js');
