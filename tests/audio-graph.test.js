@@ -96,6 +96,33 @@ test('graph: a loop strip keeps the world own speed, even when its sound is swap
   assert.ok(target(next.playbackRate, 1), 'the world runs on again');
 });
 
+test('graph: an emitter loop restarts after a few loops at a new place inside, so one take never cycles identically (CRITIQUE 14.9)', () => {
+  const { ac, graph, buffer } = rig();
+  const rec = { loop: [0, 2], cat: { gain: 1 } };
+  const buf = buffer(4);
+  const loopSources = (slot) => ac.nodes.filter((n) => n.kind === 'source' && n.loop && n.outputs[0] === graph.loops[slot].vol);
+  graph.setLoop('emit0', rec, buf, 0.5, 0.1);
+  graph.setLoop('bed', rec, buf, 0.5, 0.1);
+  assert.equal(loopSources('emit0').length, 1, 'the emitter is looping');
+  const first = loopSources('emit0')[0];
+  // Re-asserting the same loop a moment later only moves its gain: no restart yet.
+  ac.currentTime = 1;
+  graph.setLoop('emit0', rec, buf, 0.6, 0.1);
+  assert.equal(loopSources('emit0').length, 1, 'a few seconds in, the same source still plays');
+  // After a few loop lengths the emitter fades and restarts at a new place inside the loop.
+  ac.currentTime = 10;
+  graph.setLoop('emit0', rec, buf, 0.6, 0.1);
+  assert.equal(loopSources('emit0').length, 2, 'the emitter restarted');
+  assert.ok(first.stoppedAt !== null, 'the old source was faded and stopped, not cut');
+  const again = loopSources('emit0')[1];
+  assert.ok(again.offset > 0.05 && again.offset < 2, `restarted inside the loop, not at its top (offset ${again.offset})`);
+  assert.notEqual(again.offset, first.offset, 'a different place than the first visit');
+  // A bed is not an emitter: it keeps cycling its one take (the gust curve modulates it instead).
+  ac.currentTime = 60;
+  graph.setLoop('bed', rec, buf, 0.5, 0.1);
+  assert.equal(loopSources('bed').length, 1, 'the bed never restarts');
+});
+
 test('graph: gun feel Heavy\'s low end is one peaking biquad on the shot and its thump on the same strip, made per shot, no strip rewired', () => {
   const { ac, graph, buffer } = rig();
   const wiring = () => ac.nodes.filter((n) => n.kind !== 'source' && !n.made).map((n) => n.outputs.length).join(',');

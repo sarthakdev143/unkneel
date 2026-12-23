@@ -23,6 +23,7 @@ const EMITTER_SLOTS = new Set(['emit0', 'emit1', 'emit2']);
  * @property {BiquadFilterNode} lp
  * @property {PannerNode|null} panner
  * @property {number} gain
+ * @property {number} restartAt  an emitter loop's visit ends here (context seconds): it restarts at a new place inside
  */
 
 /**
@@ -48,7 +49,7 @@ export function createLoops(ac, buses) {
     } else {
       lp.connect(slot === 'music' ? buses.music : buses.ambience);
     }
-    loops[slot] = { slot, src: null, rec: null, vol, lp, panner, gain: 0, rate: 1 };
+    loops[slot] = { slot, src: null, rec: null, vol, lp, panner, gain: 0, rate: 1, restartAt: Infinity };
   }
 
   function setLoopGain(slot, gain, tc = 0.3) {
@@ -71,8 +72,12 @@ export function createLoops(ac, buses) {
       if (!l) return;
       const t = ac.currentTime;
       if (l.rec === rec && l.src) {
-        setLoopGain(slot, gain, fade / 3);
-        return;
+        // An emitter's one take must not cycle identically under a player who stays by it
+        // (CRITIQUE 14.9): past its visit it falls through and restarts at a new place inside.
+        if (!EMITTER_SLOTS.has(slot) || t < l.restartAt) {
+          setLoopGain(slot, gain, fade / 3);
+          return;
+        }
       }
       if (l.src) {
         // the old source fades with the strip; the new one needs a clean strip,
@@ -105,6 +110,8 @@ export function createLoops(ac, buses) {
       // changes its sound mid-beat does not snap back to full speed.
       src.playbackRate.value = l.rate;
       l.src = src;
+      // The visit lasts two or three loops (the same hash that picks the starting place).
+      l.restartAt = EMITTER_SLOTS.has(slot) ? startAt + len * (2 + ((startAt * 7.31) % 1)) : Infinity;
       l.gain = gain;
       l.vol.gain.setValueAtTime(0, startAt);
       l.vol.gain.setTargetAtTime(gain, startAt, Math.max(0.02, fade / 3));
