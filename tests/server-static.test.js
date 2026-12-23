@@ -281,6 +281,74 @@ test('HEAD, conditional requests and other methods', async () => {
   assert.equal((await raw('/healthz', { method: 'HEAD' })).body.length, 0);
 });
 
+test('security and cache headers ride every static response path', async () => {
+  const IMMUTABLE = 'public, max-age=31536000, immutable';
+  const SHORT = 'public, max-age=3600';
+  const page = await raw('/');
+  const csp = page.headers['content-security-policy'];
+  assert.ok(csp.startsWith("default-src 'none';"), 'fixture: the page CSP the other paths must match');
+  const pinned = (res, label, cache) => {
+    assert.equal(res.headers['referrer-policy'], 'same-origin', label);
+    assert.equal(res.headers['permissions-policy'], 'camera=(), microphone=(self), geolocation=()', label);
+    assert.equal(res.headers['content-security-policy'], csp, label);
+    assert.equal(res.headers['strict-transport-security'], undefined, `${label}: no HSTS on plain http from loopback`);
+    assert.equal(res.headers['x-content-type-options'], 'nosniff', label);
+    assert.equal(res.headers['cache-control'], cache, label);
+  };
+
+  // 200s: the page revalidates, hashed assets are immutable, everything else keeps the short cache.
+  pinned(page, 'index 200', 'no-cache');
+  const js = await raw('/assets/main-C0ffee12.js');
+  assert.equal(js.status, 200);
+  pinned(js, 'hashed asset 200', IMMUTABLE);
+  const jsBr = await raw('/assets/main-C0ffee12.js', { headers: { 'accept-encoding': 'br' } });
+  assert.equal(jsBr.headers['content-encoding'], 'br', 'fixture: the compressed path was taken');
+  pinned(jsBr, 'hashed asset 200 (compressed)', IMMUTABLE);
+  const icon = await raw('/favicon.svg');
+  pinned(icon, 'regular asset 200', SHORT);
+
+  // 304s keep the cache class and the security headers of their 200.
+  for (const [label, path, original, cache] of [
+    ['index 304', '/', page, 'no-cache'],
+    ['hashed asset 304', '/assets/main-C0ffee12.js', js, IMMUTABLE],
+    ['regular asset 304', '/favicon.svg', icon, SHORT],
+  ]) {
+    assert.ok(original.headers.etag, `${label}: fixture etag`);
+    const res = await raw(path, { headers: { 'if-none-match': original.headers.etag } });
+    assert.equal(res.status, 304, label);
+    assert.equal(res.headers.etag, original.headers.etag, label);
+    pinned(res, label, cache);
+  }
+
+  // 206s: a partial regular file keeps the short cache; a partial hashed asset stays immutable.
+  const part = await raw('/music/menu.mp3', { headers: { Range: 'bytes=0-9' } });
+  assert.equal(part.status, 206);
+  pinned(part, 'regular asset 206', SHORT);
+  const fontPart = await raw('/assets/font-AbCd1234.woff2', { headers: { Range: 'bytes=0-9' } });
+  assert.equal(fontPart.status, 206);
+  pinned(fontPart, 'hashed asset 206', IMMUTABLE);
+
+  // Plain answers are never stored, and carry the same security headers.
+  for (const [label, res, status] of [
+    ['healthz 200', await raw('/healthz'), 200],
+    ['bad request 400', await raw('/%E0%A4%A'), 400],
+    ['method 405', await raw('/', { method: 'POST' }), 405],
+    ['websocket 426', await raw('/ws'), 426],
+    ['missing asset 404', await raw('/assets/main-0ldHash.js'), 404],
+    ['bad range 416', await raw('/music/menu.mp3', { headers: { Range: 'bytes=5000-' } }), 416],
+  ]) {
+    assert.equal(res.status, status, label);
+    pinned(res, label, 'no-store');
+  }
+
+  // HSTS joins the same headers whenever the request arrived over https, on every kind of answer.
+  const hsts = 'max-age=31536000; includeSubDomains';
+  const https = { 'x-forwarded-proto': 'https' };
+  assert.equal((await raw('/assets/main-C0ffee12.js', { headers: { ...https, 'if-none-match': js.headers.etag } })).headers['strict-transport-security'], hsts, 'hashed asset 304 over https');
+  assert.equal((await raw('/music/menu.mp3', { headers: { ...https, Range: 'bytes=0-9' } })).headers['strict-transport-security'], hsts, '206 over https');
+  assert.equal((await raw('/assets/main-0ldHash.js', { headers: https })).headers['strict-transport-security'], hsts, 'plain 404 over https');
+});
+
 test('/healthz answers 503 degraded while the account store is failing, so a dead disk is not a green check (7.3)', async () => {
   let degraded = false;
   const srv = createServer(createStaticHandler(dist, { accountsDegraded: () => degraded }));
