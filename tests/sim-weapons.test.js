@@ -1653,6 +1653,39 @@ test('frag: tap to ready, tap again to cook, press to throw; hold-release throws
   assert.ok(Math.abs(eFuse - (eq.fuse - eCooked - DT - ticks(THROW_WINDUP) * DT)) < 1e-9, `C-cook fuse ${eFuse}`);
 });
 
+test('frag: switching away puts a pin-in ready frag back; a cooking frag cannot be put away (CRITIQUE 8.1 residual)', () => {
+  const eq = EQUIPMENT.frag;
+  // Tap to ready (latched, pin in): a weapon switch cancels the ready, the frag is not spent.
+  const a = actor('kr7');
+  a.step(LETHAL, 1);
+  a.step(0, 1);
+  assert.deepEqual([a.state.equipPhase, a.state.equipKind, a.state.cookTimer], [EQUIP_PHASE.COOK, EQUIP_KIND.LETHAL, 0], 'latched ready, pin in');
+  a.cmd.slot = 1;
+  a.step(0, 1);
+  assert.ok(a.out.switchStart && a.out.switchTo === 1 && a.state.nextSlot === 1, 'the switch starts');
+  assert.deepEqual([a.state.equipPhase, a.state.equipKind, a.state.equipTimer, a.state.cookTimer], [EQUIP_PHASE.NONE, EQUIP_KIND.NONE, 0, 0], 'the ready frag is put back');
+  assert.equal(a.state.lethalCount, eq.count, 'the frag is not spent');
+  assert.equal(a.count('thrown'), 0, 'nothing was thrown');
+  a.step(0, ticks(WEAPONS.kr7.holsterTime) + ticks(WEAPONS.p9.drawTime) + 2);
+  assert.ok(a.state.slot === 1 && a.state.equipPhase === EQUIP_PHASE.NONE && canFire(a.state), 'the sidearm is up and usable');
+  // Aiming (pin in, still held) can be put away the same way.
+  const b = actor('kr7');
+  b.step(LETHAL, 30);
+  assert.ok(b.state.equipPhase === EQUIP_PHASE.COOK && b.state.cookTimer === 0, 'aiming, pin in');
+  b.cmd.slot = KNIFE_SLOT;
+  b.step(LETHAL, 1);
+  assert.ok(b.out.switchStart && b.state.equipPhase === EQUIP_PHASE.NONE && b.state.lethalCount === eq.count, 'aiming put away');
+  // Once the pin is pulled the fuse is burning: no switch, the throw is committed.
+  const c = actor('kr7');
+  c.step(LETHAL, 1);
+  c.step(0, 1);
+  c.step(LETHAL, 1);
+  assert.ok(c.state.cookTimer > 0, 'cooking');
+  c.cmd.slot = 1;
+  c.step(0, 30, (out, s) => assert.ok(!out.switchStart && s.nextSlot === -1 && s.equipPhase === EQUIP_PHASE.COOK, 'a cooking frag cannot be switched away'));
+  assert.equal(c.count('thrown'), 0);
+});
+
 test('a grenade thrown while hugging a wall starts in free space and comes back off the wall', () => {
   const world = yard(); // wall face at x = 19.9 for z in 10 .. 30
   for (const yaw of [EAST, EAST + 0.6, EAST - 0.75, EAST + 1.2]) {
