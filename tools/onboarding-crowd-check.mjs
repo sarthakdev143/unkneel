@@ -191,7 +191,7 @@ try {
       if (!['preround', 'live'].includes(window.__unkneel.ctx.app.getState())) return false;
       return window.__unkneel.ctx.game.getRoom()?.code || false;
     }, null, { timeout: waitMs(180000), polling: 250 }).then((h) => h.jsonValue(), () => null);
-    const inMatch = landed !== null;
+    let inMatch = landed !== null;
     const code = landed ?? entry.code ?? null;
     const room = code ? rooms.get(code) : null;
     // Identify this page's seat by its player id (stable across a rebind), not by a one-shot scan for a
@@ -259,21 +259,30 @@ try {
     let board = '';
     let boardOn = false;
     let boardReady = false;
+    let landedCode = '';
     for (;;) {
       const snap = await page.evaluate(() => {
         window.__unkneel.ctx.events.emit('input:action', { action: 'scoreboard', down: true });
         const el = document.querySelector('.hud-board__room');
-        return { on: !!el?.closest('.hud-board')?.classList.contains('is-on'), text: el?.textContent || '' };
+        const st = window.__unkneel?.ctx?.app?.getState?.();
+        const landed = (st === 'preround' || st === 'live') ? window.__unkneel?.ctx?.game.getRoom?.()?.code || '' : '';
+        return { on: !!el?.closest('.hud-board')?.classList.contains('is-on'), text: el?.textContent || '', landed };
       }).catch(() => null);
-      if (snap) { boardOn = snap.on; board = snap.text; }
+      if (snap) { boardOn = snap.on; board = snap.text; if (snap.landed) landedCode = snap.landed; }
       if (snap?.on && snap.text === wantBoard) { boardReady = true; break; }
       if (performance.now() >= boardDeadline) break;
       await new Promise((r) => setTimeout(r, 250));
     }
+    // The landing wait is an in-page poll: its deadline fires driver-side while a software frame still
+    // holds the main thread, so a page landing just after it reads inMatch=false even though it is in
+    // the match when it next answers (player 5, run 51439040210: seat bound to WIFI, board shows the
+    // room, every later check passes). A board sample that saw preround/live + this room's code is
+    // the same verdict read driver-side at a reachable moment, like the board sample itself above.
+    if (!inMatch && landedCode && landedCode === code) inMatch = true;
     stage = `player ${i + 1} capture`;
     await shot(page, `crowd-${i + 1}-${guided ? 'guided' : 'ordinary'}.png`);
     await page.evaluate(() => window.__unkneel.ctx.events.emit('input:action', { action: 'scoreboard', down: false }));
-    check(`player ${i + 1}: brand new, from ${WIFI}, in a match`, fresh && inMatch && !!me && boundIp === WIFI, `room ${code}, counted address ${boundIp || '?'}`);
+    check(`player ${i + 1}: brand new, from ${WIFI}, in a match`, fresh && inMatch && !!me && boundIp === WIFI, `room ${code}, counted address ${boundIp || '?'}, fresh ${fresh}, inMatch ${inMatch}`);
     check(`player ${i + 1}: ${i < MAX_GUIDED_ROOMS ? 'a guided match of its own' : 'an ordinary match'}`, guided === i < MAX_GUIDED_ROOMS, guided ? 'guided' : `ordinary, ${room?.humanCount()} human(s)`);
     check(`player ${i + 1}: never refused`, toasts.length === 0, toasts.join(' | '));
     check(`player ${i + 1}: the scoreboard ${guided ? 'hides' : 'shows'} the room code`, boardReady && (guided ? board === '' : board === `Room ${code}`), boardReady ? (board || '(none)') : `timed out after ${BOARD_MS} ms; room text "${board}", board on=${boardOn}`);
