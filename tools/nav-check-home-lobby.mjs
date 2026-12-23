@@ -171,10 +171,14 @@ if (isMain) {
   await page.keyboard.up('Enter');
   await sleep(600);
   check('Lobby: an Enter held from Home (auto-repeat) never starts the match', (await state()) === 'lobby' && (await active()) === 'Start match', `${await state()} / ${await active()}`);
+  // Host of a private room (CREATE ROOM above): the voice link field stands between the voice row
+  // and the menu in the lobby column, so Up from START reaches it first, then Mic, then Team voice.
   await press('ArrowUp');
-  check('Lobby: Up from START reaches the mic toggle', (await active()).startsWith('Mic:'), await active());
+  check('Lobby: Up from START reaches the voice link field', (await active()) === 'Voice link (optional)', await active());
   await press('ArrowUp');
-  check('Lobby: Up again reaches Team voice', (await active()) === 'Team voice', await active());
+  check('Lobby: Up again reaches the mic toggle', (await active()).startsWith('Mic:'), await active());
+  await press('ArrowUp');
+  check('Lobby: Up once more reaches Team voice', (await active()) === 'Team voice', await active());
   await press('ArrowUp');
   check('Lobby: Up once more reaches Copy spectator link', (await active()) === 'Copy spectator link', await active());
   await press('ArrowUp');
