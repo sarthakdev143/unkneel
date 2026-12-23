@@ -143,6 +143,19 @@ export function zoneCenter(out, x, y, z, crouchT, zone, yaw = 0, lean = 0, hx = 
       out.y += hy || 0;
       out.z += hz || 0;
     }
+    // A prone lean carries the head by the whole eye offset and the chest by half of it
+    // sideways, as a standing body (5.5); the limbs stay (CRITIQUE 9.1 residual).
+    if (lean !== 0 && zone !== ZONE.LIMB) {
+      leanOffset(_zoneLean, yaw, lean);
+      if (zone === ZONE.HEAD) {
+        out.x += _zoneLean.x;
+        out.y += _zoneLean.y;
+        out.z += _zoneLean.z;
+      } else {
+        out.x += _zoneLean.x / 2;
+        out.z += _zoneLean.z / 2;
+      }
+    }
     return out;
   }
   const legs = lerp(HITBOX.STAND.legsTop, HITBOX.CROUCH.legsTop, t);

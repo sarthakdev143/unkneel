@@ -140,11 +140,22 @@ function hitZones(out) {
 
   // Prone (downed): the body lies along the ground behind the eyes — torso capsule from the
   // collision centre back 0.45 m, legs a further 0.45 m, head sphere at the prone eye height.
+  // A lean moves it like a standing body (CONTRACT 5.5): the head by the whole eye offset, the
+  // torso capsule by half of it sideways; the legs stay (CRITIQUE 9.1 residual).
   if (_in[16] === 1) {
     detSinCos(_in[11], _sc);
     const fx = -_sc[0];
     const fz = -_sc[1];
-    const torso = capsuleEntry(rx, ry, rz, dx, dy, dz, 0, 0.22, 0, -fx * 0.45, 0.20, -fz * 0.45, HITBOX.TORSO_RADIUS);
+    let lx = 0;
+    let ly = 0;
+    let lz = 0;
+    if (_in[12] !== 0) {
+      leanOffset(_lean, _in[11], _in[12]);
+      lx = _lean.x;
+      ly = _lean.y;
+      lz = _lean.z;
+    }
+    const torso = capsuleEntry(rx, ry, rz, dx, dy, dz, lx / 2, 0.22, lz / 2, -fx * 0.45 + lx / 2, 0.20, -fz * 0.45 + lz / 2, HITBOX.TORSO_RADIUS);
     if (torso >= 0 && torso <= maxDist) {
       best = torso;
       zone = ZONE.TORSO;
@@ -154,8 +165,8 @@ function hitZones(out) {
       best = legs;
       zone = ZONE.LIMB;
     }
-    const hb2 = rx * dx + (ry - 0.55) * dy + rz * dz;
-    const hc2 = rx * rx + (ry - 0.55) * (ry - 0.55) + rz * rz - HITBOX.HEAD_RADIUS * HITBOX.HEAD_RADIUS;
+    const hb2 = (rx - lx) * dx + (ry - 0.55 - ly) * dy + (rz - lz) * dz;
+    const hc2 = (rx - lx) * (rx - lx) + (ry - 0.55 - ly) * (ry - 0.55 - ly) + (rz - lz) * (rz - lz) - HITBOX.HEAD_RADIUS * HITBOX.HEAD_RADIUS;
     const dd = dx * dx + dy * dy + dz * dz;
     if (dd > PARALLEL) {
       const disc = hb2 * hb2 - dd * hc2;
