@@ -1,7 +1,8 @@
 // Build-time precompression siblings (CRITIQUE 17.8/C8): writePrecompressed
 // compresses in parallel batches off the main thread, so every eligible file
-// must still get byte-identical q11 brotli / gzip-9 siblings, including files
-// past the first batch. Standalone on purpose: builtins only, no server.
+// must still get a byte-identical q11 brotli sibling (brotli-only since the
+// portal file cap; gzip clients get on-the-fly gzip), including files past
+// the first batch. Standalone on purpose: builtins only, no server.
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
 import { mkdtemp, mkdir, writeFile, readFile, rm } from 'node:fs/promises';
@@ -19,7 +20,7 @@ function payload() {
 
 const brotli11 = (raw) => brotliCompressSync(raw, { params: { [zlib.BROTLI_PARAM_QUALITY]: 11, [zlib.BROTLI_PARAM_SIZE_HINT]: raw.length } });
 
-test('writePrecompressed: only eligible files gain q11/gzip-9 siblings', async () => {
+test('writePrecompressed: only eligible files gain a q11 brotli sibling (never a .gz)', async () => {
   const root = await mkdtemp(join(tmpdir(), 'unkneel-pre-'));
   try {
     const raw = payload();
@@ -34,7 +35,7 @@ test('writePrecompressed: only eligible files gain q11/gzip-9 siblings', async (
     const n = await writePrecompressed(root);
     assert.equal(n, 1);
     assert.ok((await readFile(join(root, 'assets', 'app.js.br'))).equals(brotli11(raw)), 'brotli quality 11');
-    assert.ok((await readFile(join(root, 'assets', 'app.js.gz'))).equals(gzipSync(raw, { level: 9 })), 'gzip level 9');
+    await assert.rejects(readFile(join(root, 'assets', 'app.js.gz')), 'no gzip sibling: the server compresses on the fly');
     await assert.rejects(readFile(join(root, 'index.html.br')), 'rendered page gets no sibling');
     await assert.rejects(readFile(join(root, 'assets', 'tiny.js.br')), 'below the 32 KiB sibling floor');
     await assert.rejects(readFile(join(root, 'assets', 'mid.js.br')), '16 KiB is below the 32 KiB sibling floor');
@@ -63,7 +64,7 @@ test('writePrecompressed: every eligible file across parallel batches gets its s
     assert.equal(n, written.length);
     for (const rel of written) {
       assert.ok((await readFile(join(root, `${rel}.br`))).equals(brotli11(raw)), `${rel}.br is brotli quality 11`);
-      assert.ok((await readFile(join(root, `${rel}.gz`))).equals(gzipSync(raw, { level: 9 })), `${rel}.gz is gzip level 9`);
+      await assert.rejects(readFile(join(root, `${rel}.gz`)), `${rel}.gz is never written`);
     }
   } finally {
     await rm(root, { recursive: true, force: true });

@@ -1,16 +1,18 @@
-// Build-time siblings for the static server: name.br (brotli quality 11) and
-// name.gz (gzip level 9) next to each compressible file. index.html and
-// site.webmanifest are rendered per request, so they stay uncompressed here
-// and the server still compresses the filled-in bytes on the fly. A file that
-// is a gzip stream already (the world assets) gets no siblings.
+// Build-time siblings for the static server: name.br (brotli quality 11) next
+// to each compressible file. There is no name.gz: every browser that asks for
+// gzip and not brotli gets the server's on-the-fly gzip instead (readEncoded
+// falls back when a sibling is absent), and each sibling is a file the portal
+// cap counts. index.html and site.webmanifest are rendered per request, so
+// they stay uncompressed here and the server still compresses the filled-in
+// bytes on the fly. A file that is a gzip stream already (the world assets)
+// gets no sibling.
 import { readdir, readFile, stat, writeFile } from 'node:fs/promises';
 import { basename, extname, join } from 'node:path';
-import { brotliCompress, gzip, constants as zlib } from 'node:zlib';
+import { brotliCompress, constants as zlib } from 'node:zlib';
 import { promisify } from 'node:util';
 import { COMPRESSIBLE_EXTENSIONS, COMPRESS_MAX_BYTES } from './static.js';
 
 const brotliAsync = promisify(brotliCompress);
-const gzipAsync = promisify(gzip);
 
 /**
  * Build-time siblings only from 32 KiB up (the portal dist file budget: every .br/.gz counts
@@ -53,7 +55,7 @@ async function collect(dir, out) {
 }
 
 /**
- * Write `.br` and `.gz` siblings for one file. Returns 1 when compressed, 0 for a gzip
+ * Write the `.br` sibling for one file. Returns 1 when compressed, 0 for a gzip
  * stream already (the world assets, CONTRACT 9.7: a sibling would only cost build time).
  * @param {string} file
  * @returns {Promise<number>}
@@ -61,16 +63,13 @@ async function collect(dir, out) {
 async function compressOne(file) {
   const raw = await readFile(file);
   if (raw[0] === 0x1f && raw[1] === 0x8b) return 0;
-  const [br, gz] = await Promise.all([
-    brotliAsync(raw, { params: { [zlib.BROTLI_PARAM_QUALITY]: 11, [zlib.BROTLI_PARAM_SIZE_HINT]: raw.length } }),
-    gzipAsync(raw, { level: 9 }),
-  ]);
-  await Promise.all([writeFile(`${file}.br`, br), writeFile(`${file}.gz`, gz)]);
+  const br = await brotliAsync(raw, { params: { [zlib.BROTLI_PARAM_QUALITY]: 11, [zlib.BROTLI_PARAM_SIZE_HINT]: raw.length } });
+  await writeFile(`${file}.br`, br);
   return 1;
 }
 
 /**
- * Write `.br` and `.gz` siblings under `dir`. Returns how many files were compressed.
+ * Write `.br` siblings under `dir`. Returns how many files were compressed.
  * @param {string} dir
  * @returns {Promise<number>}
  */

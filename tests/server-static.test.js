@@ -615,7 +615,7 @@ test('build-time brotli and gzip siblings are what the static server sends', asy
   assert.ok(brotliDecompressSync(stale.body).equals(staleRaw));
 });
 
-test('writePrecompressed writes q11 brotli and gzip-9 next to compressible files', async () => {
+test('writePrecompressed writes a q11 brotli sibling (never .gz) next to compressible files', async () => {
   const { writePrecompressed } = await import('../server/precompress.js');
   const root = await mkdtemp(join(tmpdir(), 'unkneel-pre-'));
   try {
@@ -635,14 +635,12 @@ test('writePrecompressed writes q11 brotli and gzip-9 next to compressible files
     await writeFile(join(root, 'assets', 'world-x-mesh.bin'), gzipSync(payload));
     const n = await writePrecompressed(root);
     assert.equal(n, 2);
-    const br = await import('node:fs/promises').then((fs) => fs.readFile(join(root, 'assets', 'app.js.br')));
-    const gz = await import('node:fs/promises').then((fs) => fs.readFile(join(root, 'assets', 'app.js.gz')));
-    assert.ok(brotliDecompressSync(br).equals(payload));
-    assert.ok(gunzipSync(gz).equals(payload));
-    assert.ok(br.equals(brotli(payload, 11)), 'brotli quality 11');
-    assert.ok(gz.equals(gzipSync(payload, { level: 9 })), 'gzip level 9');
-    assert.ok(brotliDecompressSync(await import('node:fs/promises').then((fs) => fs.readFile(join(root, 'models', 'soldier.bin.br')))).equals(payload));
     const fs = await import('node:fs/promises');
+    const br = await fs.readFile(join(root, 'assets', 'app.js.br'));
+    assert.ok(brotliDecompressSync(br).equals(payload));
+    assert.ok(br.equals(brotli(payload, 11)), 'brotli quality 11');
+    await assert.rejects(fs.stat(join(root, 'assets', 'app.js.gz')), 'no gzip sibling: the server compresses on the fly');
+    assert.ok(brotliDecompressSync(await fs.readFile(join(root, 'models', 'soldier.bin.br'))).equals(payload));
     await assert.rejects(fs.stat(join(root, 'index.html.br')));
     await assert.rejects(fs.stat(join(root, 'site.webmanifest.gz')));
     await assert.rejects(fs.stat(join(root, 'assets', 'tiny.js.br')));
