@@ -59,10 +59,10 @@ test('density floors (brief D-1): props >= 200, decals >= 220, solids <= 1200', 
   assert.ok(map.solids.length <= 1200, `solids ${map.solids.length} <= 1200`);
 });
 
-test('spawns: 8 survivor, 16 director anchors, >=16 ffa', () => {
+test('spawns: 8 survivor, 16 director anchors, 16 ffa', () => {
   assert.equal(map.spawns.alpha.length, 8);
   assert.equal(map.spawns.bravo.length, 16);
-  assert.ok(map.spawns.ffa.length >= 16);
+  assert.equal(map.spawns.ffa.length, 16);
 });
 
 test('every spawn can walk to every other spawn and back', () => {
