@@ -3,7 +3,7 @@
 // client's reader does with a delta whose base it never rebuilt (a lost frame, a fresh socket).
 // Pinned: one frame per snapshot whatever the ack; a whole frame whenever the ack cannot be a
 // baseline; a delta against an older one when it can; a reader that drops its ack to 0 so the
-<// next frame comes whole; and a future cmd ack in a snapshot that is taken as truth, never replayed.
+// next frame comes whole; and a future cmd ack in a snapshot that is taken as truth, never replayed.
 // An ack-only input message (no cmds) decodes and refreshes just the baseline; an oversized one
 // still fails whole; and a zero-cmd input adopts its ack while queueing nothing.
 import { test, before } from 'node:test';
