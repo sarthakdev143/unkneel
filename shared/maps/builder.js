@@ -779,13 +779,22 @@ export class MapBuilder {
 
   /**
    * A site that is one of the map's zones: its area is the zone's, so the two can never drift
-   * apart. A map's site is always a zone of that map.
+   * apart. A map's site is always a zone of that map. `opts.inset` (metres, default 0) shaves
+   * that much off every side of the zone rect - a site-sized plant area inside the zone -
+   * applied to the stored (already mirrored) rect, so it is mirror-invariant; with no inset
+   * the site is the zone rect exactly.
    * @param {string} zoneId
+   * @param {{inset?: number}} [opts] inset default 0 (the whole zone)
    */
-  siteOf(zoneId) {
+  siteOf(zoneId, opts = {}) {
     const z = this._zones.find((q) => q.id === zoneId);
     if (!z) throw new Error('siteOf: no zone ' + zoneId);
-    this._sites.push({ id: z.id, name: z.name, min: [z.min[0], z.min[1]], max: [z.max[0], z.max[1]] });
+    const inset = opts.inset !== undefined ? opts.inset : 0;
+    if (!Number.isFinite(inset) || inset < 0) throw new Error(`siteOf: bad inset ${inset} for zone ${zoneId}`);
+    const min = [r3(z.min[0] + inset), r3(z.min[1] + inset)];
+    const max = [r3(z.max[0] - inset), r3(z.max[1] - inset)];
+    if (!(max[0] > min[0] && max[1] > min[1])) throw new Error(`siteOf: inset ${inset} collapses zone ${zoneId}`);
+    this._sites.push({ id: z.id, name: z.name, min, max });
     return this;
   }
 

@@ -4798,7 +4798,11 @@ The bomb is a **server-owned object**, not a weapon: `match.bomb` (the state `ca
   it below the map, where nobody can reach it: that drop is moved to a valid attacker spawn. A **downed** carrier (6.4 Revive) keeps the bomb:
   it drops only when they are finished, bleed out or leave.
 - **Planting**: every map authors **two sites** (`mapDef.sites[0]` and `sites[1]`, both zones of the
-  map), and a round is assigned one of them: rounds 1-2 plant at site A (`sites[0]`), rounds 3-4 at
+  map - a site is its zone's rect, or that rect tightened by the author via
+  `siteOf(zoneId, { inset })`, which shaves `inset` metres off every side; the default inset 0
+  keeps the whole zone, and no shipped map authors an inset yet, so every shipped site is still
+  zone-sized until playtesting justifies tightening one), and a round is assigned one of them:
+  rounds 1-2 plant at site A (`sites[0]`), rounds 3-4 at
   site B (`sites[1]`), alternating in round pairs (`demolitionSiteIndex(round, count)` in
   `shared/constants.js`, derived from the round alone - no wire change, server and client read the
   same site). Over a four-round cycle each side attacks and defends both sites, so neither side
