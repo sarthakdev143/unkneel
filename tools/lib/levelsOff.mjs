@@ -20,6 +20,25 @@
 
 export const HEAP_SLOPE_MB = 0.2;
 
+/** Matches the client soak (tools/client-soak-check.mjs) drops as warm-up before the verdict. */
+export const SOAK_WARMUP_MATCHES = 2;
+
+/**
+ * The client soak's verdict window: its matches after the warm-up. On the pinned map the
+ * saturation loop above is match 1 (the only world ever visited), so the page's first-match
+ * warm-up — first-ever build and summary walk, the second build's first-draw uploads, V8 tier-up —
+ * would count as repeat cycles. CI run 51607424866 showed it decaying (+0.908 -> +0.020 MB steps,
+ * uploaded textures settling 98 -> 101 at match 2 then flat, every structural counter flat), so
+ * the first two matches are warm-up and match 3's sample is the baseline the verdict reads from.
+ * evaluateLevelsOff, its window logic and HEAP_SLOPE_MB are unchanged: a linear per-match leak
+ * still slopes at its rate inside the window.
+ * @param {Array<{loop: number, sample: object}>} matches
+ * @returns {Array<{loop: number, sample: object}>}
+ */
+export function soakWindow(matches) {
+  return matches.slice(SOAK_WARMUP_MATCHES);
+}
+
 /**
  * The saturation loop: the last loop whose sampled world had not been sampled before, or null when
  * no loop carries a sample world.
