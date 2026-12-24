@@ -9,7 +9,7 @@ import { canStubCss } from './support/cssStub.js';
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
 import { readFileSync, statSync, existsSync } from 'node:fs';
-import { createFakeDom } from '../client/src/ui/hud/dev/fakeDom.js';
+import { createFakeDom } from './support/fakeDom.js';
 import { createLivingPlate, loopAllowed, LOOP_DELAY_MS, FLYOVERS, FLYOVER_MAX_BYTES, MENU_FLYOVER_MAPS, MENU_FLYOVER_KEY, flyoverFor, menuFlyover, COVERING_PANELS, coversFlyover, FLYOVER_HOLD_MAX_MS, heldByWorld } from '../client/src/ui/shell/livingPlate.js';
 import { MAP_IDS, getMapMeta } from '../shared/maps/index.js';
 import { installDom } from './support/v3dom.js';

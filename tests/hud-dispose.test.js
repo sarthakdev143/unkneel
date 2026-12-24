@@ -7,7 +7,7 @@ import { test } from 'node:test';
 import assert from 'node:assert/strict';
 import { EV, createEventBus } from '../shared/events.js';
 import { MODE } from '../shared/constants.js';
-import { createFakeDom } from '../client/src/ui/hud/dev/fakeDom.js';
+import { createFakeDom } from './support/fakeDom.js';
 import { createPlainMockGame } from '../client/src/ui/hud/dev/plainMockGame.js';
 import { createSessionKind } from '../client/src/core/sessionKind.js';
 

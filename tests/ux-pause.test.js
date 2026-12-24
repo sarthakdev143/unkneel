@@ -102,7 +102,7 @@ test('A2: under 500 px tall the menu is compact at any width', () => {
 const domOpts = canStubCss ? {} : { skip: 'node:module registerHooks is not available in this Node version' };
 
 async function withPause(run, params = {}, mode = 'tdm') {
-  const { createFakeDom } = await import('../client/src/ui/hud/dev/fakeDom.js');
+  const { createFakeDom } = await import('./support/fakeDom.js');
   const saved = { document: globalThis.document, window: globalThis.window };
   const dom = createFakeDom();
   const make = dom.document.createElement;

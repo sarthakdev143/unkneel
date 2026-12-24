@@ -2,7 +2,7 @@
 // applying and copying a crosshair code, and the live preview that draws the HUD's .bl-xhair figure.
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
-import { createFakeDom } from '../client/src/ui/hud/dev/fakeDom.js';
+import { createFakeDom } from './support/fakeDom.js';
 import { CROSSHAIR_KEYS, crosshairMarkPath, readCrosshair } from '../shared/crosshair.js';
 import { applyCrosshairCode, copyCrosshairCode } from '../client/src/ui/shell/crosshairCode.js';
 import { createCrosshairPreview } from '../client/src/ui/shell/crosshairPreview.js';

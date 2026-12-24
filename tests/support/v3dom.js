@@ -13,7 +13,7 @@
 // clock: a browser's timers and frames, for the screens whose tests wait in real time.
 // Not a test file: tests/*.test.js import it.
 import assert from 'node:assert/strict';
-import { makeClassList } from '../../client/src/ui/hud/dev/classList.js';
+import { makeClassList } from './classList.js';
 
 class FakeElement {}
 class FakeInput extends FakeElement {}

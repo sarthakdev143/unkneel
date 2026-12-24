@@ -3,7 +3,7 @@
 import { canStubCss } from './support/cssStub.js';
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
-import { createFakeDom } from '../client/src/ui/hud/dev/fakeDom.js';
+import { createFakeDom } from './support/fakeDom.js';
 import { createEventBus, EV } from '../shared/events.js';
 import { TEAM } from '../shared/constants.js';
 import { makeProgress } from '../client/src/ui/shell/dev/fixtures.js';

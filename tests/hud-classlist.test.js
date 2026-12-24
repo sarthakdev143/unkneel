@@ -1,11 +1,11 @@
-// The shared classList double (client/src/ui/hud/dev/classList.js, Tier 5.4) must match the real
+// The shared classList double (tests/support/classList.js, Tier 5.4) must match the real
 // DOMTokenList on token validity: an empty or whitespace-bearing token is a SyntaxError in a
 // browser, so a widget that adds one must fail here too, not pass the test and throw on the page.
-// DS265 §5 audit: both fake DOMs (hud/dev/fakeDom.js, tests/support/v3dom.js) delegate here.
+// DS265 §5 audit: both fake DOMs (tests/support/fakeDom.js, tests/support/v3dom.js) delegate here.
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
-import { makeClassList } from '../client/src/ui/hud/dev/classList.js';
-import { createFakeDom } from '../client/src/ui/hud/dev/fakeDom.js';
+import { makeClassList } from './support/classList.js';
+import { createFakeDom } from './support/fakeDom.js';
 
 const syntaxError = (fn, label) =>
   assert.throws(fn, (e) => e.name === 'SyntaxError', label);

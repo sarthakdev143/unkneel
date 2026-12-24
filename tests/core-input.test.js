@@ -4,7 +4,7 @@ import { test } from 'node:test';
 import assert from 'node:assert/strict';
 import { createInput, LOCK_ANSWER_MS, LOCK_COOLDOWN_MS, LOCK_SETTLE_MS } from '../client/src/core/input.js';
 import { createTouchControls } from '../client/src/input/touchControls.js';
-import { createFakeDom } from '../client/src/ui/hud/dev/fakeDom.js';
+import { createFakeDom } from './support/fakeDom.js';
 import { wireFullscreen } from '../client/src/core/fullscreen.js';
 import { ACTION_IDS, bindingConflicts, cleanBindings, cycleSlot, DEFAULT_BINDINGS, defaultBindings } from '../client/src/core/bindings.js';
 import { EV, createEventBus } from '../shared/events.js';

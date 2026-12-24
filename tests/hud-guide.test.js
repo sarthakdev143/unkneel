@@ -15,7 +15,7 @@ import { GUIDE_LINES } from '../client/src/ui/hud/guide.js';
 import { DEFAULT_LOADOUT } from '../shared/loadouts.js';
 import { createPlayerState, resetForSpawn } from '../shared/playerState.js';
 import { loadMap } from '../shared/maps/index.js';
-import { createFakeDom } from '../client/src/ui/hud/dev/fakeDom.js';
+import { createFakeDom } from './support/fakeDom.js';
 import { CONTROLS_LIVE_MS } from '../client/src/ui/hud/controlsCard.js';
 
 /** A frame of a live, alive player with a full magazine; override what a test needs. */

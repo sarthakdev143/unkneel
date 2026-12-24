@@ -1,6 +1,6 @@
 // A plain-field mock of the ctx.game getters the HUD reads (CONTRACT 9.3), for the HUD
 // suites: real getters over fields the tests poke directly (state, view, scores, remotes).
-// This is hud-widgets' old inline mockGame, homed here with fakeDom.js (Tier 5.4) so the
+// This is hud-widgets' old inline mockGame, homed here (Tier 5.4) so the
 // next HUD suite doesn't grow a second copy. The sim-driven viewer mock is dev/mockGame.js.
 import { PHASE, TEAM } from '../../../../../shared/constants.js';
 import { DEFAULT_LOADOUT } from '../../../../../shared/loadouts.js';

@@ -5,7 +5,7 @@ import { test } from 'node:test';
 import assert from 'node:assert/strict';
 import { momentLine, plateName } from '../client/src/ui/hud/killcamText.js';
 import { MODE_IDS } from '../shared/constants.js';
-import { createFakeDom } from '../client/src/ui/hud/dev/fakeDom.js';
+import { createFakeDom } from './support/fakeDom.js';
 
 const r = (over = {}) => ({ label: 'killed', weapon: 'KR-7', headshot: false, killerHp: 64, killerName: 'Brandt', dropperName: '', medals: [], ...over });
 

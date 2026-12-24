@@ -1,7 +1,7 @@
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
 import { createCompass } from '../client/src/ui/hud/compass.js';
-import { createFakeDom } from '../client/src/ui/hud/dev/fakeDom.js';
+import { createFakeDom } from './support/fakeDom.js';
 
 test('compass redraws only when the tape moves a device pixel', (t) => {
   const dom = createFakeDom();
