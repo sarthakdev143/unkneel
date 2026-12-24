@@ -16,7 +16,6 @@ import { SILENT_LOG } from '../log.js';
 import { S2C } from '../../shared/protocol.js';
 import { ERR } from '../../shared/constants.js';
 import { sanitizeLoadout } from '../../shared/loadouts.js';
-import { WEAPON_IDS } from '../../shared/weapons.js';
 import { levelInfo, UNLOCKS, UNLOCK_BY_ID, loadoutSlotsFor, unlocksBetween, LOADOUT_SLOT_LEVELS } from '../../shared/progression.js';
 import { SlidingWindow } from '../limits.js';
 import { openStore, resolveDbFile } from './store.js';
@@ -26,9 +25,10 @@ import {
 import { createGoogleVerifier } from './google.js';
 import { isReferralCode, newReferralCode } from './referrals.js';
 import { BMC, verifyBmcSignature, parseBmcEvent, describeDelivery } from './support.js';
-import { drawFor, periods, touchStreak, streakBonus, utcDay, scoreMatch, advance, SET_ID } from './rules.js';
-import { RATING, BOT_RATING, playerPerformance, rateMatch, inflateRd, mergeRatings, skillTier } from './rating.js';
+import { drawFor, periods, touchStreak, utcDay, scoreMatch, advance, SET_ID } from './rules.js';
+import { RATING, BOT_RATING, playerPerformance, rateMatch, inflateRd, mergeRatings } from './rating.js';
 import { createFunnel, FUNNEL, portalMetric, fromPortal } from './funnel.js';
+import { createProfileView, DEFAULT_EQUIPPED, seedOf, storedIds } from './view.js';
 
 /** @typedef {import('./store.js').Store} Store */
 /** @typedef {import('./store.js').ProfileRow} ProfileRow */
@@ -54,15 +54,11 @@ const LOG_EVERY_MS = 60000;
 const SAVE_FAIL_MESSAGE = 'Progress is not being saved right now.';
 const NAME_MAX = 32;
 
-/** The lobby card of a human the store knows nothing about. */
-const PLAIN_CARD = Object.freeze({ level: 1, title: '', card: 'card_basic', camo: 'stock', supporter: false, guest: true });
 const EQUIP_KINDS = new Set(['camo', 'card', 'title']);
 const notAllowed = (message) => ({ code: ERR.NOT_ALLOWED, message });
 /** Account writes (equip, saveLoadout) a profile may make: [writes, window ms] across all its sockets (I2). */
 export const ACCOUNT_WRITES = Object.freeze([6, 3000]);
 const TOO_MANY_WRITES = Object.freeze({ code: ERR.RATE_LIMIT, message: 'Too many changes. Wait a moment.' });
-
-const DEFAULT_EQUIPPED = Object.freeze({ camo: 'stock', card: 'card_basic', title: '' });
 
 /** Guests one account may absorb, ever (one merge per browser it first signs in on, up to this many). */
 export const GUEST_MERGE_CAP = 3;
@@ -72,22 +68,10 @@ export const GUEST_PRUNE_DAYS = 30;
 const CHALLENGE_KEEP_DAYS = 14;
 const MAINTENANCE_EVERY_MS = DAY_MS;
 
-/**
- * What seeds a profile's challenge draw: a guest's id for guests (the same before and after it
- * has a row), the profile id for accounts.
- */
-function seedOf(row) {
-  return row.kind === 'guest' && row.guestId ? row.guestId : row.id;
-}
-
 /** A display name from Google: no control characters, trimmed, at most 32 characters. */
 function cleanDisplayName(name) {
   // eslint-disable-next-line no-control-regex
   return String(name || '').replace(/[\u0000-\u001f\u007f]/g, '').trim().slice(0, NAME_MAX);
-}
-
-function emptyStats() {
-  return { matches: 0, wins: 0, kills: 0, deaths: 0, assists: 0, headshots: 0, shots: 0, hits: 0, favWeapon: '' };
 }
 
 /**
@@ -137,6 +121,8 @@ export function createAccounts({
   }
   /** The anonymous daily counters (funnel.js): never a cause of a failed bind or record. */
   const funnel = createFunnel({ store, wallNow, log });
+  /** The profile shaping (view.js): reads through the same store, guarded by the callers below. */
+  const view = createProfileView({ store, wallNow });
 
   /**
    * Tell one socket its progress is not being saved (7.3): the existing `error` message the client
@@ -192,86 +178,6 @@ export function createAccounts({
     }
   }
 
-  /** Weapon mastery tiers (playbook M7): 50 bronze, 150 silver, 500 gold per gun. */
-  function masteryTier(kills) {
-    return kills >= 500 ? 3 : kills >= 150 ? 2 : kills >= 50 ? 1 : 0;
-  }
-
-  function masteryOf(row) {
-    if (!row || row.id <= 0) return [];
-    const by = new Map(store.weaponKills(row.id).map((r) => [r.weapon, r.kills]));
-    return WEAPON_IDS.filter((id) => by.has(id)).map((id) => ({ weapon: id, kills: by.get(id), tier: masteryTier(by.get(id)) }));
-  }
-
-  function supplyIdsOf(row) {
-    return row && row.id > 0 ? store.supplyUnlocks(row.id) : [];
-  }
-
-  /** Level grants plus supply-drop grants: the one entitlement every surface reads. */
-  function ownedIdsOf(row, level) {
-    const ids = new Set(UNLOCKS.filter((u) => u.level <= level && (row.id > 0 || DEFAULT_EQUIPPED[u.kind] === u.id)).map((u) => u.id));
-    for (const id of supplyIdsOf(row)) ids.add(id);
-    return ids;
-  }
-
-  /** What a row wears, kept only while its level (or a supply grant) still allows it. */
-  function equippedOf(row, level) {
-    const supply = new Set(supplyIdsOf(row));
-    const pick = (kind, fallback) => {
-      const id = row.equipped && row.equipped[kind];
-      const u = typeof id === 'string' ? UNLOCK_BY_ID[id] : null;
-      return u && u.kind === kind && (u.level <= level || supply.has(id)) ? id : fallback;
-    };
-    return { camo: pick('camo', 'stock'), card: pick('card', 'card_basic'), title: pick('title', '') };
-  }
-
-  function challengeViews(row, now) {
-    const p = periods(now);
-    const stored = row.id > 0 ? store.getChallenges(row.id, [p.daily.key, p.weekly.key]) : [];
-    const out = [];
-    for (const [period, info] of /** @type {const} */ ([['daily', p.daily], ['weekly', p.weekly]])) {
-      for (const def of drawFor(seedOf(row), info.key, period, storedIds(stored, info.key))) {
-        const s = stored.find((x) => x.periodKey === info.key && x.challengeId === def.id);
-        out.push({
-          id: def.id, period, label: def.label, progress: s ? Math.min(s.progress, def.target) : 0, target: def.target, xp: def.xp, done: !!(s && s.doneAt > 0), endsAt: info.endsAt,
-        });
-      }
-    }
-    return out;
-  }
-
-  /** The challenge ids a profile has stored for one period key (drawFor keeps a day begun under the old draw). */
-  function storedIds(stored, key) {
-    return stored.filter((x) => x.periodKey === key).map((x) => x.challengeId);
-  }
-
-  /**
-   * The invite link of an account: its code and path, nothing counted (an invite earns nothing).
-   * @returns {import('../../shared/types.js').ReferralView|null}
-   */
-  function referralOf(row) {
-    return row.referralCode ? { code: row.referralCode, path: `/r/${row.referralCode}` } : null;
-  }
-
-  function statsOf(row) {
-    const top = row.id > 0 ? store.weaponKills(row.id)[0] : null;
-    return {
-      matches: row.matches, wins: row.wins, kills: row.kills, deaths: row.deaths, assists: row.assists, headshots: row.headshots,
-      shots: row.shots, hits: row.hits, favWeapon: top && top.kills > 0 ? top.weapon : '',
-    };
-  }
-
-  /** The view of a profile nobody can save for (no store, a failing store, a vanished row). */
-  function degradedView(identity) {
-    return {
-      kind: identity && identity.kind === 'account' ? 'account' : 'guest', name: '', xp: 0, ...levelInfo(0), heldXp: 0, equipped: { ...DEFAULT_EQUIPPED },
-      owned: [], mastery: [], loadouts: [], loadoutSlots: 1, challenges: [], streak: { days: 0, bonusXp: 0 }, stats: emptyStats(),
-      // The visible tier of the (unknowable, degraded) rating: the first band, label only.
-      ...skillTier(RATING.START),
-      referral: null, supporter: false, degraded: true,
-    };
-  }
-
   /**
    * One player's match, in one transaction: XP, held XP, career stats, the day, weapon
    * kills and challenge progress, all from the server's own tally.
@@ -292,7 +198,7 @@ export function createAccounts({
         if (person.profileId > 0 || !person.guestId) return null;
         if (tally.counted || tally.kills > 0 || tally.assists > 0) row = createGuestRow(person.guestId, report.wallMs);
         else {
-          row = virtualGuestRow(person.guestId);
+          row = view.virtualGuestRow(person.guestId);
           dry = true;
         }
       }
@@ -345,14 +251,14 @@ export function createAccounts({
       if (!dry && withPeople) store.addWeaponKills(row.id, tally.killsBy);
       const masteryGained = [];
       if (!dry) {
-        for (const m of masteryOf(row)) {
-          if (m.tier > masteryTier(killsBefore.get(m.weapon) || 0)) masteryGained.push({ weapon: m.weapon, tier: m.tier });
+        for (const m of view.masteryOf(row)) {
+          if (m.tier > view.masteryTier(killsBefore.get(m.weapon) || 0)) masteryGained.push({ weapon: m.weapon, tier: m.tier });
         }
       }
       // Every third counted match: one uniform supply drop above the post-award level.
       let supplyDrop = null;
       if (!dry && counted && (row.matches + 1) % 3 === 0) {
-        const owned = ownedIdsOf(row, levelInfo(xpAfter).level);
+        const owned = view.ownedIdsOf(row, levelInfo(xpAfter).level);
         const pool = UNLOCKS.filter((u) => (u.kind === 'camo' || u.kind === 'card' || u.kind === 'title') && u.level > levelInfo(xpAfter).level && !owned.has(u.id));
         if (pool.length > 0) {
           const pick = pool[randomInt(pool.length)];
@@ -411,43 +317,6 @@ export function createAccounts({
     }
   }
 
-  /** A guest that has no row yet, as a row of defaults (for its view and its challenge draw). */
-  function virtualGuestRow(guestId) {
-    return {
-      id: 0, kind: 'guest', guestId, googleSub: null, email: null, name: '', mergedInto: null, createdAt: wallNow(), xp: 0, heldXp: 0, matches: 0,
-      humanMatches: 0, wins: 0, kills: 0, deaths: 0, assists: 0, headshots: 0, shots: 0, hits: 0, lastMatchDay: -1, streakDays: 0, lastLoginDay: -1,
-      sessionEpoch: 0, referralCode: null, referredBy: null, leanUntil: 0, supporter: 0, equipped: {}, loadouts: [],
-      rating: RATING.START, ratingRd: RATING.START_RD, ratedMatches: 0, ratedDay: -1, weekKey: '', weekXp: 0,
-    };
-  }
-
-  /** The ProfileView of a row (a real one, or a row-less guest's virtual one). */
-  function buildView(row) {
-    const now = wallNow();
-    const info = levelInfo(row.xp);
-    const account = row.kind === 'account';
-    // A guest owns, wears and keeps loadouts by its level as an account does: its row is the server's
-    // (keyed by its signed guest token) and so is its XP. Only the invite link is an account's.
-    return {
-      kind: row.kind, name: row.name, xp: row.xp, level: info.level, into: info.into, need: info.need, heldXp: row.heldXp,
-      equipped: equippedOf(row, info.level),
-      // A guest with no row yet (it has earned nothing: I1) has nothing to keep a pick in, so it owns
-      // only what it wears; its first match that earns something makes the row.
-      owned: [...ownedIdsOf(row, info.level)],
-      mastery: masteryOf(row),
-      loadouts: row.loadouts || [],
-      loadoutSlots: loadoutSlotsFor(info.level),
-      challenges: challengeViews(row, now),
-      streak: { days: row.streakDays, bonusXp: streakBonus(row.streakDays) },
-      // The visible tier label derived from the hidden rating (rating.js skillTier): never the number.
-      ...skillTier(row.rating),
-      stats: statsOf(row),
-      referral: account ? referralOf(row) : null,
-      supporter: row.supporter > 0,
-      degraded: false,
-    };
-  }
-
   /**
    * The new ratings of a match's people (6.7 "Skill rating"), all worked out from everyone's rating
    * before it: the people of a counted, matchmade match (`report.rated`), each against every other
@@ -489,23 +358,6 @@ export function createAccounts({
       out.set(key, { rating: next.rating, rd: next.rd });
     }
     return out;
-  }
-
-  /** The lobby card of a row (or of a human the store knows nothing about). */
-  function cardOf(row, identity) {
-    if (!row) return { ...PLAIN_CARD, guest: !identity || identity.kind !== 'account' };
-    const level = levelInfo(row.xp).level;
-    const eq = equippedOf(row, level);
-    return { level, title: eq.title ? UNLOCK_BY_ID[eq.title].name : '', card: eq.card, camo: eq.camo, supporter: row.supporter > 0, guest: row.kind !== 'account' };
-  }
-
-  /** The Skill of a socket from its row (or a row-less guest's start); null when nothing can be known. */
-  function skillOf(row, identity) {
-    if (row) return { rating: row.rating, rd: row.ratingRd, matches: row.matches };
-    if (store && !failing && identity && identity.kind === 'guest' && identity.guestId && !(identity.profileId > 0)) {
-      return { rating: RATING.START, rd: RATING.START_RD, matches: 0 };
-    }
-    return null;
   }
 
   /**
@@ -834,14 +686,14 @@ export function createAccounts({
       const id = identity && identity.profileId > 0 ? identity.profileId : 0;
       if (!id) {
         // A guest that has not earned anything yet: a fresh view, not a broken store.
-        if (store && !failing && identity && identity.kind === 'guest' && identity.guestId) return buildView(virtualGuestRow(identity.guestId));
-        return degradedView(identity);
+        if (store && !failing && identity && identity.kind === 'guest' && identity.guestId) return view.buildView(view.virtualGuestRow(identity.guestId));
+        return view.degradedView(identity);
       }
-      const view = guard('profile', () => {
+      const built = guard('profile', () => {
         const row = store.getProfile(id);
-        return row ? buildView(row) : null;
+        return row ? view.buildView(row) : null;
       }, null);
-      return view || degradedView(identity);
+      return built || view.degradedView(identity);
     },
 
     /** `profile` to one socket. */
@@ -865,7 +717,7 @@ export function createAccounts({
      */
     cosmetics(identity) {
       const id = identity && identity.profileId > 0 ? identity.profileId : 0;
-      return cardOf(id ? guard('cosmetics', () => store.getProfile(id), null) : null, identity);
+      return view.cardOf(id ? guard('cosmetics', () => store.getProfile(id), null) : null, identity);
     },
 
     /**
@@ -874,7 +726,7 @@ export function createAccounts({
      */
     skill(identity) {
       const id = identity && identity.profileId > 0 ? identity.profileId : 0;
-      return skillOf(id ? guard('skill', () => store.getProfile(id), null) : null, identity);
+      return view.skillOf(id ? guard('skill', () => store.getProfile(id), null) : null, identity, failing);
     },
 
     /** Re-read a socket's lobby card (`conn.cosmetics`, what roomState shows) and its skill (`conn.skill`): one read. */
@@ -882,8 +734,8 @@ export function createAccounts({
       const identity = conn.identity;
       const id = identity && identity.profileId > 0 ? identity.profileId : 0;
       const row = id ? guard('cosmetics', () => store.getProfile(id), null) : null;
-      conn.cosmetics = cardOf(row, identity);
-      conn.skill = skillOf(row, identity);
+      conn.cosmetics = view.cardOf(row, identity);
+      conn.skill = view.skillOf(row, identity, failing);
     },
 
     /**
@@ -899,7 +751,7 @@ export function createAccounts({
       if (!row && identity.kind === 'account') return notAllowed('Your progress cannot be saved right now.');
       const level = row ? levelInfo(row.xp).level : 1;
       const u = id && Object.hasOwn(UNLOCK_BY_ID, id) ? UNLOCK_BY_ID[id] : null;
-      if (id && (!u || u.kind !== kind || (u.level > level && !supplyIdsOf(row).includes(id)))) return notAllowed('Not unlocked yet.');
+      if (id && (!u || u.kind !== kind || (u.level > level && !view.supplyIdsOf(row).includes(id)))) return notAllowed('Not unlocked yet.');
       // A guest that has earned nothing yet has no row to keep a pick in (I1): what it wears already is
       // fine, anything else waits for its first match.
       if (!row) return (DEFAULT_EQUIPPED[kind] || '') === id ? null : notAllowed('Play a match first to wear that.');
@@ -1051,7 +903,7 @@ export function createAccounts({
           account: row.kind === 'account'
             ? { kind: row.kind, name: row.name, email: row.email, createdAt: row.createdAt, supporter: row.supporter > 0, referralCode: row.referralCode }
             : { kind: row.kind, createdAt: row.createdAt },
-          profile: buildView(row),
+          profile: view.buildView(row),
           weaponKills: store.weaponKills(row.id),
           supplyUnlocks: store.supplyUnlocks(row.id),
           week: { key: row.weekKey, xp: row.weekXp },
