@@ -69,6 +69,13 @@ jobs:
       # Raise only after a measured green CI run at 3 (never straight to 4).
       - name: Full test suite
         run: node --test --test-concurrency=2 tests/*.test.js
+      # Tier 6.4 mutation gate (DS403): tools/mutation.mjs breaks one load-bearing line per
+      # mutation (10 total) and requires its focused suite to go red; a survivor exits 1.
+      # Each run restores its file byte-for-byte. Sequential focused suites (seconds each),
+      # capped like coverage so a hung suite fails here, not at the job timeout.
+      - name: Mutation gate
+        timeout-minutes: 15
+        run: node tools/mutation.mjs
       # Tier 6.5 ratchet: line coverage (Node's built-in reporter, no new dependency) must
       # stay within a point of the measured baseline. The suite's exit under instrumentation
       # is ignored (timing suites flake under coverage overhead; the plain run above gates).
@@ -205,10 +212,12 @@ jobs:
           # engine counters and fails on any breach. Locally measured 2026-12-16: drydock
           # shadow 342,155 tris, sandhaven 331,093, cordon 329,932 (all under 350k after the
           # small/low-prop caster rule and kit glass no longer casting). Counts are
-          # viewport-independent, hence the small size.
+          # viewport-independent, hence the small size. DS403: all three budgets legs now run
+          # the nine catalogue maps (shared/maps/index.js CATALOGUE, incl. bench-gpu's default
+          # railyard/testrange); the other six maps are first measured by these legs.
           - check: budgets
             group: budgets
-            run: node tools/bench-gpu.mjs --boot=3199 --maps=drydock,sandhaven,cordon --quality=high --exp=base --repeat=1 --frames=20 --spots=1 --headings=2 --settle=8 --width=800 --height=450 --slow 3
+            run: node tools/bench-gpu.mjs --boot=3199 --maps=drydock,sandhaven,railyard,cordon,bluestone,foundry,beacon,graveyard,testrange --quality=high --exp=base --repeat=1 --frames=20 --spots=1 --headings=2 --settle=8 --width=800 --height=450 --slow 3
           # The same budgets at low and medium (DS349, CRITIQUE 17.4): the presets weak
           # laptops actually run. tools/lib/budgets.mjs asserts the high ceilings there
           # because the authored construction bounds draw cost at <= high (decal/particle
@@ -219,10 +228,10 @@ jobs:
           # selects all three legs on dispatch).
           - check: budgets-low
             group: budgets
-            run: node tools/bench-gpu.mjs --boot=3207 --maps=drydock,sandhaven,cordon --quality=low --exp=base --repeat=1 --frames=20 --spots=1 --headings=2 --settle=8 --width=800 --height=450 --slow 3
+            run: node tools/bench-gpu.mjs --boot=3207 --maps=drydock,sandhaven,railyard,cordon,bluestone,foundry,beacon,graveyard,testrange --quality=low --exp=base --repeat=1 --frames=20 --spots=1 --headings=2 --settle=8 --width=800 --height=450 --slow 3
           - check: budgets-medium
             group: budgets
-            run: node tools/bench-gpu.mjs --boot=3208 --maps=drydock,sandhaven,cordon --quality=medium --exp=base --repeat=1 --frames=20 --spots=1 --headings=2 --settle=8 --width=800 --height=450 --slow 3
+            run: node tools/bench-gpu.mjs --boot=3208 --maps=drydock,sandhaven,railyard,cordon,bluestone,foundry,beacon,graveyard,testrange --quality=medium --exp=base --repeat=1 --frames=20 --spots=1 --headings=2 --settle=8 --width=800 --height=450 --slow 3
           # Graveyard co-op (release gate: a co-op change is played by two independent clients, not one bot
           # run): host goes Home -> mode tag -> Graveyard plate -> PLAY, guest joins the private room by its
           # code; both reach the live zombies match on graveyard, the wave counter turns from INCOMING to live,
