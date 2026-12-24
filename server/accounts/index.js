@@ -29,6 +29,7 @@ import { createGuestMerge, GUEST_MERGE_CAP } from './merge.js';
 import { createSignIn } from './signIn.js';
 import { createProfilePush } from './push.js';
 import { createAccountWrites, ACCOUNT_WRITES } from './writes.js';
+import { createAccountDataRights } from './dataRights.js';
 
 export { GUEST_MERGE_CAP, ACCOUNT_WRITES };
 
@@ -217,6 +218,16 @@ export function createAccounts({
 
   /** Account writes (writes.js): the write budget and the equip/loadout saves; the guard, the guest adoption and the profile push stay here, as deps. */
   const accountWrites = createAccountWrites({ store, guard, view, adoptGuestRow, profilePush });
+
+  /** The player's data rights (dataRights.js): deleting an account or a guest, and exporting saved data; the guard, the socket registry, the refresh/profile send and the room notice stay here, as deps. */
+  const accountDataRights = createAccountDataRights({
+    store, guard, wallNow, view,
+    forgetWrite: (profileId) => accountWrites.forgetWrite(profileId),
+    connections: () => [...conns],
+    refresh: (conn) => accounts.refresh(conn),
+    sendProfile: (conn) => accounts.sendProfile(conn),
+    identityChanged,
+  });
 
   const accounts = {
     secret,
@@ -527,19 +538,7 @@ export function createAccounts({
      * @param {number} profileId @returns {null|object} the deleted counts
      */
     deleteAccount(profileId) {
-      const out = guard('delete account', () => store.durable(() => store.deleteProfile(profileId, wallNow())), null);
-      if (!out) return null;
-      const { mergedGuestIds, ...counts } = out;
-      for (const pid of [profileId, ...mergedGuestIds]) accountWrites.forgetWrite(pid);
-      for (const c of [...conns]) {
-        if (c.sessionProfileId === profileId) c.sessionProfileId = 0;
-        if (!c.identity || c.identity.kind !== 'account' || c.identity.profileId !== profileId) continue;
-        c.identity = { kind: 'guest', profileId: 0, guestId: c.identity.guestId || '' };
-        accounts.refresh(c);
-        accounts.sendProfile(c);
-        identityChanged(c);
-      }
-      return counts;
+      return accountDataRights.deleteAccount(profileId);
     },
 
     /**
@@ -549,20 +548,7 @@ export function createAccounts({
      * fresh row. @param {string} guestId @returns {null|object} the deleted counts
      */
     deleteGuest(guestId) {
-      const row = guard('delete guest', () => store.getByGuest(guestId), null);
-      if (!row || row.mergedInto) return null;
-      const out = guard('delete guest', () => store.durable(() => store.deleteProfile(row.id, wallNow())), null);
-      if (!out) return null;
-      const { mergedGuestIds, ...counts } = out;
-      for (const pid of [row.id, ...mergedGuestIds]) accountWrites.forgetWrite(pid);
-      for (const c of [...conns]) {
-        if (!c.identity || c.identity.kind !== 'guest' || c.identity.guestId !== guestId) continue;
-        c.identity = { ...c.identity, profileId: 0 };
-        accounts.refresh(c);
-        accounts.sendProfile(c);
-        identityChanged(c);
-      }
-      return counts;
+      return accountDataRights.deleteGuest(guestId);
     },
 
     /**
@@ -573,24 +559,7 @@ export function createAccounts({
      * @param {Identity|null|undefined} identity @returns {object|null}
      */
     exportData(identity) {
-      if (!identity) return null;
-      return guard('export', () => {
-        const id = identity.profileId > 0 ? identity.profileId : 0;
-        const row = id ? store.getProfile(id) : identity.kind === 'guest' && identity.guestId ? store.getByGuest(identity.guestId) : null;
-        if (!row) return null;
-        return {
-          format: 'unkneel.export',
-          version: 1,
-          exportedAt: new Date(wallNow()).toISOString(),
-          account: row.kind === 'account'
-            ? { kind: row.kind, name: row.name, email: row.email, createdAt: row.createdAt, supporter: row.supporter > 0, referralCode: row.referralCode }
-            : { kind: row.kind, createdAt: row.createdAt },
-          profile: view.buildView(row),
-          weaponKills: store.weaponKills(row.id),
-          supplyUnlocks: store.supplyUnlocks(row.id),
-          week: { key: row.weekKey, xp: row.weekXp },
-        };
-      }, null);
+      return accountDataRights.exportData(identity);
     },
 
     /**
