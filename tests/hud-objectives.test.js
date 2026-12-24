@@ -2,7 +2,7 @@ import './support/cssStub.js';
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
 import { TEAM } from '../shared/constants.js';
-import { createFakeDom } from '../client/src/ui/hud/dev/fakeDom.js';
+import { createFakeDom } from './support/fakeDom.js';
 const { createBomb } = await import('../client/src/ui/hud/bomb.js');
 const { createSite } = await import('../client/src/ui/hud/site.js');
 

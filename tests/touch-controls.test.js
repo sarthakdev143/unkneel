@@ -1,7 +1,7 @@
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
 import { readFileSync } from 'node:fs';
-import { createFakeDom } from '../client/src/ui/hud/dev/fakeDom.js';
+import { createFakeDom } from './support/fakeDom.js';
 import { createTouchControls } from '../client/src/input/touchControls.js';
 import { createInput } from '../client/src/core/input.js';
 import { createEventBus, EV } from '../shared/events.js';

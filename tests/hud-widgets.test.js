@@ -17,7 +17,7 @@ import { loadMap } from '../shared/maps/index.js';
 import { createGlyph } from '../client/src/ui/hud/glyphs.js';
 import { crosshairRingRadius, crosshairMarkPath } from '../shared/crosshair.js';
 import { createMockGame } from '../client/dev/mockGame.js';
-import { createFakeDom } from '../client/src/ui/hud/dev/fakeDom.js';
+import { createFakeDom } from './support/fakeDom.js';
 import { createPlainMockGame } from '../client/src/ui/hud/dev/plainMockGame.js';
 import { SCOPE_SURROUND } from '../shared/scope.js';
 import { hudSizeScale, HUD_TOUCH_MIN_SCALE } from '../shared/hudSize.js';

@@ -3,7 +3,7 @@
 
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
-import { createFakeDom } from '../client/src/ui/hud/dev/fakeDom.js';
+import { createFakeDom } from './support/fakeDom.js';
 import { createKeyArt } from '../client/src/ui/shell/keyart.js';
 
 /** Runs `body` with a fake document, frames, timers and Image, all driven by hand. */

@@ -9,7 +9,7 @@ import assert from 'node:assert/strict';
 import { readFileSync, existsSync } from 'node:fs';
 import { createCompass } from '../client/src/ui/hud/compass.js';
 import { createMinimap } from '../client/src/ui/hud/minimap.js';
-import { createFakeDom } from '../client/src/ui/hud/dev/fakeDom.js';
+import { createFakeDom } from './support/fakeDom.js';
 
 const read = (rel) => readFileSync(new URL(`../${rel}`, import.meta.url), 'utf8');
 const css = (rel) => read(rel).replace(/\/\*[\s\S]*?\*\//g, '');
@@ -244,7 +244,7 @@ test('the level track: the next four levels that unlock something, what each bri
 // ------------------------------------------------------------ the cycler ---
 /** A fake DOM with what the shell controls read (dataset, disabled, focus). */
 async function withControlsDom(run) {
-  const { createFakeDom } = await import('../client/src/ui/hud/dev/fakeDom.js');
+  const { createFakeDom } = await import('./support/fakeDom.js');
   const saved = { document: globalThis.document, CustomEvent: globalThis.CustomEvent };
   const dom = createFakeDom();
   const make = dom.document.createElement;
@@ -328,7 +328,7 @@ const domOpts = canStubCss ? {} : { skip: 'node:module registerHooks is not avai
 
 /** A fake DOM with what the shell screens read, a frozen clock and the globals they touch. */
 async function withScreenDom(run) {
-  const { createFakeDom } = await import('../client/src/ui/hud/dev/fakeDom.js');
+  const { createFakeDom } = await import('./support/fakeDom.js');
   const saved = { document: globalThis.document, window: globalThis.window, performance: globalThis.performance, setTimeout: globalThis.setTimeout, location: globalThis.location, Image: globalThis.Image };
   const dom = createFakeDom();
   const make = dom.document.createElement;

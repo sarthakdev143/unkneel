@@ -5,7 +5,7 @@ import { canStubCss } from './support/cssStub.js';
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
 import { readFileSync } from 'node:fs';
-import { createFakeDom } from '../client/src/ui/hud/dev/fakeDom.js';
+import { createFakeDom } from './support/fakeDom.js';
 import { installDom, textOf } from './support/v3dom.js';
 import { createEventBus, EV } from '../shared/events.js';
 import { MAP_IDS, getMapMeta } from '../shared/maps/index.js';

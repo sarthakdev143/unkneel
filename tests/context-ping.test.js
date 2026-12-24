@@ -16,7 +16,7 @@ import { createHarness } from '../server/testkit.js';
 import * as THREE from 'three';
 import { createPingMarker } from '../client/src/entities/pingMarker.js';
 import { RENDER_ORDER } from '../shared/constants.js';
-import { createFakeDom } from '../client/src/ui/hud/dev/fakeDom.js';
+import { createFakeDom } from './support/fakeDom.js';
 import { EV } from '../shared/events.js';
 
 // ping.js imports its style sheet; under Node it is an empty module (as in hud-widgets.test.js).
