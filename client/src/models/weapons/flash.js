@@ -5,7 +5,7 @@
 // origin.
 
 import { Geo, UV_PER_M, extrude, circlePts } from './parts.js';
-import { fuze } from './frag.js';
+import { fuze } from './fuze.js';
 
 const TAU = Math.PI * 2;
 const TAN30 = Math.tan(Math.PI / 6);

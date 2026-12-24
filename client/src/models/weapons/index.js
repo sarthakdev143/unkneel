@@ -17,26 +17,22 @@ import { camoSpec, CAMO_WARMUP } from '../../../../shared/progression.js';
 import { Kit, instantiate, BUDGET } from './lib/kit.js';
 import { createFinishes, WEAPON_FINISHES } from './lib/finishes.js';
 import { standinWeapon, standinEquipment } from './lib/standin.js';
-import { model as fragModel } from './frag.js';
 
 const EQUIPMENT_MODELS = Object.freeze(['frag', 'flash', 'smoke', 'knife', 'shell_12g', 'speedloader_44']);
 const WARMUP_TIMEOUT_MS = 8000;
 
 /**
- * Importers of the model files, keyed by path: lazy, except frag.js, which is
- * static here (flash and smoke import its fuze, so it is in this chunk anyway).
- * Under Vite this is a glob (one chunk per model, no entry for a file that does
- * not exist). Under plain Node (the tests) `import.meta.glob` does not exist
- * and the known ids are tried one by one instead.
+ * Importers of the model files, keyed by path: all lazy. The grenade models'
+ * shared fuze is the leaf `fuze.js` (excluded from the glob like `parts.js`),
+ * so frag.js is a lazy chunk of its own, not pulled in statically by flash,
+ * smoke or this registry. Under Vite this is a glob (one chunk per model, no
+ * entry for a file that does not exist). Under plain Node (the tests)
+ * `import.meta.glob` does not exist and the known ids are tried one by one.
  * @returns {Record<string, () => Promise<any>>}
  */
 function modelLoaders() {
   try {
-    // frag.js is statically imported by flash.js and smoke.js (its fuze), so it is in this chunk
-    // already: a dynamic import of it is ineffective. Load it statically instead.
-    const loaders = import.meta.glob(['./*.js', '!./index.js', '!./preview.js', '!./parts.js', '!./frag.js']);
-    loaders['./frag.js'] = async () => ({ model: fragModel });
-    return loaders;
+    return import.meta.glob(['./*.js', '!./index.js', '!./preview.js', '!./parts.js', '!./fuze.js']);
   } catch {
     const here = import.meta.url;
     const dir = here.slice(0, here.lastIndexOf('/') + 1);
