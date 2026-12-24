@@ -135,7 +135,7 @@ try {
   const moved = await until(() => {
     const v = window.__unkneel?.ctx?.game?.getLocalView?.();
     return v && window.__tp0 && Math.hypot(v.x - window.__tp0.x, v.z - window.__tp0.z) > 0.5 ? { x: v.x, z: v.z } : null;
-  }, waitMs(30000), 'the stick move').catch(() => null);
+  }, waitMs(30000), 'the stick move');
   await touch('touchEnd', 110, 210);
   check('virtual stick move moves the player', !!moved, moved ? `from ${JSON.stringify(before)} to ${JSON.stringify(moved)}` : `still at ${JSON.stringify(before)}`);
 
@@ -148,7 +148,7 @@ try {
     () => Number(document.querySelector('.hud-practice__shots')?.textContent || 0) || null,
     waitMs(30000),
     'the tally shots after the touch fire button',
-  ).catch(() => 0);
+  );
   await touch('touchEnd', fx, fy, 2);
   check('touch fire button fires (tally shots > 0)', shots > 0, `shots=${shots}`);
 
@@ -172,7 +172,7 @@ try {
     () => !!document.querySelector('.sh-pause__item--leave') && document.querySelector('.sh-pause__item--leave').offsetParent !== null,
     waitMs(30000),
     'the pause panel from the touch pause button',
-  ).catch(() => null);
+  );
   check('touch pause button opens the pause', !!paused, paused ? '' : 'no pause panel after the tap');
   await shot('touch-training-pause');
 

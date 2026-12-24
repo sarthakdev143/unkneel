@@ -237,8 +237,8 @@ try {
   await Promise.all([waitState(A, ['live'], undefined, WS_CLOSE.ABUSE), waitState(B, ['live'], undefined, WS_CLOSE.ABUSE)]);
   const ids = await Promise.all([A, B].map((p) => p.page.evaluate(() => window.__unkneel.ctx.game.getLocalId())));
   await Promise.all([
-    A.page.waitForFunction((id) => !!window.__unkneel.ctx.game.getRemotePlayer(id), ids[1], { timeout: waitMs(60000), polling: 250 }).catch(() => {}),
-    B.page.waitForFunction((id) => !!window.__unkneel.ctx.game.getRemotePlayer(id), ids[0], { timeout: waitMs(60000), polling: 250 }).catch(() => {}),
+    A.page.waitForFunction((id) => !!window.__unkneel.ctx.game.getRemotePlayer(id), ids[1], { timeout: waitMs(60000), polling: 250 }),
+    B.page.waitForFunction((id) => !!window.__unkneel.ctx.game.getRemotePlayer(id), ids[0], { timeout: waitMs(60000), polling: 250 }),
   ]);
   const seeA = await A.page.evaluate((id) => !!window.__unkneel.ctx.game.getRemotePlayer(id), ids[1]);
   const seeB = await B.page.evaluate((id) => !!window.__unkneel.ctx.game.getRemotePlayer(id), ids[0]);
@@ -297,7 +297,7 @@ try {
     await A.page.waitForTimeout(3000); // poll pacing within killDeadline
   }
   // A has scored; wait for B2's own page to count the same kills before the shared bar reads it.
-  await B2.page.waitForFunction((n) => (window.__unkneel.ctx.game.getScores() || []).reduce((t, r) => t + r.kills, 0) >= n, kills, { timeout: waitMs(60000), polling: 250 }).catch(() => {});
+  await B2.page.waitForFunction((n) => (window.__unkneel.ctx.game.getScores() || []).reduce((t, r) => t + r.kills, 0) >= n, kills, { timeout: waitMs(60000), polling: 250 });
   const scoresB = await B2.page.evaluate(() => (window.__unkneel.ctx.game.getScores() || []).reduce((n, r) => n + r.kills, 0));
   // A kill row in the feed: a live, non-note row with a visible name (the killfeed outlives a kill by 6.5 s).
   const feedKills = () => [...document.querySelectorAll('.hud-feed__row:not(.is-free) .hud-feed__box:not(.is-note) .hud-feed__name:not(.is-hidden)')]
@@ -305,7 +305,7 @@ try {
   await Promise.all([A, B2].map((p) => p.page.waitForFunction(
     () => [...document.querySelectorAll('.hud-feed__row:not(.is-free) .hud-feed__box:not(.is-note) .hud-feed__name:not(.is-hidden)')].some((n) => n.textContent.trim() !== ''),
     null, { timeout: waitMs(15000), polling: 250 },
-  ).catch(() => {})));
+  )));
   const feeds = await Promise.all([A, B2].map((p) => p.page.evaluate(feedKills)));
   log('killfeed A:', JSON.stringify(feeds[0].slice(0, 160)), 'B:', JSON.stringify(feeds[1].slice(0, 160)));
   const m2 = match2Verdict({ killsA: kills, killsB: scoresB, feeds });
@@ -329,7 +329,7 @@ try {
     const g = window.__unkneel.ctx.game;
     return (g.getRoom()?.players || []).filter((p) => p.id !== g.getLocalId()).length;
   });
-  await C.page.waitForFunction((n) => window.__unkneel.ctx.game.getRemotePlayers().length >= n, expectedRemotes, { timeout: waitMs(60000), polling: 250 }).catch(() => {});
+  await C.page.waitForFunction((n) => window.__unkneel.ctx.game.getRemotePlayers().length >= n, expectedRemotes, { timeout: waitMs(60000), polling: 250 });
   const cSees = await C.page.evaluate(() => window.__unkneel.ctx.game.getRemotePlayers().length);
   const late = lateJoinVerdict({ seen: cSees, expected: expectedRemotes });
   check(late.ok, `C joined the running match by link and is live (${late.why})`);
