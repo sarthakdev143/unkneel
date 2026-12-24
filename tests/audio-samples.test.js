@@ -17,7 +17,7 @@ import { createRecipeBank, recipes } from '../client/src/audio/synth/recipes.js'
 import { buildCatalogue } from '../client/src/audio/synth/catalogue.js';
 import { SOURCES } from '../tools/sfx/sources.mjs';
 import { EV, createEventBus } from '../shared/events.js';
-import { FakeAudioContext } from '../client/src/audio/dev/fakeContext.mjs';
+import { FakeAudioContext } from './support/fakeContext.mjs';
 import { createAudio } from '../client/src/audio/index.js';
 import { SOUND_CHECK } from '../client/src/ui/shell/settingsModel.js';
 import { RECORDED_ONLY, PER_MAP } from '../client/src/audio/recordedOnly.js';

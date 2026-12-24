@@ -16,7 +16,7 @@ import { createScene } from '../client/src/audio/scene.js';
 import { createWiring, KILL_STEPS, HEAD_KILL_DELAY, OUTCOME_STING_DELAY, KNIFE_FLESH_GAIN, KNIFE_KILL_GAIN, STANCE_FOLEY_GAIN, STANCE_FOLEY_GAP } from '../client/src/audio/wiring.js';
 import { createVitals } from '../client/src/audio/vitals.js';
 import { createAudio } from '../client/src/audio/index.js';
-import { FakeAudioContext } from '../client/src/audio/dev/fakeContext.mjs';
+import { FakeAudioContext } from './support/fakeContext.mjs';
 import { HEAVY_STIFF } from '../shared/gunFeel.js';
 import {
   HEAVY_LOW, THUMP_ATTACK, THUMP_DECAY, thumpSamples, weaponMix,

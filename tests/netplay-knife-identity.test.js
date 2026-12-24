@@ -117,7 +117,7 @@ import { createHash } from 'node:crypto';
 import { readFileSync, writeFileSync, existsSync } from 'node:fs';
 import { fileURLToPath } from 'node:url';
 import { createGame } from '../client/src/game/index.js';
-import { connectClient } from '../client/src/game/dev/harness.js';
+import { connectClient } from './support/gameHarness.js';
 import { resolveMelee } from '../server/combat.js';
 import { createMatchPlayer } from '../server/matchPlayers.js';
 import { classic } from '../server/modes/classic.js';

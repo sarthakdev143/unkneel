@@ -23,7 +23,7 @@ import { KENNEY_RECIPES, KENNEY_REFERENCE_LUFS } from '../tools/sfx/kenney.mjs';
 import { SOURCES } from '../tools/sfx/sources.mjs';
 import { RECIPES } from '../tools/sfx/recipes.mjs';
 import * as dna from '../tools/sfx/dna.mjs';
-import { FakeAudioContext } from '../client/src/audio/dev/fakeContext.mjs';
+import { FakeAudioContext } from './support/fakeContext.mjs';
 
 const ROOT = resolve(dirname(fileURLToPath(import.meta.url)), '..');
 const AUDIO = join(ROOT, 'client', 'public', 'audio');

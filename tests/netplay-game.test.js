@@ -4,7 +4,7 @@
 import { test, before } from 'node:test';
 import assert from 'node:assert/strict';
 import { createGame } from '../client/src/game/index.js';
-import { createFakeCtx, createMiniServer, createLink, connectClient } from '../client/src/game/dev/harness.js';
+import { createFakeCtx, createMiniServer, createLink, connectClient } from './support/gameHarness.js';
 import { EV } from '../shared/events.js';
 import { TICK_MS, DT, TEAM, PHASE, BUTTON, LEAN_BUTTONS, CMD_STALL_GRACE_TICKS, RESPAWN_DELAY, ZONE, HEALTH_MAX, ERR } from '../shared/constants.js';
 import { S2C, C2S } from '../shared/protocol.js';

@@ -8,7 +8,7 @@ import { fileURLToPath } from 'node:url';
 import { openAudioContext, takeAudioContext, resetAudioContext } from '../client/src/core/audioContext.js';
 import { createAudio } from '../client/src/audio/index.js';
 import { createEventBus } from '../shared/events.js';
-import { FakeAudioContext } from '../client/src/audio/dev/fakeContext.mjs';
+import { FakeAudioContext } from './support/fakeContext.mjs';
 
 const source = (path) => readFileSync(fileURLToPath(new URL(path, import.meta.url)), 'utf8');
 

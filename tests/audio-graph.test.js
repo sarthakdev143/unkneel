@@ -1,12 +1,12 @@
 // audio: the Web Audio graph and the engine's run state, against a context
-// that records what it is asked to do (client/src/audio/dev/fakeContext.mjs):
+// that records what it is asked to do (tests/support/fakeContext.mjs):
 // voice stealing fades instead of cutting, a strip is freed when its sound
 // can no longer be heard, bus volumes reach sounding strips, and muting
 // leaves nothing behind to play when sound comes back.
 import test from 'node:test';
 import assert from 'node:assert/strict';
 import { EV, createEventBus } from '../shared/events.js';
-import { FakeAudioContext } from '../client/src/audio/dev/fakeContext.mjs';
+import { FakeAudioContext } from './support/fakeContext.mjs';
 import { createGraph } from '../client/src/audio/graph.js';
 import { createBank } from '../client/src/audio/bank.js';
 import { createAudio, RECORDED_OR_SILENT, UI_IDS } from '../client/src/audio/index.js';

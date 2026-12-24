@@ -13,7 +13,7 @@ import { createRecoil } from '../client/src/view/recoil.js';
 import { createScopeZoom } from '../client/src/game/scopeZoom.js';
 import { lookScale } from '../client/src/game/aim.js';
 import { createGame } from '../client/src/game/index.js';
-import { connectClient } from '../client/src/game/dev/harness.js';
+import { connectClient } from './support/gameHarness.js';
 import { lensZoom } from '../client/src/entities/remotePlayers.js';
 import { WEAPONS, WEAPON_LIST } from '../shared/weapons.js';
 import { LOADOUT_PRESETS } from '../shared/loadouts.js';

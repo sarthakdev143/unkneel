@@ -6,7 +6,7 @@
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
 import { createGame } from '../client/src/game/index.js';
-import { createFakeCtx } from '../client/src/game/dev/harness.js';
+import { createFakeCtx } from './support/gameHarness.js';
 import { EV } from '../shared/events.js';
 
 const tick = () => new Promise((resolve) => setTimeout(resolve, 0));

@@ -17,7 +17,7 @@ import { buildCatalogue } from '../client/src/audio/synth/catalogue.js';
 import { UI_BOARD_IDS, UI_BOARD_LUFS, UI_BOARD_RATE, UI_BOARD_RECIPES, UI_BOARD_SOURCES } from '../tools/sfx/boardUi.mjs';
 import { SOURCES } from '../tools/sfx/sources.mjs';
 import { RECORDED_OR_SILENT } from '../client/src/audio/index.js';
-import { FakeAudioContext } from '../client/src/audio/dev/fakeContext.mjs';
+import { FakeAudioContext } from './support/fakeContext.mjs';
 
 const ROOT = resolve(dirname(fileURLToPath(import.meta.url)), '..');
 const AUDIO = join(ROOT, 'client', 'public', 'audio');

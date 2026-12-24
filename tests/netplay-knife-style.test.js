@@ -7,7 +7,7 @@ import { test, before, afterEach } from 'node:test';
 import assert from 'node:assert/strict';
 import { readFileSync, readdirSync, existsSync } from 'node:fs';
 import { createGame } from '../client/src/game/index.js';
-import { createFakeCtx } from '../client/src/game/dev/harness.js';
+import { createFakeCtx } from './support/gameHarness.js';
 import { KNIFE_PIT } from '../client/src/game/knifeLab.js';
 import { knifeStyle, KNIFE_NEW } from '../client/src/core/knifeStyle.js';
 import { EV } from '../shared/events.js';

@@ -5,7 +5,7 @@ import { test, before } from 'node:test';
 import assert from 'node:assert/strict';
 import { createPrediction, RECONCILE, CMD_RING, diffStateFields } from '../client/src/game/prediction.js';
 import { createGame } from '../client/src/game/index.js';
-import { connectClient } from '../client/src/game/dev/harness.js';
+import { connectClient } from './support/gameHarness.js';
 import { EV, createEventBus } from '../shared/events.js';
 import { createLocalPlayer } from '../client/src/game/localPlayer.js';
 import { BUTTON, DT, TICK_MS, PITCH_LIMIT, TEAM, PHASE, KNIFE_SLOT, MELEE_KIND, MOVE, RESPAWN_DELAY, RELOAD, CMD_STARVE_GRACE_TICKS, CMD_STALL_GRACE_TICKS, CMD_QUEUE_MAX } from '../shared/constants.js';

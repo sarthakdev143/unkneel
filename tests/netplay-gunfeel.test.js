@@ -14,7 +14,7 @@ import { tuningFor } from '../client/src/view/tuning.js';
 import { createRecoil } from '../client/src/view/recoil.js';
 import { aimFeel } from '../shared/aimFeel.js';
 import { createGame } from '../client/src/game/index.js';
-import { connectClient, createFakeCtx } from '../client/src/game/dev/harness.js';
+import { connectClient, createFakeCtx } from './support/gameHarness.js';
 import { WEAPONS } from '../shared/weapons.js';
 import { LOADOUT_PRESETS } from '../shared/loadouts.js';
 import { EV, createEventBus } from '../shared/events.js';

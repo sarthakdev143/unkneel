@@ -8,7 +8,7 @@ import { createSpring, smoothNoise, createShake, explosionTrauma, landingDip, cr
 import { createCinematicPath, centripetalPoint } from '../client/src/game/cinematicPath.js';
 import { isVisibleSolid, CLEARANCE, LIFT_MAX } from '../client/src/game/cinematicClearance.js';
 import { createCameraRig } from '../client/src/game/cameraRig.js';
-import { createFakeCamera } from '../client/src/game/dev/harness.js';
+import { createFakeCamera } from './support/gameHarness.js';
 import { MOVE, PITCH_LIMIT, RAY, SOLID } from '../shared/constants.js';
 import { WEAPONS, WEAPON_IDS, MELEE } from '../shared/weapons.js';
 import { loadMap, MAP_IDS } from '../shared/maps/index.js';
