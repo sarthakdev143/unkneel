@@ -64,3 +64,55 @@ export function drawAhead(renderer, o, material, lightScene, cam) {
     lightScene.remove(standIn);
   }
 }
+
+/**
+ * The engine's warm draws (createEngine): `o` drawn once with `material` into a tiny target of the
+ * frame's format, under `lightScene`'s lights, one a frame ahead — a linked program is not yet
+ * everything a draw needs (the GPU process builds more on a program's first draw, 0.6-1.7 s on an
+ * Intel HD 4000), so the switch frame draws nothing for the first time. Through drawAhead: its
+ * buffers go up first, or the object, and every object sharing its geometry, draws nothing after.
+ * @param {{getRenderer: () => THREE.WebGLRenderer|null, getSceneTarget: () => THREE.WebGLRenderTarget, isContextLost: () => boolean}} deps
+ *   getRenderer reads the renderer's current value (made in init); getSceneTarget the post chain's
+ *   scene target, whose texture format the warm targets copy; isContextLost the engine's flag.
+ */
+export function createWarmDraw({ getRenderer, getSceneTarget, isContextLost }) {
+  /** Tiny targets in the formats the frame draws into: the scene target's, and the shadow map's. */
+  let targets = null;
+  /** The tiny target of `kind` ('scene' | 'shadow'), made once on first use. */
+  const target = (kind) => {
+    if (!targets) {
+      const sceneT = getSceneTarget();
+      const scenes = new THREE.WebGLRenderTarget(4, 4, { type: sceneT.texture.type, colorSpace: sceneT.texture.colorSpace, depthBuffer: true, stencilBuffer: false, generateMipmaps: false });
+      scenes.depthTexture = new THREE.DepthTexture(4, 4, THREE.UnsignedIntType);
+      const shadows = new THREE.WebGLRenderTarget(4, 4);
+      shadows.depthTexture = new THREE.DepthTexture(4, 4, THREE.UnsignedIntType);
+      shadows.depthTexture.format = THREE.DepthFormat;
+      shadows.depthTexture.compareFunction = THREE.LessEqualCompare;
+      targets = { scene: scenes, shadow: shadows };
+    }
+    return targets[kind];
+  };
+  /** Draw `o` once with `material` into a tiny target of `kind`'s format; restores target and shadow flag. */
+  const draw = (o, material, lightScene, cam, kind) => {
+    const renderer = getRenderer();
+    if (!renderer || isContextLost() || !o.geometry || !material) return;
+    const previous = renderer.getRenderTarget();
+    const shadowDue = renderer.shadowMap.needsUpdate;
+    renderer.shadowMap.needsUpdate = false;
+    try {
+      renderer.setRenderTarget(target(kind));
+      drawAhead(renderer, o, material, lightScene, cam);
+    } finally {
+      renderer.setRenderTarget(previous);
+      renderer.shadowMap.needsUpdate = shadowDue;
+    }
+  };
+  return {
+    target,
+    draw,
+    dispose() {
+      if (targets) for (const t of Object.values(targets)) t.dispose();
+      targets = null;
+    },
+  };
+}

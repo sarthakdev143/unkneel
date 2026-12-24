@@ -30,7 +30,7 @@ import { registerEngineCommands } from './commands.js';
 import { createWorldGate } from './worldGate.js';
 import { createProgramQueue, compileAside, LINKS_IN_FLIGHT, COMPILE_BUDGET_MS, LOADING_BUDGET_MS } from './programQueue.js';
 import { createPresetSwitch, canStage } from './presetSwitch.js';
-import { drawAhead } from './warmDraw.js';
+import { createWarmDraw } from './warmDraw.js';
 
 export { QUALITY };
 
@@ -241,6 +241,8 @@ export function createEngine() {
   const uniforms = { time: { value: 0 }, windDir: { value: new THREE.Vector2(1, 0) }, windStrength: { value: 0.3 } };
   /** The pass probe and getStats' counts (passProbe.js); read live, so the getters track init/dispose. */
   const passProbe = createPassProbe({ getRenderer: () => renderer, markWorld: () => gpuTimer?.mark('world') });
+  /** The warm draws ahead (warmDraw.js createWarmDraw): tiny targets in the frame's formats. */
+  const warmer = createWarmDraw({ getRenderer: () => renderer, getSceneTarget: () => post?.sceneTarget, isContextLost: () => contextLost });
   /** The scope lens: armed by the camera rig each frame (setScopeLens), drawn by the next render only. */
   const lensArm = createLensArm();
   /** Behind an opaque shell screen the world is not drawn (setWorldVisible, worldGate.js). */
@@ -447,45 +449,6 @@ export function createEngine() {
     return list.length > 0 && list.every((m) => !!renderer.properties.get(m).currentProgram);
   }
 
-  /** Tiny targets in the formats the frame draws into: the scene target's, and the shadow map's. */
-  let warmTargets = null;
-  function warmTarget(kind) {
-    if (!warmTargets) {
-      const sceneT = post.sceneTarget;
-      const scenes = new THREE.WebGLRenderTarget(4, 4, { type: sceneT.texture.type, colorSpace: sceneT.texture.colorSpace, depthBuffer: true, stencilBuffer: false, generateMipmaps: false });
-      scenes.depthTexture = new THREE.DepthTexture(4, 4, THREE.UnsignedIntType);
-      const shadows = new THREE.WebGLRenderTarget(4, 4);
-      shadows.depthTexture = new THREE.DepthTexture(4, 4, THREE.UnsignedIntType);
-      shadows.depthTexture.format = THREE.DepthFormat;
-      shadows.depthTexture.compareFunction = THREE.LessEqualCompare;
-      warmTargets = { scene: scenes, shadow: shadows };
-    }
-    return warmTargets[kind];
-  }
-
-  /**
-   * Draw `o` once with `material` into a tiny target of the frame's format, under `lightScene`'s
-   * lights. A linked program is not yet everything a draw needs: the GPU process builds more on the
-   * first draw of a program with a vertex layout and an output format (ANGLE's D3D11 shader variants
-   * on an Intel HD 4000), and the frame that switched presets spent 0.6-1.7 s there with the main
-   * thread idle. Drawn here, ahead, one a frame, the switch draws nothing for the first time.
-   * Through drawAhead (warmDraw.js): its buffers go up first, or the object, and every object sharing
-   * its geometry, would draw nothing from then on.
-   */
-  function warmDraw(o, material, lightScene, cam, kind) {
-    if (!renderer || contextLost || !o.geometry || !material) return;
-    const previous = renderer.getRenderTarget();
-    const shadowDue = renderer.shadowMap.needsUpdate;
-    renderer.shadowMap.needsUpdate = false;
-    try {
-      renderer.setRenderTarget(warmTarget(kind));
-      drawAhead(renderer, o, material, lightScene, cam);
-    } finally {
-      renderer.setRenderTarget(previous);
-      renderer.shadowMap.needsUpdate = shadowDue;
-    }
-  }
-
   /** Dress the shadow pass's depth material for `material` (WebGLShadowMap's getDepthMaterial). */
   function dressTwin(o, material) {
     if (!depthTwin) depthTwin = new THREE.MeshDepthMaterial();
@@ -529,7 +492,7 @@ export function createEngine() {
         withTwin(() => compileInto(o, cam, lightScene));
       },
       () => {
-        if (inScene(o, root)) withTwin((twin) => warmDraw(o, twin, lightScene, cam, 'shadow'));
+        if (inScene(o, root)) withTwin((twin) => warmer.draw(o, twin, lightScene, cam, 'shadow'));
       },
     );
   }
@@ -559,7 +522,7 @@ export function createEngine() {
             // A preset's (or a match's) program is also drawn once ahead (warmDraw).
             preset
               ? () => {
-                  if (inScene(o, root)) keepPrograms(o, () => materials.forEach((m) => warmDraw(o, m, lightScene, cam, 'scene')));
+                  if (inScene(o, root)) keepPrograms(o, () => materials.forEach((m) => warmer.draw(o, m, lightScene, cam, 'scene')));
                 }
               : null,
             o,
@@ -614,7 +577,7 @@ export function createEngine() {
         memo.extras = true;
         const previous = renderer.getRenderTarget();
         try {
-          post.warmPasses(params, d, warmTarget('scene'));
+          post.warmPasses(params, d, warmer.target('scene'));
         } finally {
           renderer.setRenderTarget(previous);
         }
@@ -1154,8 +1117,7 @@ export function createEngine() {
       programs.reset();
       depthTwin?.dispose();
       depthTwin = null;
-      if (warmTargets) for (const t of Object.values(warmTargets)) t.dispose();
-      warmTargets = null;
+      warmer.dispose();
       for (const off of offs) off();
       offs.length = 0;
       preview?.dispose();
