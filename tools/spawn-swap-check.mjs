@@ -920,6 +920,9 @@ try {
   // windows) when no painted frame shows the side-by-side; the assertion itself is unchanged.
   await page.evaluate(() => {
     const R = (window.__capFrames = []);
+    const C = (window.__capEvents = { died: 0, spawned: 0 });
+    window.__unkneel.ctx.events.on('local:died', () => C.died++);
+    window.__unkneel.ctx.events.on('local:spawned', () => C.spawned++);
     const tick = () => {
       const ctx = window.__unkneel.ctx;
       const g = ctx.game;
@@ -945,7 +948,12 @@ try {
     await sleep(300);
     await key('KeyL');
     await waitPage(() => window.__unkneel.ctx.shell.getPanel() === 'loadout', waitMs(8000));
-    const fromIdx = await page.evaluate(() => window.__capFrames.length);
+    const capBase = await page.evaluate(() => {
+      let dropped = null;
+      try { dropped = window.__unkneel.exec('net.stats')?.dropped ?? null; } catch {}
+      return { idx: window.__capFrames.length, dropped, died: window.__capEvents?.died ?? null, spawned: window.__capEvents?.spawned ?? null };
+    });
+    const fromIdx = capBase.idx;
     const capSeen = await waitPage(() => {
       const ctx = window.__unkneel.ctx;
       const g = ctx.game;
@@ -965,7 +973,13 @@ try {
     const painted = capFrames.slice(fromIdx).find((f) => f.alive && f.panel === null && f.resume && f.swap > 0 && /Change loadout/.test(f.chip)) || null;
     st = capSeen ?? painted ?? (await page$.state());
     if (capSeen || painted) break;
-    console.log(`INFO resume attempt ${attempt + 1}: no painted frame shows CLICK TO RESUME beside the prompt; recorder tail ${JSON.stringify(capFrames.slice(-3))}; restaging`);
+    const capNow = await page.evaluate(() => {
+      let dropped = null, queued = null;
+      try { const s = window.__unkneel.exec('net.stats'); dropped = s?.dropped ?? null; queued = s?.queued ?? null; } catch {}
+      return { dropped, queued, died: window.__capEvents?.died ?? null, spawned: window.__capEvents?.spawned ?? null };
+    }).catch(() => ({ dropped: null, queued: null, died: null, spawned: null }));
+    const delta = (a, b) => (a === null || b === null ? null : b - a);
+    console.log(`INFO resume attempt ${attempt + 1}: no painted frame shows CLICK TO RESUME beside the prompt; frames=${JSON.stringify(capFrames.slice(fromIdx))}; netDroppedDelta=${delta(capBase.dropped, capNow.dropped)} (dropped ${capBase.dropped}->${capNow.dropped}, queued=${capNow.queued}); localDiedDelta=${delta(capBase.died, capNow.died)} (${capBase.died}->${capNow.died}) localSpawnedDelta=${delta(capBase.spawned, capNow.spawned)} (${capBase.spawned}->${capNow.spawned}); restaging`);
   }
   await page.evaluate(() => (window.__capStop = true)).catch(() => {});
   await shot('resume-1-click-to-resume');

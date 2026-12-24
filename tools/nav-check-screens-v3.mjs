@@ -563,12 +563,15 @@ if (isMain) {
           }).catch(() => {});
           let over = ['', ''];
           let seen = null;
+          let dispatches = null;
           for (let attempt = 0; attempt < 3; attempt++) {
             await pm
               .waitForFunction(() => window.__unkneel?.ctx?.shell?.getPanel?.() === 'loadout' || !!window.__navLSeen, null, { timeout: waitMs(150000) })
               .then(() => {}, () => {});
             over = await pm.evaluate(() => [window.__unkneel.ctx.shell.getPanel(), document.querySelector('.sh-loadout')?.dataset.ground]).catch(() => over);
             seen = await pm.evaluate(() => window.__navLSeen || null).catch(() => seen);
+            dispatches = await pm.evaluate(() => window.__navLDispatches ?? null).catch(() => dispatches);
+            console.log(`INFO death-card [L] attempt ${attempt + 1}: __navLDispatches=${dispatches} __navLSeen=${JSON.stringify(seen)} panel=${over[0]} ground=${over[1]}`);
             if ((over[0] === 'loadout' && over[1] === 'match') || (seen?.panel === 'loadout' && seen?.ground === 'match')) break;
             // No match, no more deaths to press on (a wait above can outlast the match).
             const inMatchNow = await pm.evaluate(() => ['live', 'preround'].includes(window.__unkneel?.ctx?.app?.getState?.())).catch(() => false);
@@ -578,7 +581,7 @@ if (isMain) {
             window.__navLWant = false;
             window.__navLStop = true;
           }).catch(() => {});
-          check('Death card: [L] Change loadout opens the loadout over the match', (over[0] === 'loadout' && over[1] === 'match') || (seen?.panel === 'loadout' && seen?.ground === 'match'), `${over.join(' / ')}${seen ? ` seen=${seen.panel}/${seen.ground}` : ''}`);
+          check('Death card: [L] Change loadout opens the loadout over the match', (over[0] === 'loadout' && over[1] === 'match') || (seen?.panel === 'loadout' && seen?.ground === 'match'), `${over.join(' / ')} dispatches=${dispatches ?? '?'}${seen ? ` seen=${seen.panel}/${seen.ground}` : ''}`);
           const primary = await pm.evaluate(() => window.__unkneel.ctx.game.getLoadout()?.primary);
           const activeNow = await md.active();
           check('Death card: the loadout opens on the primary in use', activeNow === primary || seen?.focusId === primary, `${activeNow} / ${primary}${seen ? ` seenFocus=${seen.focusId}` : ''}`);
