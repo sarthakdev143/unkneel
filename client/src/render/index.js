@@ -31,6 +31,7 @@ import { createWorldGate } from './worldGate.js';
 import { createProgramQueue, compileAside, LINKS_IN_FLIGHT, COMPILE_BUDGET_MS, LOADING_BUDGET_MS } from './programQueue.js';
 import { createPresetSwitch, canStage } from './presetSwitch.js';
 import { createWarmDraw } from './warmDraw.js';
+import { createGpuTimerLoader } from './gpuTimerLoader.js';
 
 export { QUALITY };
 
@@ -133,25 +134,8 @@ export function createEngine() {
    * limited by pixels, so a discrete GPU draws the scope lens depth-first too. Reset by a preset change.
    */
   let fillBound = false;
-  /** GPU time per pass (dev / benchmark: `engine.gpu on`); its chunk loads on the first ask. */
-  let gpuTimer = null;
-  let gpuTimerLoad = null;
-  function loadGpuTimer() {
-    gpuTimerLoad ||= import('./gpuTimer.js').then((m) => {
-      if (!renderer || disposed) return null;
-      gpuTimer = m.createGpuTimer(gl);
-      return gpuTimer;
-    }).then((timer) => {
-      // A null (asked before the renderer existed) is not cached: a later ask loads for real.
-      if (!timer) gpuTimerLoad = null;
-      return timer;
-    }).catch(() => {
-      // A failed chunk import is not cached either (and never an unhandled rejection here).
-      gpuTimerLoad = null;
-      return null;
-    });
-    return gpuTimerLoad;
-  }
+  /** GPU time per pass (dev / benchmark: `engine.gpu on`); its chunk loads on the first ask (gpuTimerLoader.js). */
+  const gpuTimer = createGpuTimerLoader({ getRenderer: () => renderer, getGl: () => gl, isDisposed: () => disposed });
   /** A pixel ratio pinned by the `engine.scale` dev command (benchmarks); 0 = none. */
   let pinnedRatio = 0;
   /** Dev overrides of the preset's DETAIL (`engine.tune key value`): A/B one switch at a time. */
@@ -240,7 +224,7 @@ export function createEngine() {
 
   const uniforms = { time: { value: 0 }, windDir: { value: new THREE.Vector2(1, 0) }, windStrength: { value: 0.3 } };
   /** The pass probe and getStats' counts (passProbe.js); read live, so the getters track init/dispose. */
-  const passProbe = createPassProbe({ getRenderer: () => renderer, markWorld: () => gpuTimer?.mark('world') });
+  const passProbe = createPassProbe({ getRenderer: () => renderer, markWorld: () => gpuTimer.mark('world') });
   /** The warm draws ahead (warmDraw.js createWarmDraw): tiny targets in the frame's formats. */
   const warmer = createWarmDraw({ getRenderer: () => renderer, getSceneTarget: () => post?.sceneTarget, isContextLost: () => contextLost });
   /** The scope lens: armed by the camera rig each frame (setScopeLens), drawn by the next render only. */
@@ -783,7 +767,7 @@ export function createEngine() {
       setLighting(DEFAULT_LIGHTING);
       // (The lens compiled with the preset, in setQuality above.)
       post.precompile();
-      registerEngineCommands(ctx, { engine, fx, lights, shadowRig, getPost: () => post, getSky: () => sky, getGpu: () => gpuName, getLook: () => look.values, getGovernor: () => governor, getGpuTimer: () => gpuTimer, loadGpuTimer, pinPixelRatio, tuneDetail });
+      registerEngineCommands(ctx, { engine, fx, lights, shadowRig, getPost: () => post, getSky: () => sky, getGpu: () => gpuName, getLook: () => look.values, getGovernor: () => governor, getGpuTimer: () => gpuTimer.get(), loadGpuTimer: () => gpuTimer.load(), pinPixelRatio, tuneDetail });
     },
 
     setLighting,
@@ -820,7 +804,7 @@ export function createEngine() {
     setQuality,
     getQuality: () => ({ preset: presetName, auto, pixelRatio, params: QUALITY[presetName], pending: presets.pending(), progress: presets.progress() }),
     /** The dev GPU timer's chunk, loaded on demand (engine.gpu, benchmark tools). */
-    loadGpuTimer: () => (gpuTimer ? Promise.resolve(gpuTimer) : loadGpuTimer()),
+    loadGpuTimer: () => gpuTimer.load(),
     /**
      * Run `hook.enter(preset)` before and `hook.exit()` after each compile of a preset being prepared
      * (CONTRACT 9.4): a module whose materials the preset changes (the camo shader on low) shows them
@@ -971,8 +955,8 @@ export function createEngine() {
       info.reset();
       framesDrawn += 1;
       passProbe.begin();
-      gpuTimer?.beginFrame();
-      gpuTimer?.mark('world');
+      gpuTimer.beginFrame();
+      gpuTimer.mark('world');
       const shadowPass = renderer.shadowMap.needsUpdate;
       let scoped = false;
       if (armed) {
@@ -1003,9 +987,9 @@ export function createEngine() {
         maskTriangles = info.render.triangles;
       }
       // Up to the probe (first in the opaque list), renderer.render(scene) draws the sun's shadow map.
-      gpuTimer?.mark('shadow');
+      gpuTimer.mark('shadow');
       renderer.render(scene, camera);
-      gpuTimer?.mark('view');
+      gpuTimer.mark('view');
       // The first-person layer owns the front slice of the depth range: it can
       // never sink into a wall, and the world's depth survives for the post chain.
       gl.depthRange(0, VIEW_DEPTH_RANGE);
@@ -1020,17 +1004,17 @@ export function createEngine() {
 
       // After the first-person layer, so the lens covers the rifle; before the post chain, so it is graded with the rest.
       if (scoped) {
-        gpuTimer?.mark('lens');
+        gpuTimer.mark('lens');
         passProbe.setLens(lensPass.render(scene, camera, lens, lensView));
         lensPass.composite(post.sceneTarget, lens, lensView);
       }
 
-      gpuTimer?.mark('post');
+      gpuTimer.mark('post');
       look.placeSun(camera, shadowRig.direction);
       post.render(camera, look.values, fx.out, frame ? frame.time : 0);
-      gpuTimer?.mark('other');
+      gpuTimer.mark('other');
       preview.render(ctx.dom.canvas, width, height, pixelRatio, frame ? frame.time : 0);
-      gpuTimer?.endFrame();
+      gpuTimer.endFrame();
 
       passProbe.finish(info, pixelRatio);
     },
@@ -1137,8 +1121,7 @@ export function createEngine() {
       viewScene.remove(viewSun, viewSun.target);
       viewSun.dispose();
       restoreShaderPatches();
-      gpuTimer?.dispose();
-      gpuTimer = gpuTimerLoad = null;
+      gpuTimer.dispose();
       renderer?.dispose();
       renderer = null;
       sky = post = lensPass = preview = previewQuad = null;
