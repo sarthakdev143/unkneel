@@ -88,9 +88,9 @@ test('fonts: Archivo (variable, weight 100-900, width 62-125%) is self-hosted wi
 });
 
 test('fonts: the entry and the viewer wait for the Archivo weights and widths the first frames use', () => {
-  // Kept as a pin: the only runtime effect is document.fonts.load at boot (a browser API Node has no
-  // stand-in for, and importing main.js boots the whole app), so the preload list is a build-time artefact.
-  for (const file of ['client/src/main.js', 'client/dev/viewer.js']) {
+  // Kept as a pin on the one list in core/boot.js (main.js and viewer.js both import it; neither runs
+  // in Node): the runtime effect itself is driven behaviourally in tests/core-main-boot.
+  for (const file of ['client/src/core/boot.js']) {
     const src = read(file);
     const list = src.match(/const FONT_FACES = \[([\s\S]*?)\];/);
     assert.ok(list, `${file} has its FONT_FACES`);
