@@ -10,7 +10,7 @@ import { createSamples, frontSampleIds, sampleOrder, mapSampleIds } from '../cli
 import { RECORDED_ONLY, AFTER_GUNS, PER_MAP, CUT_IDS, WORLD_COMBAT_IDS, WORLD_AMBIENCE_IDS, FOLEY_IDS, GRAVEYARD_AUDIO_IDS } from '../client/src/audio/recordedOnly.js';
 import { buildCatalogue } from '../client/src/audio/synth/catalogue.js';
 import { EV, createEventBus } from '../shared/events.js';
-import { FakeAudioContext } from '../client/src/audio/dev/fakeContext.mjs';
+import { FakeAudioContext } from './support/fakeContext.mjs';
 import { createAudio } from '../client/src/audio/index.js';
 
 const settle = (ms = 30) => new Promise((r) => setTimeout(r, ms));

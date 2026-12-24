@@ -5,7 +5,7 @@
 import { test, before } from 'node:test';
 import assert from 'node:assert/strict';
 import { createGame } from '../client/src/game/index.js';
-import { createFakeCtx } from '../client/src/game/dev/harness.js';
+import { createFakeCtx } from './support/gameHarness.js';
 import { EV } from '../shared/events.js';
 import { BUTTON, DT, TEAM, PHASE, PFLAG, HIT_KIND, RESPAWN_DELAY, REGEN_DELAY, MEDAL, SPAWN_PROTECTION, KNIFE_SLOT, RAY, MELEE_KIND, MOVE } from '../shared/constants.js';
 import { getEyePos } from '../shared/pose.js';

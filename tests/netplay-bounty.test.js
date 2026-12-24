@@ -7,7 +7,7 @@ import { EV, createEventBus } from '../shared/events.js';
 import { createServerEvents } from '../client/src/game/serverEvents.js';
 import { SCORE } from '../shared/constants.js';
 import { createGame } from '../client/src/game/index.js';
-import { connectClient, S2C } from '../client/src/game/dev/harness.js';
+import { connectClient, S2C } from './support/gameHarness.js';
 import { loadMap } from '../shared/maps/index.js';
 import { createWorld } from '../shared/sim/world.js';
 

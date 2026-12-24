@@ -7,7 +7,7 @@ import { test, before } from 'node:test';
 import assert from 'node:assert/strict';
 import { registerHooks } from 'node:module';
 import { createGame } from '../client/src/game/index.js';
-import { createFakeCtx, createMiniServer, createLink } from '../client/src/game/dev/harness.js';
+import { createFakeCtx, createMiniServer, createLink } from './support/gameHarness.js';
 import { TRAINING_FAILED } from '../client/src/core/sessionKind.js';
 import { EV } from '../shared/events.js';
 import { C2S, S2C } from '../shared/protocol.js';

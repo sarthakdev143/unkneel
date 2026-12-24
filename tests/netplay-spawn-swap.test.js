@@ -5,7 +5,7 @@
 import { test, before } from 'node:test';
 import assert from 'node:assert/strict';
 import { createGame } from '../client/src/game/index.js';
-import { connectClient, createFakeCtx } from '../client/src/game/dev/harness.js';
+import { connectClient, createFakeCtx } from './support/gameHarness.js';
 import { EV } from '../shared/events.js';
 import { BUTTON, DT, PHASE, SPAWN_SWAP_MS, TICK_MS } from '../shared/constants.js';
 import { S2C, C2S } from '../shared/protocol.js';

@@ -124,7 +124,7 @@ import { createHash } from 'node:crypto';
 import { readFileSync, writeFileSync, existsSync } from 'node:fs';
 import { fileURLToPath } from 'node:url';
 import { createGame } from '../client/src/game/index.js';
-import { connectClient } from '../client/src/game/dev/harness.js';
+import { connectClient } from './support/gameHarness.js';
 import { EV } from '../shared/events.js';
 import { BUTTON, TICK_MS, TEAM, RELOAD, PROTOCOL_VERSION } from '../shared/constants.js';
 import { WEAPONS } from '../shared/weapons.js';

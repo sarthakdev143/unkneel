@@ -14,7 +14,7 @@ import assert from 'node:assert/strict';
 import { EventEmitter } from 'node:events';
 import { Connection, INPUT_LIMIT } from '../server/connection.js';
 import { createGame } from '../client/src/game/index.js';
-import { connectClient } from '../client/src/game/dev/harness.js';
+import { connectClient } from './support/gameHarness.js';
 import { createNet } from '../client/src/net/index.js';
 import { createEventBus } from '../shared/events.js';
 import { C2S, S2C, encode, encodePong, decode } from '../shared/protocol.js';

@@ -7,24 +7,24 @@
 // so tests drive the real `createGame()` frame by frame against a server that
 // behaves like the real one, with any latency, entirely in-process.
 
-import { createEventBus, EV } from '../../../../shared/events.js';
-import { TICK_MS, DT, PHASE, SNAPSHOT_EVERY, TEAM, RESPAWN_DELAY, BUTTON, ZONE, ANGLE_DECIMALS, PITCH_LIMIT } from '../../../../shared/constants.js';
-import { clamp, roundTo, wrapAngle } from '../../../../shared/math.js';
+import { createEventBus, EV } from '../../shared/events.js';
+import { TICK_MS, DT, PHASE, SNAPSHOT_EVERY, TEAM, RESPAWN_DELAY, BUTTON, ZONE, ANGLE_DECIMALS, PITCH_LIMIT } from '../../shared/constants.js';
+import { clamp, roundTo, wrapAngle } from '../../shared/math.js';
 import {
   decode, S2C, encode, C2S, cmdSlot, createSnapshotReader, writeSnapshot, encodeEvents, packPlayerState, packPublicPlayer, packProjectile, packSmoke,
   SNAPSHOT_HISTORY,
-} from '../../../../shared/protocol.js';
-import { ByteWriter } from '../../../../shared/wire.js';
-import { stepPlayer } from '../../../../shared/sim/playerSim.js';
-import { stepMovement } from '../../../../shared/sim/movement.js';
+} from '../../shared/protocol.js';
+import { ByteWriter } from '../../shared/wire.js';
+import { stepPlayer } from '../../shared/sim/playerSim.js';
+import { stepMovement } from '../../shared/sim/movement.js';
 import {
   createPlayerState, resetForSpawn, killPlayerState, clonePlayerState, createSimOut, resetSimOut, createInputCmd, copyInputCmd, playerFlags, heldWeaponId,
-} from '../../../../shared/playerState.js';
-import { createCmdQueue, pushCmds, planTick, shiftCmd, flushCmdQueue, TICK_IDLE } from '../../../../shared/cmdQueue.js';
-import { DEFAULT_LOADOUT } from '../../../../shared/loadouts.js';
-import { createSessionKind } from '../../core/sessionKind.js';
-import { weaponIndex, equipmentIndex, causeIndex, heldWeaponWireIndex } from '../../../../shared/weapons.js';
-import { createProjectile, launchProjectile, createProjectileOut, stepProjectile } from '../../../../shared/sim/projectiles.js';
+} from '../../shared/playerState.js';
+import { createCmdQueue, pushCmds, planTick, shiftCmd, flushCmdQueue, TICK_IDLE } from '../../shared/cmdQueue.js';
+import { DEFAULT_LOADOUT } from '../../shared/loadouts.js';
+import { createSessionKind } from '../../client/src/core/sessionKind.js';
+import { weaponIndex, equipmentIndex, causeIndex, heldWeaponWireIndex } from '../../shared/weapons.js';
+import { createProjectile, launchProjectile, createProjectileOut, stepProjectile } from '../../shared/sim/projectiles.js';
 
 const MATCH_STATES = new Set(['loading', 'preround', 'live', 'postmatch']);
 

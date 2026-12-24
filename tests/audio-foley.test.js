@@ -24,7 +24,7 @@ import { UI_BOARD_IDS } from '../tools/sfx/boardUi.mjs';
 import { REFERENCE_LUFS } from '../tools/sfx/recipes.mjs';
 import { SOURCES } from '../tools/sfx/sources.mjs';
 import { EV, createEventBus } from '../shared/events.js';
-import { FakeAudioContext } from '../client/src/audio/dev/fakeContext.mjs';
+import { FakeAudioContext } from './support/fakeContext.mjs';
 import { createAudio } from '../client/src/audio/index.js';
 
 /** The alert layer's ids (the medals and the rest of wave 14's takes). */

@@ -4,7 +4,7 @@
 import { test, before } from 'node:test';
 import assert from 'node:assert/strict';
 import { createGame } from '../client/src/game/index.js';
-import { connectClient } from '../client/src/game/dev/harness.js';
+import { connectClient } from './support/gameHarness.js';
 import { findNearMiss, NEAR_MISS_RADIUS } from '../client/src/game/serverEvents.js';
 import { clipShotOnPlayers, createClipResults } from '../client/src/game/tracerClip.js';
 import { EV } from '../shared/events.js';
