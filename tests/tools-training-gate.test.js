@@ -176,3 +176,65 @@ test('training gate: no post-saturation same-world pair fails closed (tool runs 
   assert.equal(v.pair, null);
   assert.equal(v.ok, false);
 });
+
+// CI run 51583082969: per-loop heaps verbatim for loops 1-10 (the start sample, heap 20.336 MB, is
+// NOT a loop sample, so it never enters the fixture). Its 3-repeat window slopes (30.525 - 29.718) / 3
+// = 0.269 MB/loop and failed the 0.2 budget while geometries/textures/listeners/DOM sat flat -- the
+// endpoint estimator's noise at 3 repeats, not a leak. Loops 11-17 below are labelled synthetic flat
+// extensions (~30.5 MB held) to the widened 10-repeat window; per-world geometry/texture censuses are
+// held constant per world, as in the runs above, so only the heap arm moves between fixtures.
+const run51583082969 = () => [
+  at(1, 'sandhaven', 25.545, 165, 124),
+  at(2, 'railyard', 26.501, 125, 123),
+  at(3, 'beacon', 28.187, 106, 127),
+  at(4, 'bluestone', 29.94, 51, 145),
+  at(5, 'drydock', 29.147, 165, 142),
+  at(6, 'cordon', 29.103, 74, 156),
+  at(7, 'foundry', 29.718, 107, 153),
+  at(8, 'bluestone', 29.98, 51, 145),
+  at(9, 'cordon', 30.735, 74, 156),
+  at(10, 'drydock', 30.525, 165, 142),
+  at(11, 'foundry', 30.5, 107, 153), // synthetic flat extension
+  at(12, 'sandhaven', 30.52, 165, 124), // synthetic flat extension
+  at(13, 'railyard', 30.48, 125, 123), // synthetic flat extension
+  at(14, 'beacon', 30.55, 106, 127), // synthetic flat extension
+  at(15, 'bluestone', 30.5, 51, 145), // synthetic flat extension
+  at(16, 'cordon', 30.6, 74, 156), // synthetic flat extension
+  at(17, 'drydock', 30.638, 165, 142), // synthetic flat extension
+].map((l) => {
+  l.sample.listeners = 296;
+  l.sample.dom = 1164;
+  return l;
+});
+
+test('training gate: run 51583082969 passes at the widened 10-repeat window, not the noisy 3-repeat one', () => {
+  const old = evaluateLevelsOff(run51583082969().slice(0, 10));
+  assert.ok(Math.abs(old.slope - 0.269) < 1e-9, `old slope ${old.slope}`);
+  const v = evaluateLevelsOff(run51583082969());
+  assert.equal(v.saturation.loop, 7);
+  assert.equal(v.repeatCycles, 10);
+  // Heap slope over the widened window: (30.638 - 29.718) / 10 = 0.092 MB a loop < 0.2.
+  assert.ok(Math.abs(v.slope - 0.092) < 1e-9, `slope ${v.slope}`);
+  assert.equal(v.pair.prior.loop, 10);
+  assert.equal(v.pair.next.loop, 17);
+  assert.equal(v.pair.next.sample.world, 'drydock');
+  assert.equal(v.ok, true);
+});
+
+test('training gate: a per-loop heap leak over the widened 10-repeat window still fails', () => {
+  const loops = run51583082969();
+  for (const l of loops) if (l.loop >= 7) l.sample.heapMB = 29.718 + (l.loop - 7) * 0.228;
+  const v = evaluateLevelsOff(loops);
+  assert.ok(Math.abs(v.slope - 0.228) < 1e-9, `slope ${v.slope}`);
+  assert.equal(v.ok, false);
+});
+
+test('training gate: a geometry leak on the widened window same-world pair still fails', () => {
+  const loops = run51583082969();
+  loops[16].sample.geometries = 177; // drydock pair loop 10 -> 17 keeps +12: 165 -> 177 > 165 + 2.
+  const v = evaluateLevelsOff(loops);
+  assert.equal(v.pair.prior.loop, 10);
+  assert.equal(v.pair.next.loop, 17);
+  assert.equal(v.pair.next.sample.world, 'drydock');
+  assert.equal(v.ok, false);
+});

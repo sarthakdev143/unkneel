@@ -348,10 +348,10 @@ jobs:
           - check: rejoin
             group: rejoin
             run: node tools/rejoin-check.mjs --port 3201 --shots ci-out/rejoin --chrome "$CHROME" --slow 3
-          # Training in and out (CONTRACT 4.2/7.1): Home -> TRAINING -> shoot a target -> Pause -> LEAVE TRAINING -> Home, then Home -> PLAY -> a match -> Pause -> LEAVE MATCH -> Home, per loop; after each loop the JS heap (forced GC), renderer geometries/textures, DOM nodes and bus listeners must level off between two loops on the same map. Its own in-process server on 3185 (accounts off: nothing under data/ is opened); a failed check exits 1. the loop count runs at least the selectable maps + 3 and extends to at most twice the maps + 1 until a world repeats after saturation: quick play deals a shuffle bag over the selectable maps with no repeat in a cycle, so three or more repeat cycles follow the last first visit and the levels-off gate measures heap/textures/listeners/DOM over those (geometries on the latest post-saturation same-world pair; no repeat cycle or no such pair FAILs, never passes silently). No --chrome: the tool resolves via chromePath()/$CHROME.
+          # Training in and out (CONTRACT 4.2/7.1): Home -> TRAINING -> shoot a target -> Pause -> LEAVE TRAINING -> Home, then Home -> PLAY -> a match -> Pause -> LEAVE MATCH -> Home, per loop; after each loop the JS heap (forced GC), renderer geometries/textures, DOM nodes and bus listeners must level off between two loops on the same map. Its own in-process server on 3185 (accounts off: nothing under data/ is opened); a failed check exits 1. The loop count is pinned --loops 17 (the tool's maps + 10 default for the current 7-map catalogue: 7 saturation loops + 10 repeats; raise the pin with the map count): quick play deals a shuffle bag over the selectable maps with no repeat in a cycle, so ten repeat cycles follow the last first visit and the levels-off gate measures heap/textures/listeners/DOM over those (geometries on the latest post-saturation same-world pair; no repeat cycle or no such pair FAILs, never passes silently). The wide window is the heap-arm noise fix, not a budget change (same endpoint estimator, same 0.2 MB/loop budget): endpoint slope noise sigma = sigma_sample*sqrt(2)/repeats is ~0.14-0.19 MB/loop at 3 repeats against the 0.2 budget (run 51583082969 failed healthy at 0.269 MB/loop with geometries/textures/listeners/DOM flat) and ~0.04-0.06 at 10; the cost is ~+5.5 min (~46 s/loop x 7) against the job's 90-minute browser timeout. No --chrome: the tool resolves via chromePath()/$CHROME.
           - check: training
             group: training
-            run: node tools/training-check.mjs --port 3185 --shots ci-out/training --json=ci-out/training.json --slow 3
+            run: node tools/training-check.mjs --port 3185 --loops 17 --shots ci-out/training --json=ci-out/training.json --slow 3
           # The 10-match client heap soak (§26 #6, the client half of the server teardown soak in
           # tests/server-lifecycle-soak.test.js): one page walks Home -> private room -> match ->
           # natural end -> summary/Debrief -> Leave room -> Home ten times on one pinned map
@@ -359,7 +359,7 @@ jobs:
           # exactly ten matches), sampling the settled JS heap at Home after each match and judging
           # it with the training gate's own verdict (tools/lib/levelsOff.mjs, unmodified). Per match
           # the cost is one world build, one pre-round and one summary walk - no Training segment and
-          # one screenshot total, against the training leg's 10-15 two-segment loops - on its own
+          # one screenshot total, against the training leg's 17 two-segment loops - on its own
           # runner under the job's 90-minute timeout; the first run's log times are the measurement
           # (no per-match seconds were claimed before it). Its own in-process server on 3210
           # (accounts off: nothing under data/ is opened); a failed check exits 1.
