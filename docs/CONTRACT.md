@@ -7247,7 +7247,8 @@ listModels() -> string[]
   `tests/weaponmodels-models.test.js` casts a ray from the `sight` anchor down the bore and fails if
   anything opaque is in it; `tools/scope-check.mjs` photographs every scoped gun at full ADS and
   compares the middle of the picture with the same view without the rig (for a HUD-overlay scope, in
-  the viewer's `hud:scope` scene: the same view with the overlay taken out): what shows through a scope
+  the viewer's `hud:scope` scene through the stage's real GL lens at the pinned scopeFov: the same view
+  rendered full-screen at that FOV with the lens and the overlay off): what shows through a scope
   must be the world that is there.
 - Materials through `ctx.materials.getFinish` when available. Reads: `ctx.materials`. No events.
 - Budget: building any model ≤ 30 ms the first time, ≤ 2 ms afterwards.

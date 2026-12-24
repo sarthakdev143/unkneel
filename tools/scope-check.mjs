@@ -15,12 +15,17 @@
 // reference frame turned out to be the picture itself, which would make the comparison prove nothing.
 // CI: the screenshot and the numbers are the artifact; the check fails when a gun in --must-see does not
 // show the world. Every gun in --must-see must be in --guns and must be judgeable here: a model-scope gun
-// (Meridian, Warden) is photographed in the viewmodel preview at full ADS; a HUD-overlay scope (the
-// Longbow's 8x scopeOverlay) is photographed in the viewer's hud:scope scene, where the overlay's veil
-// and reticle stand over the world, and the reference is the same view with the overlay taken out. The
-// viewer has no GL lens pass, so the overlay gun is judged at the hip FOV the preview draws: what must
-// hold is that the overlay is up and the world shows through its centre. An unknown gun, or one not in
-// --guns, or an overlay that never comes up, fails loudly before the measurement (never a silent pass).
+// (Meridian, Warden) is photographed in the viewmodel preview at full ADS and measured down its bore
+// against the same view with the rig removed. A HUD-overlay scope (the Longbow's 8x scopeOverlay) is
+// photographed in the viewer's hud:scope scene through the stage's real GL lens — the engine's scopeLens
+// pass over a neutral post chain, armed by the preview at the pinned scopeFov (the page is asserted to
+// draw it, engine lensCalls > 0, before anything is measured) — and its centre is measured against the
+// same view rendered full-screen at that scopeFov through the same post chain with the lens and the
+// overlay off: the zoomed world the lens picture must show, at the same angles. Same MATCH/TINT/differ
+// thresholds on both paths. Not measured here: the in-game camera rig's arming as the scope rises (amount,
+// aim feel) and a preset's lensScale/depth-first trade — the viewer pins amount 1 at full resolution.
+// An unknown gun, or one not in --guns, or an overlay or lens that never comes up, fails loudly before
+// the measurement (never a silent pass).
 import { chromium } from 'playwright-core';
 import { mkdirSync, writeFileSync } from 'node:fs';
 import { resolve, dirname, join } from 'node:path';
@@ -62,9 +67,9 @@ const waitMs = (ms) => (SOFTWARE ? ms * SLOW : ms);
 const SHOT_MS = SOFTWARE ? 240000 * SLOW : 30000;
 
 // A gun in --must-see must be judgeable here: it has to be among --guns, and known. A model-scope gun
-// is measured down its bore; a HUD-overlay gun (scopeOverlay) down the hud:scope scene's lens centre,
-// after asserting in the page that the overlay is actually up (below). Fail loudly before starting
-// vite or the browser.
+// is measured down its bore; a HUD-overlay gun (scopeOverlay) down the hud:scope scene's real lens
+// centre, after asserting in the page that the overlay and the lens are actually up (below). Fail
+// loudly before starting vite or the browser.
 for (const gun of MUST_SEE) {
   const def = WEAPONS[gun];
   if (!def) {
@@ -174,9 +179,20 @@ async function measure(page, shot, ref) {
   }, { a: shot.toString('base64'), b: ref.toString('base64'), box: BOX, tint: TINT });
 }
 
-/** The same view with the rig (and, on an overlay gun, the HUD scope) taken out of it: the world behind the scope, known. */
-async function referenceShot(page, gun) {
-  await page.evaluate(() => {
+/**
+ * The world the scope must show, known: the same view with the rig (and, on an overlay gun, the HUD
+ * scope) taken out. On an overlay gun `zoomFov` is the pinned scopeFov: the lens is held off, the
+ * camera is pinned to that FOV and the frame still goes through the stage's post chain, so the
+ * reference is the zoomed world at the lens picture's own angles, not the hip-FOV world behind it.
+ */
+async function referenceShot(page, gun, zoomFov = null) {
+  await page.evaluate((zoom) => {
+    if (zoom !== null) {
+      const ctx = window.__viewer.dev.ctx;
+      ctx.game.dev.setLens(false);
+      ctx.game.dev.setFovPin(zoom);
+      ctx.engine.setPostOnly(true);
+    }
     // The rig hangs off the view camera (9.8) and is shown again every frame, so hiding it does
     // not last: taking it out of the camera does.
     const cam = window.__viewer.dev.ctx.engine.viewCamera;
@@ -190,14 +206,20 @@ async function referenceShot(page, gun) {
     // (the HUD writes opacity and the is-on class each frame, never display). Absent on model guns.
     window.__scopeHidden = document.querySelector('.hud-scope');
     if (window.__scopeHidden) window.__scopeHidden.style.display = 'none';
-  });
+  }, zoomFov);
   await page.evaluate(() => new Promise((r) => requestAnimationFrame(() => requestAnimationFrame(r))));
   const shot = await page.screenshot({ path: join(OUT, `${gun}-world.png`), timeout: SHOT_MS });
-  await page.evaluate(() => {
+  await page.evaluate((zoom) => {
+    if (zoom !== null) {
+      const ctx = window.__viewer.dev.ctx;
+      ctx.game.dev.setLens(true);
+      ctx.game.dev.setFovPin(null);
+      ctx.engine.setPostOnly(false);
+    }
     const cam = window.__viewer.dev.ctx.engine.viewCamera;
     for (const o of window.__rigHidden) cam.add(o);
     if (window.__scopeHidden) window.__scopeHidden.style.display = '';
-  });
+  }, zoomFov);
   return shot;
 }
 
@@ -217,10 +239,10 @@ try {
     }
     // A HUD-overlay scope (the Longbow's 8x) has no model bore to look down: the rig stands down for
     // it. Its anchor here is the viewer's hud:scope scene — the real HUD scope (veil, ring, reticle)
-    // pinned up over the mock world — measured exactly like the model guns below: centre against the
-    // same view with the overlay taken out (referenceShot), which also makes a missing overlay fail
-    // the differ check (the reference would be the picture). The viewer has no GL lens pass, so the
-    // world behind it is the hip-FOV world the preview draws, not the game's zoomed lens picture.
+    // pinned up over the mock world, with the stage's real GL lens armed by the preview at the pinned
+    // scopeFov. Measured like the model guns below, but against the zoomed reference (referenceShot):
+    // the same view at that scopeFov through the same post chain, lens and overlay off. The lens must
+    // actually draw (asserted below) or there is no zoomed picture to measure.
     const overlay = !!def.scopeOverlay;
     const url = overlay
       ? `http://127.0.0.1:${PORT}/dev/viewer.html?asset=hud:scope&weapon=${gun}`
@@ -233,6 +255,7 @@ try {
       failed = true;
       continue;
     }
+    let scopeFov = null;
     if (overlay) {
       // The anchor, asserted in the page: the HUD scope must actually be up (is-on) before anything
       // is measured. Without it the picture is just the world and the comparison would prove nothing.
@@ -243,7 +266,23 @@ try {
       ).then(() => true, () => false);
       if (!up) {
         console.log(`${gun.padEnd(10)} VIEWER ERROR the HUD scope overlay never came up (no anchor to measure)`);
-        report.guns[gun] = { modelScope: false, overlayScope: true, unverifiable: true, mustSee: MUST_SEE.includes(gun) };
+        report.guns[gun] = { modelScope: false, overlayScope: true, throughLens: true, unverifiable: true, mustSee: MUST_SEE.includes(gun) };
+        if (MUST_SEE.includes(gun)) failed = true;
+        continue;
+      }
+      // And the lens itself: the stage's engine must report the lens pass drawing (lensCalls > 0),
+      // and the preview must have pinned the scopeFov to reference against. Without either, the
+      // picture is the hip-FOV world behind the veil — the old surrogate — and proves nothing
+      // about the zoomed lens picture. Fail loudly, never fall back to it.
+      const lensUp = await page.waitForFunction(
+        () => (window.__viewer.dev.ctx.engine.getStats().lensCalls || 0) > 0,
+        null,
+        { timeout: waitMs(30000), polling: 200 },
+      ).then(() => true, () => false);
+      scopeFov = lensUp ? await page.evaluate(() => window.__viewer.dev.ctx.game.dev.scopeFov) : NaN;
+      if (!lensUp || !Number.isFinite(scopeFov) || scopeFov <= 0 || scopeFov >= 180) {
+        console.log(`${gun.padEnd(10)} VIEWER ERROR the real scope lens never drew here (no lensCalls, or no pinned scopeFov to reference against)`);
+        report.guns[gun] = { modelScope: false, overlayScope: true, throughLens: true, unverifiable: true, mustSee: MUST_SEE.includes(gun) };
         if (MUST_SEE.includes(gun)) failed = true;
         continue;
       }
@@ -262,7 +301,7 @@ try {
         if (game && game.dev && game.dev.setPitch) game.dev.setPitch(v);
       }, p);
       await settle(page);
-      const probe = await referenceShot(page, gun);
+      const probe = await referenceShot(page, gun, overlay ? scopeFov : null);
       const luma = await centreLuma(page, probe);
       if (luma > BRIGHT || p === -PITCH) {
         pitch = p;
@@ -285,7 +324,7 @@ try {
     // nothing and the check fails rather than passes.
     const otherFrame = m.differ >= DIFFER;
     const seesWorld = m.match >= MATCH && otherFrame;
-    report.guns[gun] = { luma: +m.luma.toFixed(4), max: +m.max.toFixed(4), refLuma: +m.refLuma.toFixed(4), behind: +behind.toFixed(4), match: +m.match.toFixed(3), differ: +m.differ.toFixed(3), modelScope: !overlay, overlayScope: overlay, black, seesWorld, mustSee: want };
+    report.guns[gun] = { luma: +m.luma.toFixed(4), max: +m.max.toFixed(4), refLuma: +m.refLuma.toFixed(4), behind: +behind.toFixed(4), match: +m.match.toFixed(3), differ: +m.differ.toFixed(3), modelScope: !overlay, overlayScope: overlay, throughLens: overlay, ...(overlay ? { scopeFov: +scopeFov.toFixed(3) } : {}), black, seesWorld, mustSee: want };
     const note = !otherFrame
       ? '  THE REFERENCE IS THE PICTURE: the comparison proves nothing'
       : black

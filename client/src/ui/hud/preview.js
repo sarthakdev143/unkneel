@@ -214,7 +214,9 @@ export const previews = {
       if (scene === 'combat') game.getCrosshairTarget = () => ({ id: 2, enemy: true, distance: 14 });
       if (scene === 'scope' && !id.includes(':ads')) {
         // Pinned at full zoom (8x, or `:z4` / `:z6` / `:z10`): a stable picture of the veil, ring and
-        // reticle. The world stays at the hip FOV, as in the game; the viewer has no lens pass.
+        // reticle. The world camera stays at the hip FOV, as in the game; the zoomed picture is the
+        // stage's real scope lens (stage.js, armed in update below), so the scene shows what the
+        // shooter sees through the lens, not the hip world behind the veil.
         const zoom = Number(/^z(\d+)$/.exec(variant)?.[1]) || 8;
         const view = Object.create(base.getLocalView());
         game.getLocalView = () => {
@@ -222,6 +224,7 @@ export const previews = {
           const def = WEAPONS[real.weaponId];
           const hip = verticalFov(stage.ctx.settings.get('fov'));
           Object.assign(view, real, { adsProgress: 1, fov: hip, scopeFov: adsFov(hip, def, 1, zoom) });
+          if (dev) dev.scopeFov = view.scopeFov;
           return view;
         };
         game.getScopeOverlay = () => 1;
@@ -375,6 +378,9 @@ export const previews = {
 
       return {
         update(dt) {
+          // The pinned scope arms the stage's real lens for this frame (as cameraRig does in the game),
+          // unless a tool held it off (mockGame dev.setLens) to photograph the zoomed reference.
+          if (scene === 'scope' && !id.includes(':ads') && dev?.lens !== false) stage.ctx.engine.setScopeLens?.(1, game.getLocalView().scopeFov);
           const t = elapsed();
           for (const cue of cues) {
             if (!cue.done && t >= cue.t) {

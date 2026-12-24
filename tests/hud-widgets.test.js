@@ -460,6 +460,28 @@ test('the dev mock game (behind the hud:knife preview) runs with the knife held 
   assert.equal(game.getLocalState().slot, KNIFE_SLOT);
 });
 
+test('the dev mock game lens seams: the lens holds off and the view FOV pins for a reference frame, then both release', opts, () => {
+  const events = createEventBus();
+  const ctx = { events, mapDef, world: null, settings: { get: () => 90 } };
+  const game = createMockGame(ctx);
+  game.update(0.016, {});
+  const hip = game.getLocalView().fov;
+  assert.equal(game.dev.lens, true, 'the lens is armed by default');
+  game.dev.setLens(false);
+  assert.equal(game.dev.lens, false, 'setLens(false) holds the preview off the lens');
+  game.dev.setFovPin(9);
+  game.update(0.016, {});
+  assert.equal(game.getLocalView().fov, 9, 'the pinned FOV is the view the camera draws');
+  game.dev.setLens(true);
+  game.dev.setFovPin(null);
+  game.update(0.016, {});
+  assert.equal(game.dev.lens, true);
+  assert.equal(game.getLocalView().fov, hip, 'releasing the pin restores the computed view FOV');
+  game.dev.setFovPin(NaN);
+  game.update(0.016, {});
+  assert.equal(game.getLocalView().fov, hip, 'a pin that is not a FOV pins nothing');
+});
+
 test('health: numeral, low state, and hidden while dead', opts, () => {
   const h = harness();
   assert.equal(h.text('hud-vitals__num'), '100');

@@ -7,6 +7,8 @@ import { Sky } from 'three/addons/objects/Sky.js';
 import { OrbitControls } from 'three/addons/controls/OrbitControls.js';
 import { DEFAULT_LIGHTING } from '../../shared/maps/builder.js';
 import { applyShaderPatches } from '../src/render/shaderPatches.js';
+import { createPost } from '../src/render/post.js';
+import { createLensArm, createScopeLens, lensRadius } from '../src/render/scopeLens.js';
 
 const BACKGROUNDS = { studio: 0x2a2d30, dark: 0x0b0d0f };
 const GROUND_ALBEDO = 0.18;
@@ -217,10 +219,29 @@ export function createStage(canvas, opts) {
   }
   let flashCursor = 0;
 
+  // The scope lens, lazily: the engine's own pass (scopeLens.js) over a neutral post chain, built only
+  // when a preview arms it (hud:scope) or a tool asks for the post-only reference frame. A neutral grade
+  // reproduces this stage's direct canvas picture (postShaders.js), so a lens frame and a plain frame
+  // are the same picture through different paths — the lens is the only difference left to measure.
+  let post = null;
+  let lensPass = null;
+  const lensArm = createLensArm();
+  let postOnly = false;
+  const NEUTRAL_LOOK = { exposure: 1, balance: new THREE.Vector3(1, 1, 1), contrast: 1, saturation: 1, splitTone: 0, vignette: 0 };
+  const NO_FX = { damage: 0, desaturation: 0, flash: 0, afterimage: 0, shock: 0, blur: 0, suppression: 0, capture: false };
+  function ensureLensPost() {
+    if (post) return;
+    renderer.setClearColor(0x000000, 1);
+    post = createPost(renderer);
+    post.configure({ ao: false, bloom: false, aa: 'none', grain: false }, {});
+    lensPass = createScopeLens(renderer, post.sceneTarget);
+    lensPass.precompile(scene);
+  }
+
   const controls = new OrbitControls(camera, canvas);
   controls.enableDamping = false;
   const uniforms = { time: { value: 0 }, windDir: { value: new THREE.Vector2(...DEFAULT_LIGHTING.windDir) }, windStrength: { value: DEFAULT_LIGHTING.windStrength } };
-  const stats = { drawCalls: 0, triangles: 0, shadowCalls: 0, shadowTriangles: 0, textures: 0, geometries: 0, programs: 0, pixelRatio: 1 };
+  const stats = { drawCalls: 0, triangles: 0, shadowCalls: 0, shadowTriangles: 0, lensCalls: 0, lensTriangles: 0, textures: 0, geometries: 0, programs: 0, pixelRatio: 1 };
   const box = new THREE.Box3();
   const sphere = new THREE.Sphere();
   const v = new THREE.Vector3();
@@ -310,6 +331,40 @@ export function createStage(canvas, opts) {
     viewCamera.position.copy(camera.position);
     viewCamera.quaternion.copy(camera.quaternion);
     viewCamera.updateMatrixWorld();
+    // Armed (engine.setScopeLens) or post-only (a tool's reference): the engine's sequence
+    // (render/index.js) — hole, world, first-person layer, lens, neutral post to the canvas.
+    const armed = lensArm.take();
+    if (armed || postOnly) {
+      ensureLensPost();
+      const pr = renderer.getPixelRatio();
+      post.setSize(Math.floor(width * pr), Math.floor(height * pr));
+      const radius = armed ? lensRadius(height) : 0;
+      const lens = armed && radius >= 1 ? { amount: armed.amount, fov: armed.fov, radius } : null;
+      const view = { heightCss: height, pixelRatio: pr, bufferWidth: post.sceneTarget.width, bufferHeight: post.sceneTarget.height, scale: 1, depthFirst: false };
+      renderer.info.reset();
+      renderer.setRenderTarget(post.sceneTarget);
+      renderer.clear(true, true, false);
+      if (lens && lens.amount >= 1) lensPass.hole(post.sceneTarget, lens, view);
+      renderer.render(scene, camera);
+      renderer.clearDepth();
+      renderer.render(viewScene, viewCamera);
+      stats.lensCalls = 0;
+      stats.lensTriangles = 0;
+      if (lens) {
+        const drawn = lensPass.render(scene, camera, lens, view);
+        stats.lensCalls = drawn.calls;
+        stats.lensTriangles = drawn.triangles;
+        lensPass.composite(post.sceneTarget, lens, view);
+      }
+      stats.drawCalls = renderer.info.render.calls;
+      stats.triangles = renderer.info.render.triangles;
+      stats.textures = renderer.info.memory.textures;
+      stats.geometries = renderer.info.memory.geometries;
+      stats.programs = renderer.info.programs ? renderer.info.programs.length : 0;
+      stats.pixelRatio = pr;
+      post.render(camera, NEUTRAL_LOOK, NO_FX, uniforms.time.value);
+      return;
+    }
     renderer.info.reset();
     renderer.clear();
     renderer.render(scene, camera);
@@ -317,6 +372,8 @@ export function createStage(canvas, opts) {
     renderer.render(viewScene, viewCamera);
     stats.drawCalls = renderer.info.render.calls;
     stats.triangles = renderer.info.render.triangles;
+    stats.lensCalls = 0;
+    stats.lensTriangles = 0;
     stats.textures = renderer.info.memory.textures;
     stats.geometries = renderer.info.memory.geometries;
     stats.programs = renderer.info.programs ? renderer.info.programs.length : 0;
@@ -358,6 +415,14 @@ export function createStage(canvas, opts) {
     setViewLight(sunAmount, skyAmount) {
       viewSun.intensity = DEFAULT_LIGHTING.sunIntensity * sunAmount;
       viewScene.environmentIntensity = envIntensity * skyAmount;
+    },
+    /** Arm the real scope lens for the next render (the engine's seam, same signature). */
+    setScopeLens(amount, fovDeg) {
+      lensArm.arm(amount, fovDeg);
+    },
+    /** Dev seam: draw through the neutral post chain without a lens (scope-check's zoomed reference). */
+    setPostOnly(on) {
+      postOnly = !!on;
     },
     screenFx: { pulseDamage: noop, setDamage: noop, setDesaturation: noop, flash: noop, shock: noop, setBlur: noop, reset: noop },
     setQuality: noop,
