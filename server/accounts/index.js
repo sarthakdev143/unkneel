@@ -15,14 +15,14 @@ import { SILENT_LOG } from '../log.js';
 import { S2C } from '../../shared/protocol.js';
 import { ERR } from '../../shared/constants.js';
 import { openStore, resolveDbFile } from './store.js';
-import { loadSecret, newGuestId, signGuest } from './tokens.js';
+import { loadSecret } from './tokens.js';
 import { createGoogleVerifier } from './google.js';
 import { BMC, verifyBmcSignature, parseBmcEvent, describeDelivery } from './support.js';
-import { periods, touchStreak, utcDay } from './rules.js';
+import { periods, utcDay } from './rules.js';
 import { createMatchRating } from './matchRating.js';
 import { createMatchRecord } from './matchRecord.js';
 import { createMatchRecorder } from './matchRecorder.js';
-import { createFunnel, FUNNEL, portalMetric, fromPortal } from './funnel.js';
+import { createFunnel } from './funnel.js';
 import { createProfileView } from './view.js';
 import { createGuestMerge, GUEST_MERGE_CAP } from './merge.js';
 import { createSignIn } from './signIn.js';
@@ -30,6 +30,7 @@ import { createProfilePush } from './push.js';
 import { createAccountWrites, ACCOUNT_WRITES } from './writes.js';
 import { createAccountDataRights } from './dataRights.js';
 import { createLiveState } from './liveState.js';
+import { createBindHello } from './bindHello.js';
 
 export { GUEST_MERGE_CAP, ACCOUNT_WRITES };
 
@@ -232,6 +233,15 @@ export function createAccounts({
   /** A human's live state at a match start (liveState.js): its active challenges and where its XP stands; the guard stays here, as a dep. */
   const liveState = createLiveState({ store, guard, wallNow });
 
+  /** Binding a greeted socket (bindHello.js): the guest token lookup, the streak touch and the funnel's `returned`; the guard, the socket registry and the card refresh stay here, via lazy deps. */
+  const helloBind = createBindHello({
+    store, secret, wallNow, guard,
+    guestTokenOf: (token) => accountSignIn.guestTokenOf(token),
+    funnel,
+    attach: (conn) => accounts.attach(conn),
+    refresh: (conn) => accounts.refresh(conn),
+  });
+
   const accounts = {
     secret,
     store,
@@ -276,51 +286,7 @@ export function createAccounts({
      * @returns {{guestToken?: string}} a new signed guest token when one was minted
      */
     bindHello(conn, guestToken) {
-      const now = wallNow();
-      const nowSec = Math.floor(now / 1000);
-      const reply = {};
-      const verified = accountSignIn.guestTokenOf(guestToken);
-      let guestId = verified ? verified.guestId : null;
-      let guestRow = null;
-      if (guestId) {
-        guestRow = guard('bind', () => store.getByGuest(/** @type {string} */ (guestId)), null);
-        // A merged guest's progress lives in its account now: this browser starts a new guest.
-        if (guestRow && guestRow.mergedInto) {
-          guestId = null;
-          guestRow = null;
-        }
-      }
-      if (!guestId) {
-        guestId = newGuestId();
-        reply.guestToken = signGuest(secret, guestId, nowSec);
-      } else if (verified.legacy) {
-        // An undated token from before expiry existed: same guest, a dated replacement so it expires too.
-        reply.guestToken = signGuest(secret, guestId, nowSec);
-      }
-      const gid = guestId;
-      const sessionId = conn.sessionProfileId > 0 ? conn.sessionProfileId : 0;
-      const today = utcDay(now);
-      /** A profile seen on an earlier day is back (the funnel's `returned`). */
-      let returning = false;
-      /** @type {Identity} */
-      const identity = guard('bind', () => {
-        // A hello never writes a new row: a guest has none until it earns something (I1).
-        const row = sessionId ? store.getProfile(sessionId) : guestRow || store.getByGuest(gid);
-        const staleSession = sessionId && conn.sessionEpoch != null && row && row.sessionEpoch !== conn.sessionEpoch;
-        if (!row || row.mergedInto || (sessionId && (row.kind !== 'account' || staleSession))) return { kind: 'guest', profileId: 0, guestId: gid };
-        const streak = touchStreak(row, today);
-        if (streak) store.updateProfile(row.id, streak);
-        returning = !!streak && row.lastLoginDay >= 0 && row.lastLoginDay < today;
-        return { kind: row.kind, profileId: row.id, guestId: gid };
-      }, { kind: 'guest', profileId: 0, guestId: gid });
-      conn.identity = identity;
-      if (returning) {
-        funnel.bump(FUNNEL.RETURNED, today);
-        if (fromPortal(conn)) funnel.bump(portalMetric(FUNNEL.RETURNED), today);
-      }
-      accounts.attach(conn);
-      accounts.refresh(conn);
-      return reply;
+      return helloBind.bindHello(conn, guestToken);
     },
 
     /** A human loaded into a match (the RoomManager): the funnel's first or second start. @param {any} conn */
