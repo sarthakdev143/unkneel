@@ -115,6 +115,9 @@
 // The script's press just after the insert therefore no longer ends that reload or fires that shot,
 // which moves the later aim (recoil kicks), sent, pred, server, ammo, local and cam streams of both
 // guns; rewritten with RELOAD_GOLDEN=write.
+// 2026-12-24 (PROTOCOL 46, DS332 hit.nominal): `buildId` and `protocol` only again (hit's
+// `nominal` field at 46, in BUILD_ID); rewritten with RELOAD_GOLDEN=write, every stream hash,
+// the ammo and the events came out as before (leaf-diff: buildId and protocol alone).
 import { test, before } from 'node:test';
 import assert from 'node:assert/strict';
 import { createHash } from 'node:crypto';

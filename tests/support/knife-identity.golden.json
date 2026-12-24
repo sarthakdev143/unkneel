@@ -1,6 +1,6 @@
 {
  "main": "2120635",
- "buildId": "1.0.0+60b93353",
+ "buildId": "1.0.0+e4694c8f",
  "melee": {
   "id": "knife",
   "name": "Combat Knife",
@@ -42,7 +42,7 @@
   "aim": "357e0d76b6e8df9f5a9509cc18cb029e538a94304f58ba067a8a348532411d58",
   "pred": "e40ab6f2b3ddf9b38c9d0df9fc4cc493fce26a6e91fba0bb220abce4bc0224c1",
   "server": "d6e5134650ab1d309ce0b4941364ae3a4c8364551b7c4a24ba8d50ec4e79658c",
-  "serverEvents": "7ac663eb068139b7ece9de53ebc3338a982efb52b333b0305e50c5a175235158",
+  "serverEvents": "58c204233a8759381ef8a2784bbca279e247325bda6eeb98cc31b9beb317a461",
   "local": "ab3daca3ed8a080838c9edaf4af2aef81eef17c8fae68f974b00bcfa3aae691e",
   "cam": "d784760dce6c232252bce2a8fe7598c9c11cd1a8a528781ef57b42bdf4f3c050"
  },
@@ -271,6 +271,7 @@
    "sy": 1.62,
    "sz": -14.5,
    "absorbed": false,
+   "nominal": 55,
    "tick": 555
   },
   {
@@ -302,6 +303,7 @@
    "sy": 1.62,
    "sz": -14.5,
    "absorbed": false,
+   "nominal": 55,
    "tick": 595
   },
   {
@@ -353,6 +355,7 @@
    "sy": 1.62,
    "sz": -14.5,
    "absorbed": false,
+   "nominal": 150,
    "tick": 689
   },
   {
@@ -404,6 +407,7 @@
    "sy": 1.62,
    "sz": -14.5,
    "absorbed": false,
+   "nominal": 150,
    "tick": 794
   },
   {
