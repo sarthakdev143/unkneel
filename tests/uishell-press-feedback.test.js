@@ -13,7 +13,7 @@ import { EV, createEventBus } from '../shared/events.js';
 import { installDom, textOf } from './support/v3dom.js';
 import { parseSheet } from './support/cssCascade.js';
 import * as onb from '../client/src/ui/onboarding.js';
-import { makeProgress } from '../client/src/ui/shell/dev/fixtures.js';
+import { makeProgress } from '../client/dev/shellFixtures.js';
 import { matchTerms, matchChips, reasonLabel } from '../client/src/ui/shell/model.js';
 
 const opts = canStubCss ? {} : { skip: 'node:module registerHooks is not available in this Node version' };

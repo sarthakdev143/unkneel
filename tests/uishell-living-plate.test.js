@@ -49,7 +49,7 @@ const mod = canStubCss
       controls: await import('../client/src/ui/shell/panelControls.js'),
       loadout: await import('../client/src/ui/shell/panelLoadout.js'),
       model: await import('../client/src/ui/shell/model.js'),
-      fixtures: await import('../client/src/ui/shell/dev/fixtures.js'),
+      fixtures: await import('../client/dev/shellFixtures.js'),
     }
   : null;
 

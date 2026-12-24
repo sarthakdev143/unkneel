@@ -11,7 +11,7 @@ const opts = canStubCss ? {} : { skip: 'node:module registerHooks is not availab
 const mod = canStubCss
   ? {
       profile: await import('../client/src/ui/shell/panelProfile.js'),
-      fixtures: await import('../client/src/ui/shell/dev/fixtures.js'),
+      fixtures: await import('../client/dev/shellFixtures.js'),
     }
   : null;
 

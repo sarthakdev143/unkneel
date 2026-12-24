@@ -199,7 +199,7 @@ test('key hints: one style everywhere outside Settings and Controls, "[ESC] BACK
   const dom = installDom();
   try {
     const { createProfilePanel } = await import('../client/src/ui/shell/panelProfile.js');
-    const { makeProfile } = await import('../client/src/ui/shell/dev/fixtures.js');
+    const { makeProfile } = await import('../client/dev/shellFixtures.js');
     const panel = createProfilePanel({
       events: createEventBus(),
       settings: { get: () => 'Vik' },

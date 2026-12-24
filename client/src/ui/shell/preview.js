@@ -5,14 +5,14 @@
 //   &focus=<css selector>                     focus an element (focus ring checks)
 //   &tab=<crosshair|video|audio>              settings: open on that tab
 //   &style=<crosshair style id>               settings:crosshair: the crosshairStyle to show
-// The real shell runs against a stand-in ctx (dev/fixtures.js); UI_* events
+// The real shell runs against a stand-in ctx (client/dev/shellFixtures.js); UI_* events
 // are answered the way the game would, so the previews are interactive.
 
 import { EV } from '../../../../shared/events.js';
 import { WEAPONS, EQUIPMENT } from '../../../../shared/weapons.js';
 import { UNLOCK_BY_ID } from '../../../../shared/progression.js';
 import { createShell } from './index.js';
-import { createFixture, makeProfile, makeProgress, DEMO_CONFIG } from './dev/fixtures.js';
+import { createFixture, makeProfile, makeProgress, DEMO_CONFIG } from '../../../dev/shellFixtures.js';
 import { buildTimeline } from './rewardTimeline.js';
 import { h } from './dom.js';
 import { kicker } from './frame.js';

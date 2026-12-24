@@ -17,7 +17,7 @@ const mod = canStubCss
       profile: await import('../client/src/ui/shell/panelProfile.js'),
       keys: await import('../client/src/ui/shell/keys.js'),
       shell: await import('../client/src/ui/shell/index.js'),
-      fixtures: await import('../client/src/ui/shell/dev/fixtures.js'),
+      fixtures: await import('../client/dev/shellFixtures.js'),
     }
   : null;
 const css = (rel) => readFileSync(new URL(`../${rel}`, import.meta.url), 'utf8').replace(/\/\*[\s\S]*?\*\//g, '');
