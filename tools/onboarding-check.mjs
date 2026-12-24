@@ -586,8 +586,77 @@ try {
   const spent = await spendForReload();
   if (!spent.ok) check('step 5: the magazine spent to the Reload line', false, spent.why);
   await step(5, 'reload', 'reload', /Reload$/, async () => {
-    if (locked) await holdKeys(['KeyR'], 'reload');
-    else await holdBits(BUTTON.RELOAD, 'reload');
+    // A tap loop, not a hold: a reload starts on a press EDGE (weaponSim: pressed = b & ~prevButtons)
+    // sampled while alive with free hands, and a held bit sampled dead/downed/busy gives no second
+    // edge — holding R through a death or a downed forced sidearm switch (playerSim downed slot 1:
+    // how 'switch' entered the done set in run 51459608794) eats the only edge and the Guide never
+    // records it. So: make sure the magazine is spent (a respawn tops it up), tap R across up to two
+    // rendered frames, release across one frame so the next tap is a fresh edge, retry — the frag
+    // step's pattern above, with the magazine re-spent when a respawn refilled it.
+    const end = Date.now() + HOLD_MS;
+    let last = null;
+    const state = () => page.evaluate(() => {
+      const c = window.__unkneel.ctx;
+      const s = c.game.getLocalState?.() || null;
+      const v = c.game.getLocalView?.() || null;
+      return {
+        app: c.app.getState(), alive: !!(v && v.active && v.alive), downed: !!s?.downed,
+        slot: s ? s.slot : -1, id: s ? (s.weapons || [])[s.slot] || null : null,
+        mag: s ? s.ammo[s.slot] : -1, reserve: s ? s.reserve[s.slot] : -1,
+        reloading: s ? s.reloadPhase !== 0 : false,
+        equip: s ? s.equipPhase : -1, switchTimer: s ? s.switchTimer : -1,
+        meleeTimer: s ? s.meleeTimer : -1, mantleTimer: s ? s.mantleTimer : -1,
+      };
+    });
+    const tap = (on) => (locked && on
+      ? page.keyboard.down('KeyR').catch(() => {})
+      : locked
+        ? page.keyboard.up('KeyR').catch(() => {})
+        : page.evaluate((b) => window.__unkneel.ctx.input.setOverride(b ? () => ({ buttons: b, dx: 0, dy: 0, slot: -1 }) : null), on ? BUTTON.RELOAD : 0).catch(() => {}));
+    while (Date.now() < end) {
+      const g = await guideNow();
+      noteShown(g);
+      if (g.doneSet.includes('reload')) return { ok: true, why: '' };
+      last = await state();
+      if (last.app !== 'live' && last.app !== 'preround') {
+        return { ok: false, why: `left the match before the reload (app: ${last.app})` };
+      }
+      const def = last.id ? WEAPONS[last.id] : null;
+      if (last.alive && !last.downed && def && last.mag >= def.magSize && !last.reloading) {
+        // Topped up (a respawn): spend back to the Reload line before tapping, or the press is a no-op.
+        await spendForReload(Math.max(1000, Math.min(SPEND_MS, end - Date.now())), true);
+        continue;
+      }
+      if (!last.alive || last.downed || last.reloading || last.equip !== 0 || last.switchTimer > 0 || last.meleeTimer > 0 || last.mantleTimer > 0) {
+        // Dead, downed, mid-reload or hands busy: a press now is eaten. Keep the idle clock alive
+        // (nothing held) and look again; a reload already running records via its start event.
+        await keepAlive();
+        await sleep(250);
+        continue;
+      }
+      await whileHeld(async () => {
+        await tap(true);
+        try {
+          for (let i = 0; i < 2 && Date.now() < end; i++) {
+            const base = await frameNow();
+            if (base !== null) await waitFrameAfter(base, Math.max(1, Math.min(PULSE_FRAME_MS, end - Date.now())));
+            if ((await guideNow()).doneSet.includes('reload')) break;
+            if ((await state()).reloading) break;
+          }
+        } finally {
+          await tap(false);
+        }
+      });
+      if ((await guideNow()).doneSet.includes('reload')) return { ok: true, why: '' };
+      // Released across one rendered frame, so the next tap is a fresh edge.
+      const rb = await frameNow();
+      if (rb !== null) await waitFrameAfter(rb, Math.max(1, Math.min(PULSE_FRAME_MS, end - Date.now())));
+      await sleep(120);
+    }
+    return {
+      ok: false,
+      why: `the Guide never recorded the reload in ${Math.round(HOLD_MS / 1000)} s (app ${last?.app}, alive ${last?.alive}, downed ${last?.downed}, mag ${last?.mag}/${last?.id}, reloading ${last?.reloading}, equipPhase ${last?.equip}, switchTimer ${last?.switchTimer})`,
+    };
   }, RELOAD_PROMPT_MS);
   await sleep(2500);
   // The essentials the first match's cap allows. Which ones is the sequencer's call, not this script's

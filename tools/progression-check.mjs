@@ -259,7 +259,8 @@ try {
   await sleep(2200);
   rec?.segment(3);
   const dayline = await text('.sh-home__dayline');
-  check('Home: the CHALLENGES tile says what is left today and when new ones come', /^1 left · \d+h \d+m$/.test(dayline), dayline);
+  // timeLeftLabel (shell/model.js) drops zero units: under an hour to the reset it reads "41m", not "0h 41m".
+  check('Home: the CHALLENGES tile says what is left today and when new ones come', /^1 left · (?:\d+h \d+m|\d+m)$/.test(dayline), dayline);
   const pull = await text('.sh-home__pulltext');
   check('Home: the next unlock pull names the reward and the XP to it', pull.startsWith('150 XP to Crimson camo') && pull.endsWith('Rising next'), pull);
   await shot('home');

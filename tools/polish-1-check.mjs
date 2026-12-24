@@ -328,35 +328,48 @@ try {
     // 14 s in the capture, then `room 25E3W: no match` here). keepWarned: the warning is still up.
     windIdle(code, 60000, true);
     await shot(B, 'idle-warning-over-board');
-    // Wind to 16 s again (the warning re-said from the fresh budget), so the countdown below starts
-    // from a known second.
-    windIdle(code, 16000);
-    // One RAW wall-clock deadline for both waits below: the idle clock is wall-clock (the kick
-    // lands 16 s after this re-wind), so waitMs() must not stretch it — under CI --slow 3 two
-    // scaled waits alone outlived the kick. The remaining milliseconds go to each wait; the
-    // slack past 12.5 s is for the two evaluates and the rescue windIdle(60000) below, all three
-    // of which must land before the kick at 16 s.
-    const countdownDeadline = Date.now() + 12500;
-    const leftMs = () => countdownDeadline - Date.now();
-    // The re-wind re-sends the warning ~1 s of sim time later: wait for the fresh ticking text before
-    // reading `first`, or a long capture leaves stale text whose second may already be 1 (no smaller
-    // second exists). Scope to .sh-idle__text: the .sh-idle__said sentence ("in 15 seconds...") also
-    // contains "in 15 s" and never changes, so the whole element would match stale immediately.
-    // The fresh paint is the full budget, at most 15 s (the server sends ms <= 15000 once the idle
-    // spell passes the warn threshold, and idleSeconds ceilings it): the only value guaranteed to
-    // sit there until the next rendered frame — under software rendering a frame spans seconds, so
-    // later painted seconds jump (15 -> 12 ...), skipping 14 entirely between polls.
-    const freshMs = leftMs();
-    if (freshMs > 0) await B.waitForFunction(() => /in 1[45] s/i.test(document.querySelector('.sh-idle.is-on .sh-idle__text')?.textContent || ''), null, { timeout: freshMs, polling: 100 }).catch(() => {});
+    // The second spell below's convention, applied to the countdown itself: confirm in-process that
+    // the server said it, rescue its clock back out (60 s, the warning stays said) BEFORE waiting on
+    // the painted line, then judge to that budget's +55 s deadline. The old shape — one raw 12.5 s
+    // wall-clock deadline shared by a "fresh 14/15 s" wait and the smaller-seconds wait, against the
+    // kick at this wind's +16 s — timed out under --slow 3: page polls queue behind seconds-long
+    // software frames, so the fresh wait never saw 14/15 (paints jump 15 -> 12 -> ... between polls),
+    // expired at the deadline, and `first` was read at 4 s with no budget left for a smaller paint
+    // (run 51459608794: "4 s, then 4 s"). The rescue owes no such race: the painted countdown runs
+    // off the client's own endsAt (warn drain + the ms the server sent), floors at 1 s, and is only
+    // lifted by a move or the kick — 55 s of rescued budget is ample for a frame to paint a smaller
+    // second, and the ticking assertion below is unchanged. A first poll landing after the paint
+    // already floored at 1 s has no smaller second to show, so that spell re-winds (bounded).
+    // Scope to .sh-idle__text: the .sh-idle__said sentence ("in 15 seconds...") also contains
+    // "in 15 s" and never changes, so the whole element would match stale immediately.
     const secs = (t) => Number((t || '').match(/in (\d+) s/)?.[1] || NaN);
-    const first = secs(await B.evaluate(() => document.querySelector('.sh-idle.is-on .sh-idle__text')?.textContent.replace(/\s+/g, ' ').trim() || ''));
-    // The countdown repaints a frame after its second: wait for a smaller one (a fixed dwell has none to show).
-    const smallerMs = leftMs();
-    if (smallerMs > 0) await B.waitForFunction((n) => {
-      const m = /in (\d+) s/.exec(document.querySelector('.sh-idle.is-on .sh-idle__text')?.textContent || '');
-      return !!m && Number(m[1]) < n && Number(m[1]) >= 1;
-    }, first, { timeout: smallerMs, polling: 100 }).catch(() => {});
-    const later = await B.evaluate(() => document.querySelector('.sh-idle.is-on .sh-idle__text')?.textContent.replace(/\s+/g, ' ').trim() || '');
+    const readIdleText = () => B.evaluate(() => document.querySelector('.sh-idle.is-on .sh-idle__text')?.textContent.replace(/\s+/g, ' ').trim() || '');
+    let first = NaN;
+    let later = '';
+    for (let attempt = 0; attempt < 3 && !(first > 1); attempt++) {
+      const windAt = Date.now();
+      windIdle(code, 16000);
+      while (Date.now() < windAt + 10000 && rooms.get(code)?.match && !humanOf(code).idleWarned) await sleep(100);
+      const rescueAt = Date.now();
+      if (rooms.get(code)?.match) windIdle(code, 60000, true);
+      if (!rooms.get(code)?.match) break;
+      const deadline = rescueAt + 55000;
+      // The first painted second above the 1 s floor, captured in-page at the poll that saw it (a
+      // driver-side read afterwards can land past the floor and straddle the budget's end).
+      if (deadline - Date.now() > 0) {
+        first = await B.waitForFunction(() => {
+          const m = /in (\d+) s/.exec(document.querySelector('.sh-idle.is-on .sh-idle__text')?.textContent || '');
+          return m && Number(m[1]) > 1 ? Number(m[1]) : false;
+        }, null, { timeout: deadline - Date.now(), polling: 100 }).then((h) => h.jsonValue(), () => NaN);
+      }
+      if (!(first > 1)) continue;
+      // The countdown repaints a frame after its second: wait for a smaller one (a fixed dwell has none to show).
+      if (deadline - Date.now() > 0) await B.waitForFunction((n) => {
+        const m = /in (\d+) s/.exec(document.querySelector('.sh-idle.is-on .sh-idle__text')?.textContent || '');
+        return !!m && Number(m[1]) < n && Number(m[1]) >= 1;
+      }, first, { timeout: deadline - Date.now(), polling: 100 }).catch(() => {});
+      later = await readIdleText();
+    }
     check('the countdown runs', secs(later) < first && secs(later) >= 1, `${first} s, then ${secs(later)} s`);
     // Back to the match and a key: the warning goes, the server's clock with it. The harness's own
     // clicks and waits can outlast the 15 s left on a loaded machine: the server's clock is moved back
