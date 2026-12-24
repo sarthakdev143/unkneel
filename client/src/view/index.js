@@ -34,13 +34,13 @@ import { createActionPose, resetActionPose, createCrossFade } from './choreo.js'
 import { createSpentCases } from './spentCases.js';
 import { createSwapBlend } from './swapBlend.js';
 import { createInspectFlourish } from './inspectFlourish.js';
+import { createPropCache } from './propCache.js';
 import { createKnifeTrail, TRAIL_POINTS } from './knifeTrail.js';
 import { createKnifeLoader } from './knifeLoader.js';
-import { frame, frameBlend, frameMul, quatFromYXZ, smooth, clamp01, lerp, DEG } from './mathx.js';
+import { frame, frameBlend, quatFromYXZ, smooth, clamp01, lerp, DEG } from './mathx.js';
 import { toWorldPoint } from './worldPoint.js';
 import { HIP_FOV, KNIFE_TUNE } from './tuning.js';
 
-const PROP_IDS = ['frag', 'flash', 'smoke', 'knife', 'shell_12g', 'speedloader_44'];
 /** Seconds of swing between two samples of the blade for the trail (between frames too). */
 const TRAIL_STEP = 0.01;
 /** A kill's finisher starts only from an answer at most this long after the strike; later ones are dropped. */
@@ -69,11 +69,6 @@ export function createViewmodel() {
   let arms = null;
   /** @type {Map<string, ReturnType<typeof createWeaponRig>>} */
   const rigs = new Map();
-  /** @type {Map<string, THREE.Object3D|null>} */
-  const props = new Map();
-  /** Each prop's own compile: the promise that settles when its programs are linked. */
-  /** @type {Map<string, Promise<void>>} */
-  const propReady = new Map();
   /** @type {ReturnType<typeof createWeaponRig>|null} */
   let cur = null;
   /**
@@ -108,6 +103,8 @@ export function createViewmodel() {
   const knives = createKnifeLoader({ reportError: (err) => ctx?.debug?.reportError?.('viewmodel', err) });
   /** The weapon inspect flourish (inspectFlourish.js), view only: from the idle hold only, cancelled by any action, a weapon change, or the clock running out. */
   const inspect = createInspectFlourish();
+  /** The loose props of the hand (propCache.js): built once, compiled hidden, placed per frame. */
+  const propCache = createPropCache({ getCtx: () => ctx, rig });
   const gun = frame();
   const cylinder = frame();
   /** @type {ReturnType<typeof createSpentCases>|null} */
@@ -233,42 +230,16 @@ export function createViewmodel() {
     return w || null;
   }
 
-  function prop(id) {
-    if (props.has(id)) return props.get(id);
-    let model = null;
-    try {
-      model = ctx.weaponModels?.buildEquipmentModel?.(id, { lod: 0 }) || null;
-    } catch (err) {
-      ctx.debug?.reportError?.('viewmodel', err);
-    }
-    if (model) {
-      model.visible = false;
-      model.traverse((o) => {
-        if (o.isMesh) {
-          o.castShadow = false;
-          o.receiveShadow = false;
-        }
-      });
-      rig.add(model);
-      // Its programs are compiled as soon as it is made (the queue, a few a frame): a prop first
-      // drawn in a replay must never link a program on a frame of it.
-      const pending = ctx.engine?.precompile?.(model);
-      if (pending && typeof pending.then === 'function') propReady.set(id, Promise.resolve(pending).catch(() => {}));
-    }
-    props.set(id, model);
-    return model;
-  }
-
   /** Everything a life with `loadout` can put in the hands, built before it is needed. */
   function prebuild(loadout) {
     weaponRig(loadout.primary);
     weaponRig(loadout.secondary);
-    prop('knife');
-    prop('frag');
-    prop(loadout.tactical);
-    if (WEAPONS[loadout.primary]?.reloadType === 'shell') prop('shell_12g');
+    propCache.prop('knife');
+    propCache.prop('frag');
+    propCache.prop(loadout.tactical);
+    if (WEAPONS[loadout.primary]?.reloadType === 'shell') propCache.prop('shell_12g');
     if (WEAPONS[loadout.secondary]?.reloadStyle === 'cylinder') {
-      prop('speedloader_44');
+      propCache.prop('speedloader_44');
       cases?.prepare(weaponRig(loadout.secondary));
     }
   }
@@ -427,25 +398,6 @@ export function createViewmodel() {
     return adsT;
   }
 
-  /** The loose prop of the action: rigid in the hand that holds it, wherever the fade has that hand. */
-  function placeProp(gunShown) {
-    const held = ap.prop;
-    if (held.visible && held.hand >= 0) frameMul(held.frame, ap.hands[held.hand], held.local);
-    for (const id of PROP_IDS) {
-      const want = held.visible && held.id === id && (dev.noCull || !held.solo || !gunShown);
-      const model = want ? prop(id) : props.get(id);
-      if (!model) continue;
-      model.visible = want;
-      if (!want) continue;
-      model.position.copy(held.frame.p);
-      model.quaternion.copy(held.frame.q);
-      if (id === 'speedloader_44') {
-        // Once the rounds are in the cylinder only the empty loader comes away.
-        for (const child of model.children) if (child.name.includes('brass')) child.visible = !ap.prop.bare;
-      }
-    }
-  }
-
   /** The motion layers and the stance (sprint, slide) as one transform of the knife, about the hold's grip. */
   function composeKnifeXf(dt) {
     const t = KNIFE_TUNE;
@@ -579,7 +531,7 @@ export function createViewmodel() {
     knifeElbow(ap.hands[RIGHT], arms.elbows[RIGHT]);
     arms.elbows[LEFT].fromArray(KNIFE_TUNE.elbows[LEFT]);
     arms.solve();
-    placeProp(false);
+    propCache.placeProp(ap, dev, false);
     cases?.update(-1, null, cylinder, 0);
     updateTrail();
     sway.x = layers.swayYaw;
@@ -722,7 +674,7 @@ export function createViewmodel() {
       arms.shoulders[side].fromArray(tune.shoulders[side]);
     }
     arms.solve();
-    placeProp(gunShown);
+    propCache.placeProp(ap, dev, gunShown);
     if (w.parts.cylinder && cases) {
       w.nodeFrame('cylinder', gun, cylinder);
       cases.setEmpty(w, ap.bores);
@@ -861,11 +813,11 @@ export function createViewmodel() {
         // links on a frame of it.
         const waits = [];
         try {
-          for (const id of ['knife', 'frag', 'flash', 'smoke']) prop(id);
+          for (const id of ['knife', 'frag', 'flash', 'smoke']) propCache.prop(id);
           for (const w of built) {
             const def = w.def || WEAPONS[w.id];
-            if (def?.reloadStyle === 'cylinder') prop('speedloader_44');
-            if (def?.reloadType === 'shell') prop('shell_12g');
+            if (def?.reloadStyle === 'cylinder') propCache.prop('speedloader_44');
+            if (def?.reloadType === 'shell') propCache.prop('shell_12g');
             if (w.parts?.cylinder) {
               // A revolver's empty cases are made with the gun, never in the ejector stroke.
               const ready = cases?.prepare(w);
@@ -877,7 +829,7 @@ export function createViewmodel() {
           ctx.debug?.reportError?.('viewmodel', err);
         }
         for (const id of ['knife', 'frag', 'flash', 'smoke', 'speedloader_44', 'shell_12g']) {
-          const ready = propReady.get(id);
+          const ready = propCache.ready(id);
           if (ready) waits.push(ready);
         }
         // Play of the Match's card waits for the links (and its few frames after, the warm draw's) and for
@@ -915,7 +867,7 @@ export function createViewmodel() {
       });
       on(EV.LOCAL_MELEE, (p) => {
         if (p.stage === 'start') {
-          prop('knife');
+          propCache.prop('knife');
           // A new swing: its own hit-stop and trail; a finisher still playing fades out. Its side
           // (forehand or backhand) is the game's, which has latched it for this swing already.
           newSwing();
@@ -939,7 +891,7 @@ export function createViewmodel() {
         answer.kind = p.kind;
         answer.kill = p.kill === true;
       });
-      on(EV.LOCAL_EQUIP, (p) => prop(p.kind));
+      on(EV.LOCAL_EQUIP, (p) => propCache.prop(p.kind));
       on(EV.LOCAL_SWITCH, (p) => {
         if (p.stage === 'holster') weaponRig(p.toId);
       });
@@ -1066,8 +1018,7 @@ export function createViewmodel() {
       rigs.clear();
       for (const w of subjectRigs.values()) w.dispose();
       subjectRigs.clear();
-      for (const model of props.values()) model?.removeFromParent();
-      props.clear();
+      propCache.dispose();
       cases?.dispose();
       cases = null;
       trail?.dispose();
