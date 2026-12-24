@@ -12,6 +12,7 @@ import * as nodeModule from 'node:module';
 import { EV, createEventBus } from '../shared/events.js';
 import { TEAM } from '../shared/constants.js';
 import { installDom, textOf, focusName } from './support/v3dom.js';
+import { parseSheet, computed } from './support/cssCascade.js';
 
 const opts = canStubCss ? {} : { skip: 'node:module registerHooks is not available in this Node version' };
 /** Every module resolution the harness made: { spec, parent, url } (the report chunk's load path). */
@@ -37,6 +38,46 @@ const mod = canStubCss
     }
   : null;
 const css = (rel) => readFileSync(new URL(`../${rel}`, import.meta.url), 'utf8').replace(/\/\*[\s\S]*?\*\//g, '');
+
+// Declaration pins a built element's cascaded value can judge are driven through cssCascade on
+// the real built report (the DS339 pattern, as in uishell-phone / uishell-loading-screens): row
+// heights, the weapons/board scroll bounds and the narrow / reduced-motion layouts are read off
+// elements stood in their real ancestors and state, @media blocks sliced after the base sheet.
+// Kept pins say so where they stand: the @media conditions themselves (block() asserts the
+// header) and whole-sheet censuses (a cascaded read judges only elements stood in it).
+const reportText = css('client/src/ui/shell/report.css');
+const postText = css('client/src/ui/shell/postmatch.css');
+/** The sheets in load order: screenPostmatch imports postmatch.css, its report chunk report.css. */
+const REPORT_RULES = [...parseSheet(postText), ...parseSheet(reportText)];
+/** Ancestor chain (root first) of a harness node, as cssCascade nodes (data-* attrs included). */
+function chainOf(el) {
+  const chain = [];
+  for (let n = el; n; n = n.parentElement) {
+    const attrs = {};
+    for (const [k, v] of Object.entries(n.dataset || {})) attrs[`data-${k.replace(/[A-Z]/g, (c) => `-${c.toLowerCase()}`)}`] = v;
+    chain.unshift({ tag: n.tagName, classes: (n.className || '').split(/\s+/).filter(Boolean), attrs });
+  }
+  return chain;
+}
+/** The cascaded value of `prop` on a harness element, from the real sheets. */
+const cssOn = (rules, el, prop) => computed(rules, chainOf(el), prop);
+/** The body of the block whose header starts with `head`. */
+function block(text, head) {
+  const at = text.indexOf(head);
+  assert.ok(at >= 0, head);
+  let depth = 0;
+  for (let i = text.indexOf('{', at); i < text.length; i++) {
+    if (text[i] === '{') depth++;
+    else if (text[i] === '}' && --depth === 0) return text.slice(at, i);
+  }
+  throw new Error('unclosed block');
+}
+/** The base sheet plus the rules inside the first block whose header starts with `head`. */
+function mediaRules(text, head) {
+  const body = block(text, head);
+  const open = body.indexOf('{');
+  return [...parseSheet(text), ...parseSheet(body.slice(open + 1))];
+}
 
 const W = (id, kills, shots, hits, headshots, damage) => ({ id, kills, shots, hits, headshots, damage });
 const ROWS = [
@@ -298,11 +339,17 @@ test('reduced motion: SUMMARY is complete and still from the first frame, silent
     assert.equal(count(sounds, 'tick') + count(sounds, 'complete'), 0);
     assert.deepEqual(panelShown(q), ['summary']);
   });
-  // The sheet agrees: under reduced motion nothing of the report is hidden or animated.
-  const sheet = css('client/src/ui/shell/report.css');
-  const reduce = sheet.slice(sheet.indexOf('prefers-reduced-motion'));
-  assert.match(reduce, /\.sh-rp\.is-playing \.sh-rp__beat:not\(\.is-in\)\s*\{[^}]*opacity:\s*1/);
-  assert.match(reduce, /\.sh-rp\.is-entering[\s\S]*animation:\s*none/);
+  // The sheet agrees, judged on a playing report stood in its entrance state: under the
+  // reduced-motion block (sliced after the base sheet) a not-yet-landed beat is never hidden
+  // and the entering report does not animate (the @media condition above is the kept pin).
+  await withPost({}, async ({ q }) => {
+    const box = q('.sh-rp');
+    const beat = [...box.querySelectorAll('.sh-rp__beat')].find((b) => !b.classList.contains('is-in'));
+    assert.ok(beat, 'a beat not yet landed');
+    const reduced = mediaRules(reportText, '@media (prefers-reduced-motion: reduce)');
+    assert.equal(cssOn(reduced, beat, 'opacity'), '1', 'under reduced motion nothing of the report is hidden');
+    assert.equal(cssOn(reduced, box, 'animation'), 'none', 'and nothing of the report is animated');
+  });
 });
 
 test('the tabs: a click, Left / Right (the d-pad), PageUp / PageDown (the bumpers); never a held key, a movement key or one inside the guard', opts, async () => {
@@ -382,21 +429,31 @@ test('WEAPONS: one row per weapon used, with its engine render; the knife has no
 // the player's own included, is one height unless a name itself must wrap.
 test('SCOREBOARD: rows of one height on both teams\' boards, a full 12-player match too; one long table (FFA) is dense', opts, async () => {
   const many = (n, mode) => Array.from({ length: n }, (_, i) => ({ ...ROWS[i % ROWS.length], id: i + 1, name: i === 0 ? 'Vik' : `Op${i}`, team: mode === 'ffa' ? TEAM.NONE : i % 2 ? TEAM.BRAVO : TEAM.ALPHA }));
+  // The row heights, judged on the built rows: your own row (YOU under its name) is at the
+  // plain rows' height at least, in a dense table as in a full one, and a dense row is shorter.
+  const rowHeights = [];
+  const boardRows = (q) => {
+    const rows = [...q('.sh-rp__boards').querySelectorAll('.sh-pb__row')];
+    const plain = rows.find((r) => !r.classList.contains('is-you'));
+    const own = rows.find((r) => r.classList.contains('is-you'));
+    assert.ok(plain && own, 'a plain row and your own row are built');
+    const h = cssOn(REPORT_RULES, plain, 'height');
+    assert.match(h, /^calc\(/, 'a row height');
+    rowHeights.push(h);
+    assert.equal(cssOn(REPORT_RULES, own, 'min-height'), h, 'the own row: the others\' height at least');
+    const mark = own.querySelector('.sh-pb__mark');
+    assert.ok(mark, 'YOU under the name');
+    assert.equal(cssOn(REPORT_RULES, mark, 'line-height'), 'var(--bl-leading-title)', 'YOU fits the row (the title leading, 1)');
+  };
   await withPost({ result: resultOf(many(12, 'tdm')), reduced: true }, async ({ q }) => {
     assert.equal(q('.sh-rp__boards').classList.contains('is-dense'), false, '12 players, six a side: not dense');
+    boardRows(q);
   });
   await withPost({ result: resultOf(many(9, 'ffa'), { mode: 'ffa', teamScores: [0, 0], winnerTeam: 0 }), reduced: true }, async ({ q }) => {
     assert.equal(q('.sh-rp__boards').classList.contains('is-dense'), true, 'one table of nine: dense');
+    boardRows(q);
   });
-  const r = readFileSync(new URL('../client/src/ui/shell/report.css', import.meta.url), 'utf8');
-  // Every block whose own selector line is exactly `sel`, together.
-  const block = (sel) => [...r.matchAll(new RegExp(`(^|\\n)${sel.replace(/[.[\]]/g, '\\$&')} \\{([^}]*)\\}`, 'g'))].map((m) => m[2]).join('\n');
-  const rowH = /height: (calc\([^;]*\));/.exec(block('.sh-pb__row'))?.[1];
-  assert.ok(rowH, 'a row height');
-  assert.match(block('.sh-rp__boards .sh-pb__row.is-you'), new RegExp(`min-height: ${rowH.replace(/[()*]/g, '\\$&')};`), 'the own row: the others\' height at least');
-  const denseH = /height: (calc\([^;]*\));/.exec(block('.sh-rp__boards.is-dense .sh-pb__row'))?.[1];
-  assert.match(block('.sh-rp__boards.is-dense .sh-pb__row.is-you'), new RegExp(`min-height: ${denseH.replace(/[()*]/g, '\\$&')};`), 'and a dense table\'s');
-  assert.match(block('.sh-pb__row.is-you .sh-pb__mark'), /line-height: var\(--bl-leading-title\);/, 'YOU under the name fits the row (the title leading, 1): name and mark within 34 u');
+  assert.ok(rowHeights[1] && rowHeights[1] !== rowHeights[0], `a dense table's rows are shorter (${rowHeights.join(' vs ')})`);
 });
 
 test('SCOREBOARD: the two teams with a damage column; the SCOREBOARD button shows that tab; the XP breakdown stands over the report and Esc brings the report back', opts, async () => {
@@ -440,21 +497,24 @@ test('narrow window or phone: the report is the section under the buttons with t
     assert.equal(screen.tab(), 'board');
     dom.tap(q('.sh-post__xp'));
     assert.equal(q('.sh-post__report').hidden, false);
+    // The sheet's narrow layouts, judged on the built report stood in them (each @media block
+    // sliced after the base sheet; block() asserts the condition header itself, the kept pin):
+    // in the flow under the buttons, and never covered by the open breakdown there.
+    const report = q('.sh-post__report');
+    assert.equal(screen.el.classList.contains('is-xp'), true, 'the breakdown is open over the report');
+    const narrowRules = mediaRules(postText, '@media (max-width: 999px)');
+    assert.equal(cssOn(narrowRules, report, 'position'), 'relative', 'in the flow under the buttons');
+    assert.equal(cssOn(narrowRules, report, 'visibility'), 'visible', 'never covered there');
+    const wideRules = mediaRules(postText, '@media (orientation: landscape) and (max-height: 540px) and (min-width: 1000px)');
+    assert.equal(cssOn(wideRules, report, 'position'), 'relative', 'a short wide window: under the buttons too');
   });
   // The screen never gates on the window's width: the only media query it asks is reduced motion
   // (the layout is the sheet's alone).
   assert.ok(queries.length > 0, 'the screen asks about reduced motion');
   assert.ok(queries.every((q) => /prefers-reduced-motion/.test(q)), `no narrow-width gate in the script: ${queries.join(', ')}`);
-  // The sheet: below 1000 px wide (and on a phone on its side) the report is in the column's flow,
-  // and nothing hides it there; the breakdown does not cover it.
-  const sheet = css('client/src/ui/shell/postmatch.css');
-  const narrow = sheet.slice(sheet.indexOf('@media (max-width: 999px)'));
-  const block = narrow.slice(0, narrow.indexOf('@media', 10));
-  assert.match(block, /\.sh-post__report[^{]*\{[^}]*position:\s*relative/, 'in the flow under the buttons');
-  assert.match(block, /\.sh-post\.is-xp \.sh-post__report\s*\{[^}]*visibility:\s*visible/, 'never covered there');
-  assert.doesNotMatch(sheet, /sh-post__report[^{]*\{[^}]*display:\s*none/, 'never display: none');
-  const landscape = sheet.slice(sheet.indexOf('@media (orientation: landscape) and (max-height: 540px) and (min-width: 1000px)'));
-  assert.match(landscape, /\.sh-post__report[^{]*\{[^}]*position:\s*relative/, 'a short wide window: under the buttons too');
+  // Kept as a pin: never display: none anywhere in the sheet — a whole-sheet absence no built
+  // element in one width/state can judge (a rule for another width or state would pass unseen).
+  assert.doesNotMatch(postText, /sh-post__report[^{]*\{[^}]*display:\s*none/, 'never display: none');
 });
 
 test('a fresh input skips the entrance to its end (not in its first moments); a result that comes late starts it then', opts, async () => {
@@ -491,11 +551,17 @@ test('a long WEAPONS list (nine weapons) gets dense rows; beside the column the 
     dom.pad('ArrowRight');
     assert.equal(q('.sh-rp__weapons').querySelectorAll('.sh-rp__wrow[data-weapon]').length, 9);
     assert.equal(q('.sh-rp__wlist').classList.contains('is-dense'), true);
+    // The sheet bounds, judged on the built panels and rows: beside the column the long tabs
+    // scroll inside the height left, never past the screen; a dense list's rows are 40 u.
+    for (const sel of ['.sh-rp__weapons', '.sh-rp__board']) {
+      const el = q(sel);
+      assert.ok(el, `${sel} is built`);
+      assert.match(cssOn(REPORT_RULES, el, 'max-height'), /^calc\(100vh/, `${sel}: scrolls inside the screen`);
+      assert.equal(cssOn(REPORT_RULES, el, 'overflow-y'), 'auto', `${sel}: inside, never past it`);
+    }
+    assert.equal(cssOn(REPORT_RULES, q('.sh-rp__wlist.is-dense .sh-rp__wrow[data-weapon]'), 'min-height'), 'calc(40 * var(--u))', 'a long weapons list: rows of 40 u');
   });
   await withPost({}, async ({ q }) => assert.equal(q('.sh-rp__wlist').classList.contains('is-dense'), false, 'three weapons: full rows'));
-  const sheet = css('client/src/ui/shell/report.css');
-  assert.match(sheet, /\.sh-rp__weapons,\s*\.sh-rp__board\s*\{[^}]*max-height:\s*calc\(100vh[^}]*overflow-y:\s*auto/);
-  assert.match(sheet, /\.sh-rp__wlist\.is-dense \.sh-rp__wrow\s*\{[^}]*min-height:\s*calc\(40 \* var\(--u\)\)/);
   // The shell fetches the chunk while a match loads (screens are built on first use, so the screen cannot).
   await withShell(({ go }) => go('loading'));
   await new Promise((r) => setTimeout(r, 20));
@@ -506,6 +572,10 @@ test('a long WEAPONS list (nine weapons) gets dense rows; beside the column the 
 });
 
 test('report sheet: no blur, clip-path or inset shadow; motion by transform and opacity; four type sizes', () => {
+  // Kept as pins: whole-sheet censuses — no banned property in ANY rule, transitions only ever
+  // opacity/transform/color/none, keyframes never a layout property, and exactly these font
+  // sizes anywhere. A cascaded read judges only the elements stood in it, never rules for
+  // elements not built, so no Node seam can judge these.
   const sheet = css('client/src/ui/shell/report.css');
   for (const m of sheet.matchAll(/([^{}]+)\{([^{}]*)\}/g)) {
     const [, sel, body] = m;
