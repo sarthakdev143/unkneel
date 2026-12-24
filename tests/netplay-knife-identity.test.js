@@ -106,6 +106,11 @@
 // knife's own) again; rewritten with KNIFE_GOLDEN=write, every stream hash and every event came
 // out as before (leaf-diff: buildId and the melee numbers alone — the run's quick swings miss,
 // and the slash, stab and back-stab hits keep their numbers).
+// 2026-12-24 (PROTOCOL 46, DS332 hit.nominal): `buildId` and `serverEvents` again, and `nominal`
+// on the four `hit` events (55, 55, 150, 150); rewritten with KNIFE_GOLDEN=write, the sent, aim,
+// pred, server, local and cam streams, the melee numbers and every other event came out as before
+// (leaf-diff: buildId, digest.serverEvents and events[9,11,14,17].nominal alone; the cam kept
+// as main's snapshot).
 import { test, before } from 'node:test';
 import assert from 'node:assert/strict';
 import { createHash } from 'node:crypto';

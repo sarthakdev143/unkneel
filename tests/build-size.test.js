@@ -366,17 +366,20 @@ test('the knife\'s choreography is lazy: the knife (view/knifeArc.js), a chunk t
   assert.doesNotMatch(html, /href="[^"]*\/knifeArc-[\w-]+\.js"/, 'index.html preloads neither');
 });
 
-test('the frag model is lazy: models/weapons/frag.js is a chunk of its own, in the total, not in the first load', async () => {
+test('the frag model is lazy: models/weapons/frag.js ships in the total\'s grouped weapon-models chunk, not in the first load', async () => {
   // The weapon-model registry reaches frag.js only through its lazy glob; flash.js and smoke.js
   // import the shared fuze leaf (models/weapons/fuze.js), not frag.js, so no static edge from a
-  // first-load chunk (the registry included) pulls the frag model in.
+  // first-load chunk (the registry included) pulls the frag model in. Vite groups every lazy
+  // weapon model into the one named weapon-models chunk (vite.config.js codeSplitting), so frag
+  // has no chunk of its own: the grouped chunk is what must stay out of the first load.
   const chunk = (files, name) => files.some((f) => new RegExp(`[\\\\/]${name}-[\\w-]+\\.js$`).test(f));
   const first = await reachable(DIST, { firstLoad: true });
   const all = await initialAssets();
   assert.equal(chunk(first, 'frag'), false, 'frag: not in the first load');
-  assert.equal(chunk(all, 'frag'), true, 'frag: a chunk of its own, in the total');
+  assert.equal(chunk(first, 'weapon-models'), false, 'weapon-models: not in the first load');
+  assert.equal(chunk(all, 'weapon-models'), true, 'weapon-models: in the total (frag rides in this grouped chunk)');
   const html = await readFile(join(DIST, 'index.html'), 'utf8');
-  assert.doesNotMatch(html, /href="[^"]*\/frag-[\w-]+\.js"/, 'index.html does not preload it');
+  assert.doesNotMatch(html, /href="[^"]*\/(?:frag|weapon-models)-[\w-]+\.js"/, 'index.html does not preload it');
 });
 
 test('CrazyGames\' features are lazy: the game subsystem import()s them on a CrazyGames page only (CONTRACT 9.14)', async () => {
