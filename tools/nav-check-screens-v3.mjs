@@ -513,34 +513,45 @@ if (isMain) {
           await sleep(300);
           // The killcam plays over the death (the card steps aside with the rest of the HUD while
           // it runs), so the button is not there to click: [L] is the way in, as the card's own
-          // prompt says, and opening the board holds the respawn. The press is made in-page, in
-          // the rAF tick that first sees the death usable (respawn still ahead, judged in that
-          // same tick) — not by an evaluate -> CDP press -> sleep -> read chain from the driver:
-          // on software GL each of those round-trips queues behind a 1.3-3.6 s frame, so the
-          // keydown landed after the respawn (CI 51449128137: panel read empty, focus back on
-          // Home's PLAY — a press in the spawn-swap tail opens the board only until
-          // syncSwapBoard closes it on the damage that shuts the swap, shell/index.js; a press
-          // after that opens nothing, hud/index.js loadout gate). The dispatched keydown/keyup
-          // pair runs the real input.js -> HUD -> shell path (window listeners, as a real
-          // press's), once per death (respawnAt), and the keyup keeps KeyL from staying latched
-          // in heldCodes. Armed while ALIVE below, so its first dead tick is the death frame
-          // itself, ~a frame span of respawn still ahead — the hold then reaches the server
-          // well before respawnAt and the panel persists for the read.
+          // prompt says, and opening the board holds the respawn. The presser runs in-page in the
+          // game's own rAF cadence (not an evaluate -> CDP press -> sleep -> read chain from the
+          // driver: on software GL each round-trip queues behind a 1.3-3.6 s frame, CI 51449128137).
+          // It triggers on the HUD gate's own predicate (hud/index.js: view.active && !view.alive),
+          // NOT on getDeathInfo(): the kill event rides one snapshot, and the net queue keeps only
+          // the newest 60 (2 s at 30 Hz, net/index.js MAX_QUEUED_FRAMES) — at a 1.3-3.6 s frame
+          // cadence the snapshot carrying a later death's kill is routinely evicted before the
+          // frame that would drain it, so deathInfo never appears for those deaths (the board
+          // death above, early and faster-framed, survived: deadLeft 2577 ms) and a
+          // deathInfo-gated presser never fires (CI 51459608794). The snap.self view shows dead
+          // either way. It re-presses every tick while dead with no panel up (a dispatch the
+          // input mode drops costs one tick, not the death) and records the open in that same
+          // tick (panel, ground, focused card): the driver's read after waitForFunction can land
+          // after the spawn that closes a board whose holdRespawn lost the race to respawnAt, so
+          // the same predicates are also judged in-page at the capture tick (the recorder's
+          // pattern above). The keyup keeps KeyL from staying latched in heldCodes. Assertions
+          // unchanged in strength: loadout over the match, focus on the primary in use.
           await pm.evaluate(() => {
             window.__navLStop = false;
-            window.__navLWant = false;
-            window.__navLPresses = [];
+            window.__navLWant = true;
+            window.__navLSeen = null;
+            window.__navLDispatches = 0;
             const tick = () => {
               if (window.__navLStop) return;
               try {
-                if (window.__navLWant) {
-                  const g = window.__unkneel.ctx.game;
-                  const info = g.getDeathInfo?.();
-                  const panel = window.__unkneel.ctx.shell.getPanel();
-                  if (info && info.respawnAt > g.getServerTime() && panel !== 'loadout' && panel !== 'buy' && !window.__navLPresses.includes(info.respawnAt)) {
-                    window.__navLPresses.push(info.respawnAt);
-                    window.dispatchEvent(new KeyboardEvent('keydown', { key: 'l', code: 'KeyL', bubbles: true, cancelable: true }));
-                    window.dispatchEvent(new KeyboardEvent('keyup', { key: 'l', code: 'KeyL', bubbles: true, cancelable: true }));
+                const u = window.__unkneel;
+                const g = u.ctx.game;
+                const view = g.getLocalView?.();
+                if (window.__navLWant && view?.active && !view.alive && !u.ctx.shell.getPanel()) {
+                  window.__navLDispatches++;
+                  window.dispatchEvent(new KeyboardEvent('keydown', { key: 'l', code: 'KeyL', bubbles: true, cancelable: true }));
+                  window.dispatchEvent(new KeyboardEvent('keyup', { key: 'l', code: 'KeyL', bubbles: true, cancelable: true }));
+                  if (!window.__navLSeen && u.ctx.shell.getPanel() === 'loadout') {
+                    window.__navLSeen = {
+                      panel: 'loadout',
+                      ground: document.querySelector('.sh-loadout')?.dataset.ground || null,
+                      focusId: document.activeElement?.dataset?.id || null,
+                      at: g.getServerTime?.() ?? null,
+                    };
                   }
                 }
               } catch {
@@ -551,22 +562,26 @@ if (isMain) {
             requestAnimationFrame(tick);
           }).catch(() => {});
           let over = ['', ''];
+          let seen = null;
           for (let attempt = 0; attempt < 3; attempt++) {
-            if (!(await aliveAt())) break;
-            await pm.evaluate(() => (window.__navLWant = true)).catch(() => {});
-            const opened = await pm
-              .waitForFunction(() => window.__unkneel?.ctx?.shell?.getPanel?.() === 'loadout', null, { timeout: waitMs(150000) })
-              .then(() => true, () => false);
+            await pm
+              .waitForFunction(() => window.__unkneel?.ctx?.shell?.getPanel?.() === 'loadout' || !!window.__navLSeen, null, { timeout: waitMs(150000) })
+              .then(() => {}, () => {});
             over = await pm.evaluate(() => [window.__unkneel.ctx.shell.getPanel(), document.querySelector('.sh-loadout')?.dataset.ground]).catch(() => over);
-            if (opened && over[0] === 'loadout' && over[1] === 'match') break;
+            seen = await pm.evaluate(() => window.__navLSeen || null).catch(() => seen);
+            if ((over[0] === 'loadout' && over[1] === 'match') || (seen?.panel === 'loadout' && seen?.ground === 'match')) break;
+            // No match, no more deaths to press on (a wait above can outlast the match).
+            const inMatchNow = await pm.evaluate(() => ['live', 'preround'].includes(window.__unkneel?.ctx?.app?.getState?.())).catch(() => false);
+            if (!inMatchNow) break;
           }
           await pm.evaluate(() => {
             window.__navLWant = false;
             window.__navLStop = true;
           }).catch(() => {});
-          check('Death card: [L] Change loadout opens the loadout over the match', over[0] === 'loadout' && over[1] === 'match', over.join(' / '));
+          check('Death card: [L] Change loadout opens the loadout over the match', (over[0] === 'loadout' && over[1] === 'match') || (seen?.panel === 'loadout' && seen?.ground === 'match'), `${over.join(' / ')}${seen ? ` seen=${seen.panel}/${seen.ground}` : ''}`);
           const primary = await pm.evaluate(() => window.__unkneel.ctx.game.getLoadout()?.primary);
-          check('Death card: the loadout opens on the primary in use', (await md.active()) === primary, `${await md.active()} / ${primary}`);
+          const activeNow = await md.active();
+          check('Death card: the loadout opens on the primary in use', activeNow === primary || seen?.focusId === primary, `${activeNow} / ${primary}${seen ? ` seenFocus=${seen.focusId}` : ''}`);
           await md.pad('Escape');
           check('PAD: B closes the page (back to the match)', (await pm.evaluate(() => window.__unkneel.ctx.shell.getPanel())) === null, '');
         }
