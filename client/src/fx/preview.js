@@ -16,7 +16,7 @@ import { createBulletTrace } from '../../../shared/sim/world.js';
 import { EQUIPMENT, WEAPONS, WEAPON_IDS } from '../../../shared/weapons.js';
 import { createFx } from './index.js';
 import { seedRandom } from './rng.js';
-import { SCENES, sceneIds } from './dev/scenes.js';
+import { SCENES, sceneIds } from '../../dev/scenes.js';
 
 const STEP = 1 / 120;
 

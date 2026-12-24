@@ -1,6 +1,6 @@
 // The knife (CONTRACT 9.8 "The knife's motion"): an arm cutting through space, with no sudden
 // push. The whole first-person rig and the camera's feel run headless on the real sim
-// (view/dev/knifeTrace.js), drawn at 960 frames a second, for the three ways the owner uses the
+// (tests/support/knifeTrace.js), drawn at 960 frames a second, for the three ways the owner uses the
 // knife: one left click, left click held (the chain), and right click (the heavy stab); plus a
 // kill, V with the knife in the hands, a second slash begun while the knife goes home, and a hit
 // the server confirms late.
@@ -28,7 +28,7 @@ import assert from 'node:assert/strict';
 import * as THREE from 'three';
 import { MELEE_KIND } from '../shared/constants.js';
 import { meleeParams } from '../shared/weapons.js';
-import { traceKnife, knifeMetrics, cameraOnHit } from '../client/src/view/dev/knifeTrace.js';
+import { traceKnife, knifeMetrics, cameraOnHit } from './support/knifeTrace.js';
 import { knifeStyle, KNIFE_NEW, newKnife, setNewKnife } from '../client/src/core/knifeStyle.js';
 import { createViewmodel } from '../client/src/view/index.js';
 import { ARC_FOREHAND, ARC_BACKHAND, ARC_STAB, evalArc, arcTrackTime, ARC_TAIL, ARC_WAIT } from '../client/src/view/knifeArc.js';
