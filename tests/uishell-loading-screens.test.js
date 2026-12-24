@@ -21,6 +21,22 @@ const chainOf = (...steps) =>
     const [tag, ...classes] = s.split('.');
     return { tag: tag || 'div', classes };
   });
+/** Ancestor chain (root first) of a built element, as cssCascade nodes (data-* attrs included). */
+function chainOfEl(el) {
+  const chain = [];
+  for (let n = el; n; n = n.parentElement) {
+    const attrs = {};
+    for (const [k, v] of Object.entries(n.dataset || {})) attrs[`data-${k.replace(/[A-Z]/g, (c) => `-${c.toLowerCase()}`)}`] = v;
+    chain.unshift({ tag: n.tagName, classes: (n.className || '').split(/\s+/).filter(Boolean), attrs });
+  }
+  return chain;
+}
+// Declaration pins a built element's (or a real ancestor chain's) cascaded value can judge are
+// driven through cssCascade (the DS339 pattern): the loading fill/glint are read off the built
+// screen, the board and death card off HUD_RULES in load order. What stays a text pin says so
+// where it stands: ::before rules (the helper never matches pseudo-elements), the @keyframes
+// body (the parser skips @ blocks), and whole-sheet absence censuses (a cascaded read judges
+// only the elements stood in it, never rules for elements not built).
 
 const opts = canStubCss ? {} : { skip: 'node:module registerHooks is not available in this Node version' };
 const css = (rel) => readFileSync(new URL(`../${rel}`, import.meta.url), 'utf8').replace(/\/\*[\s\S]*?\*\//g, '');
@@ -160,15 +176,18 @@ test('loading v4: the map big, one rules line, "YOU ARE CROWN" in its colour, a 
     assert.ok(brand, 'the logo');
     assert.deepEqual(brand.querySelectorAll('img').map((i) => i.getAttribute('src')), ['./brand/logo-mark.svg', './brand/wordmark.svg']);
     assert.ok(q('.sh-loading__glint'), 'a glint runs along the line');
+    // The sheet values on the built screen (inline scaleX from the script stands over the fill's):
+    const loadingRules = parseSheet(css('client/src/ui/shell/loading.css'));
+    assert.equal(computed(loadingRules, chainOfEl(fill), 'transform'), 'scaleX(0)', 'the line fills by transform');
+    assert.match(computed(loadingRules, chainOfEl(q('.sh-loading__glint')), 'animation'), /infinite/, 'the glint never stops (a CSS animation: the browser runs it)');
     screen.dispose();
   } finally {
     delete globalThis.localStorage;
     dom.restore();
   }
+  // Kept as pins: whole-sheet absences, and the @keyframes body the cascade parser skips (above).
   const sheet = css('client/src/ui/shell/loading.css');
   assert.doesNotMatch(sheet, /backdrop-filter|--bl-color-(accent|tile|cta)\b/);
-  assert.match(rule(sheet, '.sh-loading__fill'), /transform:\s*scaleX\(0\)/, 'the line fills by transform');
-  assert.match(rule(sheet, '.sh-loading__glint'), /animation:[^;]*infinite/, 'the glint never stops (a CSS animation: the browser runs it)');
   assert.match(sheet, /@keyframes sh-loading-glint\s*\{[^}]*transform:\s*translateX/);
 });
 
@@ -210,10 +229,16 @@ test('loading line: the reset is committed before the line is sent on (it moves 
 
 test('scoreboard v3: one even scrim over the match, the rest of the HUD steps back, your row has the one brass tick', opts, async () => {
   const sheet = css('client/src/ui/hud/hudBoard.css');
-  assert.match(rule(sheet, '.hud-board'), /background:\s*rgba\(7, 8, 9, 0\.74\)/);
-  assert.doesNotMatch(rule(sheet, '.hud-board__panel'), /background|box-shadow/, 'no plate');
+  // The cascaded values on the real ancestor chain (HUD_RULES, every HUD sheet in load order):
+  const board = chainOf('div.hud-root.is-board', 'div.hud-fade', 'div.hud-board.is-on');
+  const panel = [...board, { tag: 'div', classes: ['hud-board__panel'] }];
+  assert.equal(computed(HUD_RULES, board, 'background'), 'rgba(7, 8, 9, 0.74)', 'one even scrim');
+  assert.equal(computed(HUD_RULES, panel, 'background'), '', 'no plate: no background reaches the panel');
+  assert.equal(computed(HUD_RULES, panel, 'box-shadow'), '', 'and no plate shadow');
+  assert.equal(computed(HUD_RULES, [...panel, { tag: 'div', classes: ['hud-board__teamscore'] }], 'display'), 'none', 'the totals are said once, in the score line');
+  // Kept as a pin: the tick is a ::before, and cssCascade never matches pseudo-elements (it would
+  // read the row's own background instead), so no cascaded read can judge the tick's colour.
   assert.match(rule(sheet, '.hud-board__row.is-self::before'), /background:\s*var\(--hud-accent\)/);
-  assert.match(rule(sheet, '.hud-board__teamscore'), /display:\s*none/, 'the totals are said once, in the score line');
   // The touch layer (its scoreboard button lets a finger put the board away) is not in the layer that steps back.
   const dom = installDom();
   try {
@@ -242,6 +267,7 @@ test('scoreboard v3: one even scrim over the match, the rest of the HUD steps ba
   } finally {
     dom.restore();
   }
+  // Kept as pins: whole-sheet censuses (above) — no built element judges another selector's radius.
   assert.doesNotMatch(sheet, /backdrop-filter/);
   for (const m of sheet.matchAll(/border-radius:\s*([^;]+);/g)) assert.equal(m[1].trim(), '0', 'no rounded plates');
 });
@@ -282,14 +308,16 @@ test('death card v3: the chat stays above the death scrim (the log and the field
 });
 
 test('death card v3: no plate, a low scrim rising from the foot, three columns over a hairline', () => {
-  const sheet = css('client/src/ui/hud/hudPanels.css');
-  assert.match(rule(sheet, '.hud-death'), /inset:\s*0/);
-  assert.match(rule(sheet, '.hud-death'), /linear-gradient\(0deg, rgba\(7, 8, 9, 0\.88\) 0%, rgba\(7, 8, 9, 0\.62\) 22%, rgba\(7, 8, 9, 0\) 46%\)/);
-  const panel = rule(sheet, '.hud-death__panel');
-  assert.match(panel, /background:\s*none/);
-  assert.match(panel, /grid-template-areas:\s*'who hp spawn' 'foot foot foot'/);
-  assert.match(rule(sheet, '.hud-death__foot'), /border-top:\s*1px solid/);
-  assert.match(rule(sheet, '.hud-death__name'), /color:\s*var\(--hud-foe\)/, 'the killer is the one colour');
+  // The cascaded values on the real ancestor chain (HUD_RULES in load order, as above):
+  const death = chainOf('div.hud-root.is-dead', 'div.hud-fade', 'div.hud-death.is-on');
+  const panelChain = [...death, { tag: 'div', classes: ['hud-death__panel'] }];
+  assert.equal(computed(HUD_RULES, death, 'inset'), '0');
+  assert.equal(computed(HUD_RULES, death, 'background'), 'linear-gradient(0deg, rgba(7, 8, 9, 0.88) 0%, rgba(7, 8, 9, 0.62) 22%, rgba(7, 8, 9, 0) 46%)', 'a low scrim rising from the foot');
+  assert.equal(computed(HUD_RULES, panelChain, 'background'), 'none', 'no plate behind the card');
+  assert.equal(computed(HUD_RULES, panelChain, 'grid-template-areas'), `'who hp spawn' 'foot foot foot'`, 'three columns over a hairline');
+  assert.match(computed(HUD_RULES, [...panelChain, { tag: 'div', classes: ['hud-death__foot'] }], 'border-top'), /^1px solid\b/, 'the hairline under the columns');
+  assert.equal(computed(HUD_RULES, [...panelChain, { tag: 'div', classes: ['hud-death__who'] }, { tag: 'div', classes: ['hud-death__name'] }], 'color'), 'var(--hud-foe)', 'the killer is the one colour');
+  // Kept as a pin: the bracket is a ::before, which the cascade helper never matches (above).
   const hud = css('client/src/ui/hud/hud.css');
   assert.match(rule(hud, '.hud-key::before'), /content:\s*'\['/, '[L] Change loadout: every HUD key in brackets');
 });
