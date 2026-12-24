@@ -479,6 +479,14 @@ try {
           if (stopAtLine && last && def && last.alive && !last.downed && !last.reloading && last.reserve > 0 && last.mag > 0 && last.mag <= def.magSize * 0.6) {
             return { ok: true, why: 'the magazine is at the Reload line' };
           }
+          // At the match cap the Reload prompt cannot show however long the line holds (guideSteps caps
+          // shows; a prompt hidden undone by a death may show again and spend the cap, as Ads did in
+          // 51574571509): the magazine at the line is this step's assertion and step 5's tap proves the
+          // reload itself, the same waiver step() gives a capped prompt. Waiting out the budget would
+          // only burn it on a line that cannot come.
+          if (!stopAtLine && shown.length >= MAX_PER_MATCH && last && def && last.alive && !last.downed && !last.reloading && last.reserve > 0 && last.mag > 0 && last.mag <= def.magSize * 0.6) {
+            return { ok: true, why: `the cap is spent (${shown.length}/${MAX_PER_MATCH} shown), the magazine at the Reload line` };
+          }
           // Fire only while the magazine is above the line (or not yet readable as a gun): at or
           // under it, hold fire off and let the prompt come (see above). Dead or downed, fire is
           // off: their buttons are masked, and a held trigger would spend the respawn's first
