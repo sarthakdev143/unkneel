@@ -3018,14 +3018,12 @@ test('A5: with touch the kill feed keeps three rows, under the top-right buttons
   const plain = harness();
   plain.frames(1);
   assert.equal(plain.el('hud-feed').querySelectorAll('.hud-feed__row').length, 6, 'without touch: six, as before');
-  const touchCss = hudCss('hudTouch.css');
-  const rule = touchCss.match(/\.hud-root\.is-touch \.hud-feed\s*\{([^}]*)\}/);
-  assert.ok(rule, 'a touch layout rule for the feed');
+  const touchRules = hudSheetRules('hudTouch.css');
   // The scoreboard and pause buttons: 44 px rings (the floor the size setting only grows past),
   // centred 28 px from the top.
-  assert.match(rule[1], /top:\s*calc\(28px \+ max\(22px, 20px \* var\(--touch-scale, 1\)\) \+ \d+px\)/);
+  assert.match(cssOn(touchRules, feed, 'top'), /^calc\(28px \+ max\(22px, 20px \* var\(--touch-scale, 1\)\) \+ \d+px\)$/, 'a touch layout rule for the feed');
   // The right-edge column (knife, grenades) keeps clear of the feed by its ring radius at 96%.
-  assert.match(rule[1], /right:\s*calc\(4% \+ max\(22px, 20px \* var\(--touch-scale, 1\)\) \+ \d+px\)/);
+  assert.match(cssOn(touchRules, feed, 'right'), /^calc\(4% \+ max\(22px, 20px \* var\(--touch-scale, 1\)\) \+ \d+px\)$/);
   touch.ok();
   plain.ok();
 });
@@ -3072,8 +3070,9 @@ test('A8 (v4): the controls card shows in the pre-round of a player\'s first thr
     h.hud.onMatchStart(h.game.match, mapDef);
     h.frames(1);
     assert.ok(!h.has('hud-intro', 'is-on'), 'from the fourth match on, never');
-    const css = hudCss('hudStatus.css');
-    assert.match(css, /\.hud-intro\s*\{[^}]*left:\s*0;[^}]*bottom:\s*calc\(var\(--hud-px\) \* \d+\)/, 'small, at the bottom left');
+    const introRules = hudSheetRules('hudStatus.css');
+    assert.equal(cssOn(introRules, h.el('hud-intro'), 'left'), '0', 'small, at the bottom left');
+    assert.match(cssOn(introRules, h.el('hud-intro'), 'bottom'), /^calc\(var\(--hud-px\) \* \d+\)$/);
     h.ok();
   } finally {
     delete globalThis.localStorage;
@@ -3474,9 +3473,12 @@ test('A8: a gamepad in the first three matches gets the pad list, not the keys; 
     assert.ok(h.has('hud-intro', 'is-on') && h.has('hud-intro', 'is-pad') && !h.has('hud-intro', 'is-touch'), 'gamepad again: pad list again');
     assert.ok(rows.every((r) => !r.classList.contains('is-hidden')), 'pad rows shown again for a gamepad');
     // The sheet mirrors the touch rules: pad hides the keyboard list, non-pad hides the pad list.
-    const css = hudCss('hudStatus.css');
-    assert.match(css, /\.hud-intro\.is-pad \.hud-intro__keys:not\(\.hud-intro__pad\)[^}]*display:\s*none/, 'is-pad hides the keyboard list');
-    assert.match(css, /\.hud-intro:not\(\.is-pad\) \.hud-intro__pad[^}]*display:\s*none/, 'non-pad hides the pad list');
+    // (The last device above is gamepad, so the card stands in is-pad here; kbm flips it back.)
+    const introRules = hudSheetRules('hudStatus.css');
+    assert.equal(cssOn(introRules, h.el('hud-intro__keys'), 'display'), 'none', 'is-pad hides the keyboard list');
+    device = 'kbm';
+    h.frames(1);
+    assert.equal(cssOn(introRules, pad, 'display'), 'none', 'non-pad hides the pad list');
     h.ok();
   } finally {
     delete globalThis.localStorage;
@@ -3512,11 +3514,15 @@ test('A8: past three matches means never (and so does the old one-time flag), an
   }
 });
 
-test('A8: the card is cinematic minimal: a hairline and tracked type, no glass', () => {
-  const css = hudCss('hudStatus.css');
-  assert.ok(/\.hud-intro\s*\{/.test(css), 'the card has its rule');
-  assert.equal(/backdrop-filter/.test(css), false);
-  assert.match(css, /\.hud-intro__rule\s*\{[^}]*height:\s*(var\(--hud-line\)|1px)/);
+test('A8: the card is cinematic minimal: a hairline and tracked type, no glass', opts, () => {
+  const h = harness();
+  assert.ok(h.el('hud-intro'), 'the card is built');
+  // Kept as a pin: sheet-wide absence of glass is a census, not a value on the card element.
+  assert.equal(/backdrop-filter/.test(hudCss('hudStatus.css')), false);
+  const ruleEl = h.el('hud-intro__rule');
+  assert.ok(ruleEl, 'the hairline is built');
+  assert.match(cssOn(hudSheetRules('hudStatus.css'), ruleEl, 'height'), /^(var\(--hud-line\)|1px)$/);
+  h.ok();
 });
 
 // ------------------------------------------------- the premium HUD (phase 1) ---
@@ -3572,53 +3578,70 @@ test('weapon selector: the silhouette leads the name on each card, the counts re
   h.ok();
 });
 
-test('the clean HUD look: its own palette, no plates, no key caps, corner shading, brass for warnings only', () => {
-  const root = hudRule('hud.css', '.hud-root');
-  assert.match(root, /--hud-accent:\s*#c9a66b/, 'one muted brass accent');
-  assert.match(root, /--hud-friend:\s*#9fb6cc/, 'muted team blue');
-  assert.match(root, /--hud-foe:\s*#cf8f84/, 'muted team red');
-  assert.match(root, /--hud-shadow:\s*0 0 1px rgba\(0, 0, 0, 0\.9\), 0 1px 2px rgba\(0, 0, 0, 0\.55\)/, 'a tight dark edge, no wide halo');
-  assert.match(root, /text-shadow:\s*none/, 'nothing inherits a shadow: only static text asks for one');
-  assert.match(root, /font-family:\s*var\(--bl-font-display\)/, 'the face is the token (capitals: the HUD is set in them)');
-  assert.match(hudRule('hud.css', '.hud-score__side'), /grid-template-areas:\s*'label num'\s*'bar bar'/, 'each side: the name and the score over its line');
-  assert.match(hudRule('hud.css', '.hud-score__side--foe'), /grid-template-areas:\s*'num label'\s*'bar bar'/);
-  assert.match(hudRule('hud.css', '.hud-score__side--own .hud-score__bar > i'), /transform-origin:\s*right center/, 'your line fills toward the clock');
-  const feed = hudRule('hud.css', '.hud-feed__box');
-  assert.match(feed, /background:\s*none/, 'no plates in the kill feed');
-  assert.match(feed, /border-radius:\s*0/);
-  // A narrow window or Large: the lines stop short of the score (half width 182) and the names ellipsize.
-  assert.match(hudRule('hud.css', '.hud-feed'), /width:\s*min\(calc\(var\(--hud-px\) \* 420\), calc\(50% - var\(--hud-px\) \* 218\)\)/);
-  assert.match(hudRule('hud.css', '.hud-feed__name'), /min-width:\s*0/);
-  const scoreHalf = (2 * Number(hudRule('hud.css', '.hud-score__side').match(/width:\s*calc\(var\(--hud-px\) \* (\d+)\)/)[1]) + Number(hudRule('hud.css', '.hud-score__clock').match(/min-width:\s*calc\(var\(--hud-px\) \* (\d+)\)/)[1])) / 2;
-  assert.ok(218 - 28 >= scoreHalf, `the feed's reserve (218 - the 28 margin) covers the score's half width ${scoreHalf}`);
-  assert.match(hudRule('hud.css', '.hud-feed__name.is-self'), /color:\s*var\(--hud-text\)/, 'your own name: full ink, no colour');
-  assert.match(hudRule('hudCombat.css', '.hud-pop__total'), /color:\s*var\(--hud-text\)/, 'a quiet score popup');
-  const key = hudRule('hud.css', '.hud-key');
-  assert.match(key, /background:\s*none/, 'no key caps: the key is a quiet letter');
-  assert.match(key, /box-shadow:\s*none/);
-  for (const corner of ['tl', 'tr', 'bl', 'br']) assert.match(hudRule('hud.css', `.hud-scrim--${corner}`), /background:\s*radial-gradient\(/, `corner shading ${corner}`);
-  // Behaviour, not the loop's source text (Tier 6.1): the four corner scrims are built,
-  // and the top centre gets none (polish 5: a soft oval there read as a smudge on a bright
-  // sky; its text carries the outline instead — tests/uishell-first-session.test.js).
+test('the clean HUD look: its own palette, no plates, no key caps, corner shading, brass for warnings only', opts, () => {
   const h = harness();
   h.frames(1);
+  const rules = hudSheetRules('hud.css', 'hudCombat.css', 'hudVitals.css');
+  assert.equal(cssOn(rules, h.root, '--hud-accent'), '#c9a66b', 'one muted brass accent');
+  assert.equal(cssOn(rules, h.root, '--hud-friend'), '#9fb6cc', 'muted team blue');
+  assert.equal(cssOn(rules, h.root, '--hud-foe'), '#cf8f84', 'muted team red');
+  assert.equal(cssOn(rules, h.root, '--hud-shadow'), '0 0 1px rgba(0, 0, 0, 0.9), 0 1px 2px rgba(0, 0, 0, 0.55)', 'a tight dark edge, no wide halo');
+  assert.equal(cssOn(rules, h.root, 'text-shadow'), 'none', 'nothing inherits a shadow: only static text asks for one');
+  assert.equal(cssOn(rules, h.root, 'font-family'), 'var(--bl-font-display)', 'the face is the token (capitals: the HUD is set in them)');
+  const ownSide = h.el('hud-score').querySelectorAll('.hud-score__side--own')[0];
+  assert.ok(ownSide, 'your score side is built');
+  assert.equal(cssOn(rules, ownSide, 'grid-template-areas'), `'label num' 'bar bar'`, 'each side: the name and the score over its line');
+  assert.equal(cssOn(rules, h.el('hud-score').querySelectorAll('.hud-score__side--foe')[0], 'grid-template-areas'), `'num label' 'bar bar'`);
+  const ownBarI = ownSide.querySelectorAll('.hud-score__bar > i')[0];
+  assert.ok(ownBarI, 'your score bar fill is built');
+  assert.equal(cssOn(rules, ownBarI, 'transform-origin'), 'right center', 'your line fills toward the clock');
+  // A kill of yours: the row, its box and your name in it.
+  h.emit(EV.KILL, kill({ killerId: 1, killerName: 'Vasquez', killerRelation: 'self', victimId: 4, victimName: 'Marlow', victimRelation: 'hostile' }));
+  h.frames(1);
+  const row = h.el('hud-feed').querySelectorAll('.hud-feed__row').filter((r) => !r.classList.contains('is-free')).at(-1);
+  const box = h.dom.byClass(row, 'hud-feed__box');
+  assert.ok(box, 'the feed row box is built');
+  assert.equal(cssOn(rules, box, 'background'), 'none', 'no plates in the kill feed');
+  assert.equal(cssOn(rules, box, 'border-radius'), '0');
+  // A narrow window or Large: the lines stop short of the score (half width 182) and the names ellipsize.
+  assert.equal(cssOn(rules, h.el('hud-feed'), 'width'), 'min(calc(var(--hud-px) * 420), calc(50% - var(--hud-px) * 218))');
+  const selfName = box.querySelectorAll('.hud-feed__name')[0];
+  assert.ok(selfName.classList.contains('is-self'), 'your name wears is-self');
+  assert.equal(cssOn(rules, selfName, 'min-width'), '0');
+  const scoreHalf = (2 * Number(cssOn(rules, ownSide, 'width').match(/calc\(var\(--hud-px\) \* (\d+)\)/)[1]) + Number(cssOn(rules, h.el('hud-score__clock'), 'min-width').match(/calc\(var\(--hud-px\) \* (\d+)\)/)[1])) / 2;
+  assert.ok(218 - 28 >= scoreHalf, `the feed's reserve (218 - the 28 margin) covers the score's half width ${scoreHalf}`);
+  assert.equal(cssOn(rules, selfName, 'color'), 'var(--hud-text)', 'your own name: full ink, no colour');
+  assert.equal(cssOn(rules, h.el('hud-pop__total'), 'color'), 'var(--hud-text)', 'a quiet score popup');
+  const keyEl = h.root.querySelectorAll('.hud-key')[0];
+  assert.ok(keyEl, 'a key letter is built');
+  assert.equal(cssOn(rules, keyEl, 'background'), 'none', 'no key caps: the key is a quiet letter');
+  assert.equal(cssOn(rules, keyEl, 'box-shadow'), 'none');
+  // Behaviour, not the loop's source text (Tier 6.1): the four corner scrims are built
+  // (each standing on its radial gradient), and the top centre gets none (polish 5: a soft
+  // oval there read as a smudge on a bright sky; its text carries the outline instead —
+  // tests/uishell-first-session.test.js).
   for (const corner of ['tl', 'tr', 'bl', 'br']) {
     const el = h.el(`hud-scrim--${corner}`);
     assert.ok(el, `corner shading ${corner} is built`);
     assert.ok(el.classList.contains('hud-scrim'), `corner shading ${corner} wears the scrim class`);
+    assert.match(cssOn(rules, el, 'background'), /radial-gradient\(/, `corner shading ${corner}`);
   }
   assert.equal(h.el('hud-scrim--tc'), null, 'the top centre stands on no soft oval');
-  assert.equal(hudRule('hud.css', '.hud-scrim--tc'), null);
+  // Kept as a parsed census: an unused .hud-scrim--tc rule would do no harm behaviourally, so
+  // its absence is sheet hygiene, judged off the parsed selectors.
+  assert.equal(rules.some((r) => r.selectors.some((s) => s.includes('hud-scrim--tc'))), false);
   h.ok();
-  assert.match(hudRule('hudVitals.css', '.hud-vitals__bar'), /height:\s*var\(--hud-line\)/, 'the health line is 2 px');
+  assert.equal(cssOn(rules, h.el('hud-vitals__bar'), 'height'), 'var(--hud-line)', 'the health line is 2 px');
   // The teal of the menus is not in the HUD; the brass marks a warning on the open view, and one thing
   // more (polish 3, the brief's accent hairline): the 1 px line under your own kill in the feed, as
-  // Valorant marks the player's own kills.
+  // Valorant marks the player's own kills. Both are token censuses over the parsed declarations
+  // (which selectors carry the brass has no per-element behavioural equivalent).
   const sheets = ['hud.css', 'hudVitals.css', 'hudCombat.css', 'hudStatus.css', 'hudPanels.css', 'hudBoard.css', 'hudTouch.css'];
-  for (const name of sheets) assert.doesNotMatch(hudCss(name), /--bl-color-accent\b/, `${name}: no teal`);
-  const live = ['hud.css', 'hudVitals.css', 'hudCombat.css'].map(hudCss).join('\n');
-  const rules = [...live.matchAll(/([^{}]+)\{([^{}]*)\}/g)].filter((m) => /var\(--hud-accent\)/.test(m[2])).map((m) => m[1].trim().replace(/\s+/g, ' '));
-  assert.deepEqual(rules.sort(), [
+  for (const name of sheets) {
+    assert.equal(hudSheetRules(name).some((r) => [...r.decls].some(([p, d]) => p.includes('--bl-color-accent') || d.value.includes('--bl-color-accent'))), false, `${name}: no teal`);
+  }
+  const accentRules = rules.filter((r) => [...r.decls.values()].some((d) => d.value.includes('var(--hud-accent)'))).flatMap((r) => r.selectors);
+  assert.deepEqual(accentRules.sort(), [
     // streaks: a rare medal's word in the killfeed, read by the whole lobby
     '.hud-feed__line', '.hud-feed__tag', '.hud-hint--empty .hud-hint__text', '.hud-hint--low', '.hud-hitdmg.is-head .hud-hitdmg__num', '.hud-net__stat.is-warn .hud-net__num',
     '.hud-vitals__stamina.is-winded > .hud-vitals__sfill', '.hud-weapon__card::before', '.hud-weapon__card.is-active .hud-weapon__chev', '.hud-weapon__card.is-low .hud-weapon__cardmag',
@@ -3857,7 +3880,7 @@ test('hints: an unbound key shows no cap and no "[—]": the action alone', opts
   assert.ok(cap.classList.contains('is-unbound'), 'no key: no cap');
   assert.equal(h.dom.textOf(cap), '', 'and no dash in brackets');
   assert.equal(h.dom.textOf(reload).trim(), 'Reload', 'the action alone');
-  assert.match(hudCss('hudCombat.css'), /\.hud-hint \.hud-key\.is-unbound\s*\{[^}]*display:\s*none/, 'the cap leaves the line');
+  assert.equal(cssOn(hudSheetRules('hudCombat.css'), cap, 'display'), 'none', 'the cap leaves the line');
   s.reserve[0] = 0;
   h.frames(1);
   const empty = h.root.querySelectorAll('.hud-hint--empty')[0];
@@ -3941,9 +3964,11 @@ test('polish 3: a respawn after a death fades in from black in 160 ms under the 
   assert.equal(a.options.duration, 160);
   h.emit(EV.LOCAL_SPAWNED, spawned);
   assert.equal(plays(), 1, 'a pre-round re-equip of a living player');
-  const css = hudCss('hud.css');
-  assert.match(css, /\.hud-veil\s*\{[^}]*background:\s*#000[^}]*opacity:\s*0/, 'black, clear at rest');
-  assert.match(css, /prefers-reduced-motion: reduce\)\s*\{[\s\S]*\.hud-veil\s*\{\s*display:\s*none/, 'none under reduced motion');
+  const veilRules = hudSheetRules('hud.css');
+  assert.equal(cssOn(veilRules, veil, 'background'), '#000', 'black, clear at rest');
+  assert.equal(cssOn(veilRules, veil, 'opacity'), '0');
+  // Kept as a pin: the cascade helper leaves @media blocks out, so reduced-motion has no seam here.
+  assert.match(hudCss('hud.css'), /prefers-reduced-motion: reduce\)\s*\{[\s\S]*\.hud-veil\s*\{\s*display:\s*none/, 'none under reduced motion');
   h.ok();
 });
 
@@ -3973,9 +3998,13 @@ test('polish 3: your own kill row draws a brass hairline in with scaleX as it co
   h.frames(1);
   assert.equal(live().length, 5);
   assert.equal(mine(live().at(-1)), false, 'another\'s kill is never your kill');
-  const css = hudCss('hud.css');
-  assert.match(css, /\.hud-feed__line\s*\{[^}]*height:\s*var\(--hud-hair\)[^}]*background:\s*var\(--hud-accent\)[^}]*transform:\s*scaleX\(0\)/, 'a hairline in the accent, undrawn at rest');
-  assert.match(css, /\.hud-feed__box\.is-mine \.hud-feed__line\s*\{\s*transform:\s*scaleX\(1\)/, 'standing on your row');
+  const lineRules = hudSheetRules('hud.css');
+  const otherLine = h.dom.byClass(live().at(-1), 'hud-feed__line');
+  assert.equal(cssOn(lineRules, otherLine, 'height'), 'var(--hud-hair)', 'a hairline in the accent, undrawn at rest');
+  assert.equal(cssOn(lineRules, otherLine, 'background'), 'var(--hud-accent)');
+  assert.equal(cssOn(lineRules, otherLine, 'transform'), 'scaleX(0)');
+  const mineLine = h.dom.byClass(live()[0], 'hud-feed__line');
+  assert.equal(cssOn(lineRules, mineLine, 'transform'), 'scaleX(1)', 'standing on your row');
   h.ok();
 });
 
@@ -4372,9 +4401,9 @@ test("MOST WANTED: the holder's own quiet line while alive, gone for anyone else
   h.game.wanted = 4;
   h.frames(1);
   assert.equal(h.has('hud-wanted', 'is-on'), false, 'an enemy holds it');
-  const css = readFileSync(new URL('../client/src/ui/hud/hudBounty.css', import.meta.url), 'utf8');
-  assert.match(css, /\.hud-wanted \{[^}]*color: var\(--hud-accent\)/, 'in the brass');
-  assert.doesNotMatch(css, /backdrop-filter/);
+  assert.equal(cssOn(hudSheetRules('hudBounty.css'), h.el('hud-wanted'), 'color'), 'var(--hud-accent)', 'in the brass');
+  // Kept as a pin: no glass anywhere in the sheet is a sheet-wide absence, not a value on the line.
+  assert.doesNotMatch(readFileSync(new URL('../client/src/ui/hud/hudBounty.css', import.meta.url), 'utf8'), /backdrop-filter/);
   h.ok();
 });
 
