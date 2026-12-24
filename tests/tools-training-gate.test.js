@@ -95,6 +95,47 @@ test('training gate: a heap slope just over the budget still fails (0.225 MB a l
   assert.equal(v.ok, false);
 });
 
+// CI run 51560633929 (job 159359693250) per-loop samples verbatim (heap MB, scene geometries,
+// scene textures, uploaded textures): the gate failed only on textures read saturation->last --
+// beacon (loop 7, 153) against bluestone (loop 10, 156), two different worlds' global uploaded
+// counts. The same-world pair inside the window (beacon 7 -> 9) sat flat at 153, every census
+// matched the passing run 51551215979 per-world, and that run ended bluestone at the same 156
+// (its saturation world cordon read 155, so +1 passed): the baseline pair, not a leak.
+const run51560633929 = () => [
+  at(1, 'foundry', 25.717, 107, 58),
+  at(2, 'bluestone', 26.542, 51, 25),
+  at(3, 'drydock', 27.89, 165, 61),
+  at(4, 'sandhaven', 29.484, 169, 72),
+  at(5, 'railyard', 28.999, 125, 63),
+  at(6, 'cordon', 29.524, 74, 23),
+  at(7, 'beacon', 30.127, 106, 63),
+  at(8, 'sandhaven', 30.859, 169, 72),
+  at(9, 'beacon', 30.307, 106, 63),
+  at(10, 'bluestone', 30.05, 51, 25),
+].map((l, i) => {
+  const uploaded = [131, 147, 144, 150, 149, 155, 153, 153, 153, 156][i];
+  l.sample.texUploaded = uploaded;
+  l.sample.listeners = 296;
+  l.sample.dom = i === 0 ? 1169 : 1170;
+  return l;
+});
+
+test('training gate: run 51560633929 passes on the same-world texture pair, not beacon loop 7 -> bluestone loop 10', () => {
+  const v = evaluateLevelsOff(run51560633929());
+  assert.equal(v.saturation.loop, 7);
+  assert.equal(v.pair.prior.loop, 7);
+  assert.equal(v.pair.next.loop, 9);
+  assert.equal(v.pair.next.sample.world, 'beacon');
+  assert.equal(v.pair.next.sample.texUploaded, 153);
+  assert.equal(v.ok, true);
+});
+
+test('training gate: a synthetic per-repeat texture leak on the pair still fails', () => {
+  const loops = run51560633929();
+  loops[8].sample.texUploaded = 156; // beacon repeat keeps +3 uploaded: 153 -> 156 > 153 + 2.
+  assert.equal(evaluateLevelsOff(loops).ok, false);
+});
+
 test('training gate: no post-saturation same-world pair fails closed (tool runs more loops)', () => {
   const loops = runLoops();
   // Bag two's first three draws exclude the saturation world: every repeat's prior visit is the
