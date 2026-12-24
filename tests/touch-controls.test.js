@@ -7,9 +7,37 @@ import { createInput } from '../client/src/core/input.js';
 import { createEventBus, EV } from '../shared/events.js';
 import { BUTTON } from '../shared/constants.js';
 import { hudScaleFor, HUD_TOUCH_MIN_SCALE } from '../shared/hudSize.js';
+import { parseSheet, computed } from './support/cssCascade.js';
 
 const touchCss = readFileSync(new URL('../client/src/ui/hud/hudTouch.css', import.meta.url), 'utf8');
 const mobileCss = readFileSync(new URL('../client/src/ui/shell/mobile.css', import.meta.url), 'utf8');
+
+// Declaration pins that a built element's cascaded value can judge are driven through the harness
+// element + cssCascade (the DS339 hud-widgets / DS344 living-plate pattern): the element must stand
+// in its real ancestors and state for the value to read. What stays a pin says so where it stands:
+// @media blocks and :root[data-input] / :has / ::after rules the cascade helper never matches,
+// a declaration whose value duplicates the base rule's (deleting the named rule cannot change the
+// cascaded value, so no cascade read can judge it), and the CONTRACT wording census.
+/** Parsed base rules of hudTouch.css (@media blocks left out, as the helper documents). */
+const touchRules = parseSheet(touchCss);
+/** hudVitals.css then hudTouch.css, the load order hud/index.js imports them in (the weapon panel's override). */
+const weaponRules = [...parseSheet(readFileSync(new URL('../client/src/ui/hud/hudVitals.css', import.meta.url), 'utf8')), ...touchRules];
+
+/** Ancestor chain (hud root first) of a fake-DOM node, as cssCascade nodes. */
+function chainOf(el) {
+  const chain = [];
+  for (let n = el; n; n = n.parentElement) {
+    chain.unshift({ tag: n.tagName, classes: (n._class || n.className || '').split(/\s+/).filter(Boolean) });
+    if (n.classList?.contains('hud-root')) break;
+  }
+  return chain;
+}
+
+/** The cascaded value of `prop` on a harness element, from the real sheets. */
+const cssOn = (rules, el, prop) => computed(rules, chainOf(el), prop);
+
+/** The first built button carrying the `hud-touch__button--<name>` modifier class. */
+const byModifier = (buttons, name) => buttons.find((b) => b.classList.contains(`hud-touch__button--${name}`));
 // The touch sheet split at its media queries (one nesting level is all it uses): `baseCss` is what
 // a landscape screen gets, `portraitCss` the rules inside an orientation: portrait block without
 // a width cap, `narrowCss` the short-portrait (max-width: 359px) block, `heldCss` base + portrait
@@ -231,43 +259,61 @@ test('touch buttons follow the requested mobile-FPS positions and scale', () => 
     ping: ['max(44px, calc(40px * var(--touch-scale, 1)))', 'calc(100% - 234px)', '28px'],
     loadout: ['max(44px, calc(40px * var(--touch-scale, 1)))', 'calc(100% - 284px)', '28px'],
   };
-  for (const [name, [diameter, left, top, height = diameter]] of Object.entries(expected)) {
-    const css = rule(name);
-    assert.equal(css.width, diameter, `${name} width`);
-    assert.equal(css.height, height, `${name} height`);
-    assert.equal(css.left, left, `${name} horizontal placement`);
-    assert.equal(css.top, top, `${name} vertical placement`);
+  const h = setup();
+  try {
+    // The root hud/index.js builds carries hud-root; setup's stand-in starts classless (the touch
+    // layer adds is-touch on update), so the class the real root wears is put on before any read.
+    h.hud.root.classList.add('hud-root');
+    for (const [name, [diameter, left, top, height = diameter]] of Object.entries(expected)) {
+      const button = byModifier(h.buttons, name);
+      assert.ok(button, `${name} is built by the touch layer`);
+      assert.equal(cssOn(touchRules, button, 'width'), diameter, `${name} width`);
+      assert.equal(cssOn(touchRules, button, 'height'), height, `${name} height`);
+      assert.equal(cssOn(touchRules, button, 'left'), left, `${name} horizontal placement`);
+      assert.equal(cssOn(touchRules, button, 'top'), top, `${name} vertical placement`);
+    }
+    assert.equal(cssOn(touchRules, byModifier(h.buttons, 'fire'), 'scale'), 'var(--touch-scale)', 'the touch-size setting scales the control targets');
+    assert.equal(cssOn(touchRules, byModifier(h.buttons, 'melee'), 'scale'), '1', 'the equipment column spells its size out instead of scaling twice');
+    assert.equal(cssOn(touchRules, byModifier(h.buttons, 'scoreboard'), 'scale'), '1', 'the top-right cluster spells its 44 px floor out instead of scaling twice');
+    assert.equal(cssOn(touchRules, byModifier(h.buttons, 'lean-left'), 'scale'), '1', 'lean pills keep their 44 px floor at the smallest size setting');
+    for (const name of ['fire-left', 'crouch', 'reload']) {
+      assert.equal(cssOn(touchRules, byModifier(h.buttons, name), 'scale'), '1', `${name} spells its 44 px floor out instead of scaling twice`);
+    }
+    // Kept as a pin: the is-portrait-ok rule's display:none duplicates the base .hud-touch__rotate
+    // rule's, and the flex it overrides lives in an @media portrait block the cascade helper leaves
+    // out — deleting this rule cannot change any cascaded value a Node seam can read.
+    assert.match(touchCss, /\.hud-touch\.is-portrait-ok \.hud-touch__rotate\s*\{[^}]*display:\s*none/s, '"Play anyway" lifts the portrait cover');
+    assert.equal(cssOn(touchRules, byModifier(h.buttons, 'fire'), 'border'), '1.5px solid rgba(242, 243, 245, 0.35)', 'button rings stay thin and faint');
+    assert.equal(cssOn(touchRules, byModifier(h.buttons, 'lean-left'), 'border-radius'), '999px', 'lean controls are pills');
+    // Portrait after "Play anyway" is 390 px wide, not the landscape the percentages were drawn
+    // for: the panel's 150 px shift off centre ran it 30.6 px past the left edge, and the 93-96%
+    // ring centres ran a 44-60 px target up to 6.4 px past the right edge (jump 2.7 px at scale 1,
+    // and 3.25 px at the 88 px maximum setting unless the inset carries the scale). Both are
+    // clamped, and the slot hit areas follow the cards (placeSlots() reads their rects), so they
+    // land inside too.
+    const weapon = h.dom.document.createElement('div');
+    weapon.className = 'hud-weapon'; // the panel the HUD's weapons widget builds, under the is-touch root
+    h.hud.root.append(weapon);
+    assert.equal(cssOn(weaponRules, weapon, 'position'), 'absolute', 'hudVitals.css really reaches the built panel (positive control)');
+    assert.equal(cssOn(weaponRules, weapon, 'transform'), 'none', 'no fixed off-centre shift can push the panel out of a portrait viewport');
+    assert.equal(cssOn(weaponRules, weapon, 'width'), 'min(calc(var(--hud-px) * 264), calc(100% - var(--hud-m) * 2))',
+      'the panel is never wider than the viewport less its edge margins');
+    assert.equal(cssOn(weaponRules, weapon, 'left'), 'max(var(--hud-m), calc(50% - var(--hud-px) * 282))',
+      '282 px is half the 264 px panel plus the 150 px shift: the left edge the landscape layout wants, floored at the edge margin');
+    // Kept as pins: both practice-tally rules live in @media blocks (landscape, and landscape under
+    // 360 px tall) the cascade helper leaves out, so no cascaded value can judge them.
+    assert.match(touchCss, /\.hud-root\.is-touch \.hud-practice:not\(\.is-hidden\)\s*\{[^}]*left:\s*calc\(50% \+[^;]+;[^}]*grid-template-columns:\s*repeat\(2, max-content\);/s, 'the visible practice tally fits between the weapons and the right controls on landscape touch');
+    assert.match(touchCss, /max-height:\s*359px\)\s*\{\s*\.hud-root\.is-touch \.hud-practice:not\(\.is-hidden\)\s*\{[^}]*grid-template-columns:\s*max-content;/s, 'on a very short landscape screen the tally stacks in one narrow column');
+    const slot = byModifier(h.buttons, 'weapon-slot');
+    assert.ok(slot, 'a weapon-slot hit area is built for each card');
+    assert.equal(cssOn(touchRules, slot, 'min-height'), '56px', 'a weapon-slot hit area is at least 56 px tall (the card it covers)');
+    assert.equal(cssOn(touchRules, slot, 'min-width'), '48px');
+    assert.equal(cssOn(touchRules, slot, 'background'), 'transparent', 'the hit area draws nothing: the card under it carries the weapon');
+    assert.equal(cssOn(touchRules, slot, 'border'), '0');
+    assert.ok(cssOn(touchRules, slot, 'width') !== '200px' && cssOn(touchRules, slot, 'height') !== '160px', 'the slot targets are sized to their cards by placeSlots(), not a fixed box');
+  } finally {
+    h.close();
   }
-  assert.match(touchCss, /scale:\s*var\(--touch-scale\)/, 'the touch-size setting scales the control targets');
-  assert.equal(rule('melee').scale, '1', 'the equipment column spells its size out instead of scaling twice');
-  assert.equal(rule('scoreboard').scale, '1', 'the top-right cluster spells its 44 px floor out instead of scaling twice');
-  assert.equal(rule('lean-left').scale, '1', 'lean pills keep their 44 px floor at the smallest size setting');
-  for (const name of ['fire-left', 'crouch', 'reload']) {
-    assert.equal(rule(name).scale, '1', `${name} spells its 44 px floor out instead of scaling twice`);
-  }
-  assert.match(touchCss, /\.hud-touch\.is-portrait-ok \.hud-touch__rotate\s*\{[^}]*display:\s*none/s, '"Play anyway" lifts the portrait cover');
-  assert.match(touchCss, /border:\s*1\.5px solid rgba\(242, 243, 245, 0\.35\)/, 'button rings stay thin and faint');
-  assert.match(touchCss, /\.hud-touch__button--lean-left\s*\{[^}]*border-radius:\s*999px;/s, 'lean controls are pills');
-  // Portrait after "Play anyway" is 390 px wide, not the landscape the percentages were drawn
-  // for: the panel's 150 px shift off centre ran it 30.6 px past the left edge, and the 93-96%
-  // ring centres ran a 44-60 px target up to 6.4 px past the right edge (jump 2.7 px at scale 1,
-  // and 3.25 px at the 88 px maximum setting unless the inset carries the scale). Both are
-  // clamped, and the slot hit areas follow the cards (placeSlots() reads their rects), so they
-  // land inside too.
-  const weapon = touchCss.match(/\.hud-root\.is-touch \.hud-weapon\s*\{([^}]*)\}/)[1];
-  assert.match(weapon, /transform:\s*none;/, 'no fixed off-centre shift can push the panel out of a portrait viewport');
-  assert.match(weapon, /width:\s*min\(calc\(var\(--hud-px\) \* 264\), calc\(100% - var\(--hud-m\) \* 2\)\);/,
-    'the panel is never wider than the viewport less its edge margins');
-  assert.match(weapon, /left:\s*max\(var\(--hud-m\), calc\(50% - var\(--hud-px\) \* 282\)\);/,
-    '282 px is half the 264 px panel plus the 150 px shift: the left edge the landscape layout wants, floored at the edge margin');
-  assert.match(touchCss, /\.hud-root\.is-touch \.hud-practice:not\(\.is-hidden\)\s*\{[^}]*left:\s*calc\(50% \+[^;]+;[^}]*grid-template-columns:\s*repeat\(2, max-content\);/s, 'the visible practice tally fits between the weapons and the right controls on landscape touch');
-  assert.match(touchCss, /max-height:\s*359px\)\s*\{\s*\.hud-root\.is-touch \.hud-practice:not\(\.is-hidden\)\s*\{[^}]*grid-template-columns:\s*max-content;/s, 'on a very short landscape screen the tally stacks in one narrow column');
-  const slot = rule('weapon-slot');
-  assert.equal(slot['min-height'], '56px', 'a weapon-slot hit area is at least 56 px tall (the card it covers)');
-  assert.equal(slot['min-width'], '48px');
-  assert.equal(slot.background, 'transparent', 'the hit area draws nothing: the card under it carries the weapon');
-  assert.equal(slot.border, '0');
-  assert.ok(slot.width !== '200px' && slot.height !== '160px', 'the slot targets are sized to their cards by placeSlots(), not a fixed box');
 });
 
 test('portrait after "Play anyway": reload clears every right-side target, and landscape keeps its anchors', () => {
@@ -446,6 +492,8 @@ test('short portrait (320 x 568): every target holds its 44 px floor, stays on s
   assert.equal(rule('reload', portraitCss).width, undefined, 'the narrow block is not in the 390 portrait rules');
   assert.equal(rule('lean-left', heldCss).left, '56%', '390 keeps the 56%/68% pill anchors');
   assert.equal(rule('lean-right', heldCss).left, '68%');
+  // Kept as pins: the narrow block is an @media rule the cascade helper leaves out (the geometry
+  // above reads it through the media-split texts the same way).
   assert.match(touchCss, /@media \(orientation: portrait\) and \(max-width: 359px\)/);
   assert.match(narrowCss, /\.hud-touch__button--reload,[\s\S]*?width:\s*44px/, 'reload shares the 44 px cap in the narrow block');
   for (const name of ['reload', 'lean-left', 'lean-right', 'melee', 'tactical', 'lethal', 'scoreboard', 'pause', 'chat', 'ping', 'loadout']) {
@@ -611,6 +659,8 @@ test('touch controls hide while the player is dead', () => {
     h.root.parentElement.classList.add('is-dead');
     h.controls.update();
     assert.equal(h.root.classList.contains('is-hidden'), true);
+    // Kept as a pin: this rule's pointer-events:none duplicates the base .hud-touch rule's, so
+    // deleting it cannot change the cascaded value — no cascade read can judge its existence.
     assert.match(touchCss, /\.hud-root\.is-dead \.hud-touch\s*\{[^}]*pointer-events:\s*none/s);
   } finally {
     h.close();
@@ -681,6 +731,8 @@ test('fullscreen is requested on pointerup, retried after a refusal, and orienta
 });
 
 test('the contract puts the weapon cluster at bottom centre and lets the last-used device decide pointer lock', () => {
+  // Kept as a pin: this is the spec's own wording (CONTRACT is authoritative text); no module seam
+  // can judge what the document says.
   const doc = readFileSync(new URL('../docs/CONTRACT.md', import.meta.url), 'utf8');
   assert.equal(doc.includes('moves left of the targets'), false);
   assert.match(doc, /last-used device/);
@@ -919,6 +971,9 @@ test('A7: in portrait a full-screen cover with a turn-the-phone icon and one lin
     assert.equal(h.root.classList.contains('is-portrait-ok'), true, 'pressing it sets the session flag on the touch layer');
     assert.equal(h.root.parentElement.classList.contains('is-portrait-ok'), true, 'and on the HUD root');
     assert.equal(h.calls.buttons.length, 2, 'no touch action routes from it');
+    // Kept as a pin: the portrait cover rule lives in an @media portrait block gated on
+    // :root[data-input='touch'] — both beyond the cascade helper (it leaves @media out and never
+    // matches a non-:not pseudo-class) — so its declarations are read off the sheet instead.
     const portrait = touchCss.slice(touchCss.indexOf('@media (orientation: portrait)'));
     // Only while touch drives: a keyboard player on a tall touch screen is not blocked.
     const rule = portrait.match(/:root\[data-input='touch'\] \.hud-touch__rotate\s*\{([^}]*)\}/);
@@ -927,15 +982,20 @@ test('A7: in portrait a full-screen cover with a turn-the-phone icon and one lin
     assert.match(rule[1], /display:\s*flex/);
     assert.match(rule[1], /pointer-events:\s*auto/, 'and takes the touches meant for the match under it');
     const z = Number(rule[1].match(/z-index:\s*(\d+)/)?.[1]);
-    const controlsZ = Number(touchCss.match(/\.hud-touch__controls\s*\{[^}]*z-index:\s*(\d+)/)[1]);
+    const controls = all(h.root, (node) => node.classList?.contains('hud-touch__controls'))[0];
+    assert.ok(controls, 'the touch layer builds its controls layer');
+    const controlsZ = Number(cssOn(touchRules, controls, 'z-index'));
     assert.ok(z > controlsZ, 'above the buttons');
-    assert.match(touchCss, /\.hud-touch__rotate\s*\{\s*display:\s*none;?\s*\}/, 'landscape: gone');
+    assert.equal(cssOn(touchRules, cover, 'display'), 'none', 'landscape: gone');
   } finally {
     h.close();
   }
 });
 
 test('A7: in portrait the HUD cover is the only rotate message; the shell body::after steps aside in-match and stays on Home', () => {
+  // Kept as pins: body::after is a pseudo-element and its suppression hangs on :has(.hud-root.is-touch)
+  // in an @media coarse-pointer block — none of which the cascade helper can match — and the cover's
+  // opacity rule is the @media / :root[data-input] pin above.
   // Home has no in-match touch layer: the coarse-pointer portrait message still paints.
   const coarsePortrait = mobileCss.slice(mobileCss.indexOf('@media (pointer: coarse) and (orientation: portrait)'));
   assert.match(coarsePortrait, /body::after\s*\{[^}]*content:\s*'ROTATE DEVICE TO LANDSCAPE TO PLAY'/s, 'Home keeps its rotate message');
