@@ -1,10 +1,10 @@
-// Dev-only: the sets and scripts behind the fx previews (see ../preview.js).
+// Dev-only: the sets and scripts behind the fx previews (see ../src/fx/preview.js).
 // A scene returns { set | object, camera, period, events: [[time, fn], ...],
 // tick(dt, t), start(), serverTime(t), viewmodel, dispose() }.
 
-import { createSpriteAtlas } from '../atlas.js';
-import { createDecalAtlas } from '../decalAtlas.js';
-import { rand, randRange, randSigned } from '../rng.js';
+import { createSpriteAtlas } from '../src/fx/atlas.js';
+import { createDecalAtlas } from '../src/fx/decalAtlas.js';
+import { rand, randRange, randSigned } from '../src/fx/rng.js';
 import { buildSet } from './stageKit.js';
 
 const IMPACT_SURFACE = { stone: 'concrete', plaster: 'plaster', metal: 'metal_plate', wood: 'wood_planks', glass: 'glass', dirt: 'dirt', sand: 'sand', rubber: 'rubber', soft: 'sandbag' };

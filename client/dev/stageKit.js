@@ -3,9 +3,9 @@
 // effects are previewed against true impacts, bounces and decals.
 
 import * as THREE from 'three';
-import { MapBuilder } from '../../../../shared/maps/builder.js';
-import { createWorld } from '../../../../shared/sim/world.js';
-import { resolveTint } from '../../../../shared/materials.js';
+import { MapBuilder } from '../../shared/maps/builder.js';
+import { createWorld } from '../../shared/sim/world.js';
+import { resolveTint } from '../../shared/materials.js';
 
 /** Axis-aligned box with the world UV convention of CONTRACT 9.5 (uv = position / tile by face axis). */
 export function worldBox(min, max, tile) {

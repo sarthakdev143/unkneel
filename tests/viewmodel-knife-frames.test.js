@@ -1,6 +1,6 @@
 // The knife as this game's players see it (CONTRACT 9.8 "The knife's motion", "The slash's timing";
 // 2026-11-24): on weak laptops it renders 30-40 frames a second (the owner's: an Intel HD 4000 on a
-// 40 Hz panel), so the view is checked on 30 and 40 fps frame clocks (dev/knifeTrace.js `hz`, every
+// 40 Hz panel), so the view is checked on 30 and 40 fps frame clocks (tests/support/knifeTrace.js `hz`, every
 // alignment of the frames to the press: `phase`), not at the 960 Hz of the smoothness bounds. At the
 // old 0.10 s strike the slash was 3-4 frames from the press to the contact: cocked, then across.
 //   - from the press to the drawn contact: at least 6 frames at 30 fps, 8 at 40;
@@ -14,7 +14,7 @@ import { test } from 'node:test';
 import assert from 'node:assert/strict';
 import { MELEE_KIND } from '../shared/constants.js';
 import { meleeParams } from '../shared/weapons.js';
-import { traceKnife } from '../client/src/view/dev/knifeTrace.js';
+import { traceKnife } from './support/knifeTrace.js';
 import { SLASH_HANG, SLASH_STOP } from '../client/src/view/knifeArc.js';
 
 const SL = meleeParams(MELEE_KIND.SLASH);

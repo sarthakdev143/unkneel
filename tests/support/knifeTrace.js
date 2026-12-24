@@ -8,19 +8,19 @@
 // what a hit adds to the camera. Production code never imports this file.
 
 import * as THREE from 'three';
-import { createWorld } from '../../../../shared/sim/world.js';
-import { MapBuilder } from '../../../../shared/maps/builder.js';
-import { DT } from '../../../../shared/constants.js';
-import { EV } from '../../../../shared/events.js';
-import { createViewmodel } from '../index.js';
-import { createDriver } from './driver.js';
-import { createCameraFeel } from '../../game/cameraFeel.js';
-import { createMeleeFeel } from '../../game/meleeFeel.js';
-import { KNIFE_TIP } from '../actions.js';
-import { HIP_FOV } from '../tuning.js';
-import { newKnife } from '../../core/knifeStyle.js';
-import * as NEW_KNIFE from '../knifeArc.js';
-import { setNewKnife } from '../../core/knifeStyle.js';
+import { createWorld } from '../../shared/sim/world.js';
+import { MapBuilder } from '../../shared/maps/builder.js';
+import { DT } from '../../shared/constants.js';
+import { EV } from '../../shared/events.js';
+import { createViewmodel } from '../../client/src/view/index.js';
+import { createDriver } from '../../client/src/view/dev/driver.js';
+import { createCameraFeel } from '../../client/src/game/cameraFeel.js';
+import { createMeleeFeel } from '../../client/src/game/meleeFeel.js';
+import { KNIFE_TIP } from '../../client/src/view/actions.js';
+import { HIP_FOV } from '../../client/src/view/tuning.js';
+import { newKnife } from '../../client/src/core/knifeStyle.js';
+import * as NEW_KNIFE from '../../client/src/view/knifeArc.js';
+import { setNewKnife } from '../../client/src/core/knifeStyle.js';
 
 // The New knife's chunk, in at once (the viewmodel imports it as the page boots).
 setNewKnife(NEW_KNIFE);

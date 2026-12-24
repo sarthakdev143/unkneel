@@ -1056,7 +1056,7 @@ export function createViewmodel() {
       rig,
       recoil,
       overrides: dev,
-      /** The sample of the last frame (dev/knifeTrace.js reads the drawn swing clock from it). */
+      /** The sample of the last frame (tests/support/knifeTrace.js reads the drawn swing clock from it). */
       sample: S,
       /** Resolves once the New knife's chunk is in (tests and dev tools). */
       knifeReady: () => knives.load(),
