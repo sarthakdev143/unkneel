@@ -11,6 +11,7 @@ import { actionDef, cycleSlot, keyLabel, isBindableCode } from './bindings.js';
 import { gamepadFrame, touchLookDelta } from '../input/math.js';
 import { createPointerLock } from './pointerLock.js';
 import { createBindingStore } from './bindingStore.js';
+import { createLookAccumulator } from './lookAccumulator.js';
 
 /** UI actions carried by INPUT_ACTION. */
 const SLOT_ACTIONS = new Set(['weapon1', 'weapon2', 'weapon3', 'nextWeapon', 'prevWeapon', 'swap']);
@@ -84,12 +85,7 @@ export function createInput({ ctx, win, doc }) {
    * its cost off the wire.
    */
   let swallowFire = false;
-  let lookX = 0;
-  let lookY = 0;
-  // The mouse-sourced part of the pending look: the mouse sensitivity setting scales this part
-  // only, never a touch drag or a right stick (CONTRACT 9.3; consumeLook tags it).
-  let lookMouseX = 0;
-  let lookMouseY = 0;
+  const look = createLookAccumulator();
   let desiredSlot = 0;
   /** The slot held before the current one: what 'swap' goes back to. */
   let lastSlot = 1;
@@ -183,10 +179,7 @@ export function createInput({ ctx, win, doc }) {
         sprintLatched = false;
         tacLatched = false;
         pressLatch = 0;
-        lookX = 0;
-        lookY = 0;
-        lookMouseX = 0;
-        lookMouseY = 0;
+        look.clear();
         releaseScoreboard();
         releaseVoice();
       }
@@ -648,8 +641,7 @@ export function createInput({ ctx, win, doc }) {
       applyGamepad(mapped, true);
       const dt = Math.max(0, Math.min(0.1, Number(frame?.dt) || 0));
       const sensitivity = ctx.settings.get('gamepadSensitivity') || 1;
-      lookX += mapped.lookX * dt * 900 * sensitivity;
-      lookY += mapped.lookY * dt * 900 * sensitivity;
+      look.add(mapped.lookX * dt * 900 * sensitivity, mapped.lookY * dt * 900 * sensitivity);
       if (mapped.lookX || mapped.lookY) events.emit(EV.GAME_INPUT, {});
       for (let i = 0; i < DPAD_MENU.length; i++) dpadWasDown[i] = padButtonDown(buttons, DPAD_MENU[i].index);
     }
@@ -809,10 +801,7 @@ export function createInput({ ctx, win, doc }) {
     if (!pointerLock.isLocked() || mode !== 'game') return;
     const dx = e.movementX || 0;
     const dy = e.movementY || 0;
-    lookX += dx;
-    lookY += dy;
-    lookMouseX += dx;
-    lookMouseY += dy;
+    look.addMouse(dx, dy);
     if (dx || dy) events.emit(EV.GAME_INPUT, {});
   }
 
@@ -842,10 +831,7 @@ export function createInput({ ctx, win, doc }) {
     // press whose cmd was lost with the blur must not leave ADS/crouch/lean stuck on, FIRE swallowed,
     // or a look delta waiting, into the next focus.
     clearLatches();
-    lookX = 0;
-    lookY = 0;
-    lookMouseX = 0;
-    lookMouseY = 0;
+    look.clear();
     releaseScoreboard();
     releaseVoice();
     for (const [action, sources] of virtualSources) {
@@ -936,20 +922,14 @@ export function createInput({ ctx, win, doc }) {
       refreshMode();
       if (inputBlocked) {
         overrideButtons = 0;
-        lookX = 0;
-        lookY = 0;
-        lookMouseX = 0;
-        lookMouseY = 0;
+        look.clear();
         return;
       }
       if (override) {
         const o = override(frame) || null;
         overrideButtons = o ? o.buttons | 0 : 0;
         if (o && mode === 'game') {
-          lookX += o.dx || 0;
-          lookY += o.dy || 0;
-          lookMouseX += o.dx || 0;
-          lookMouseY += o.dy || 0;
+          look.addMouse(o.dx || 0, o.dy || 0);
           setSlot(cmdSlot(o.slot));
         }
       }
@@ -973,8 +953,7 @@ export function createInput({ ctx, win, doc }) {
       if (dx || dy) useTouch();
       if (activeDevice !== 'touch') return;
       const delta = touchLookDelta(dx, dy, ctx.settings.get('touchSensitivity') || 1);
-      lookX += delta.dx;
-      lookY += delta.dy;
+      look.add(delta.dx, delta.dy);
       if ((dx || dy) && mode === 'game') events.emit(EV.GAME_INPUT, {});
     },
     setTouchButton(action, down, pointerId = 'button') {
@@ -1008,15 +987,7 @@ export function createInput({ ctx, win, doc }) {
      * scales that part only, never a touch drag or a right stick (9.3; CRITIQUE 10.1).
      */
     consumeLook(out) {
-      out.dx = !inputBlocked && mode === 'game' ? lookX : 0;
-      out.dy = !inputBlocked && mode === 'game' ? lookY : 0;
-      out.mouseDx = !inputBlocked && mode === 'game' ? lookMouseX : 0;
-      out.mouseDy = !inputBlocked && mode === 'game' ? lookMouseY : 0;
-      lookX = 0;
-      lookY = 0;
-      lookMouseX = 0;
-      lookMouseY = 0;
-      return out;
+      return look.consume(out, !inputBlocked && mode === 'game');
     },
     getDesiredSlot: () => desiredSlot,
     /** 0, 1 or KNIFE_SLOT; anything else is the primary (cmdSlot). */
@@ -1041,10 +1012,7 @@ export function createInput({ ctx, win, doc }) {
         sprintLatched = false;
         tacLatched = false;
         pressLatch = 0;
-        lookX = 0;
-        lookY = 0;
-        lookMouseX = 0;
-        lookMouseY = 0;
+        look.clear();
         touchAutoSprint = false;
         releaseGamepadSources();
         releaseTouchSources();
