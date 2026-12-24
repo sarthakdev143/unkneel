@@ -114,6 +114,14 @@ test('stairs are at least 1.2 m wide and every doorway at least 1.0 m', () => {
   for (const o of def.openings) if (o.kind === 'door') assert.ok(o.width >= 1.0 && o.height >= 2.0, `door ${o.width} x ${o.height}`);
 });
 
+test('clipped windows carry the barred metal frame by default, never the plain timber frame', () => {
+  const clips = def.openings.filter((o) => o.clip);
+  assert.ok(clips.length > 0, 'drydock ships clipped windows');
+  for (const o of clips) assert.equal(o.frame, 'metal_plate', `clip opening at (${o.x}, ${o.y}, ${o.z})`);
+  // The treatment is distinct: a plain (unclipped) window keeps the default timber frame.
+  assert.ok(def.openings.some((o) => !o.clip && o.kind === 'window' && o.frame === 'wood_planks'));
+});
+
 test('both teams need the same time to every contested point (mirrored fairness)', () => {
   const centre = { 'quay edge walk': [0, 0, -32], 'office quay door': [0, 0, -18.2], balcony: [0, 3.2, -17.8], 'office first floor': [0, 3.2, -9.6], tunnel: [0, 0, -7.3], 'centre dock': [3, 0, 12.8], 'gallery centre': [0, 3.2, 17], 'sorting floor': [0, 0, 25] };
   for (const [name, p] of Object.entries(centre)) {
