@@ -14,6 +14,7 @@ import { WEAPONS } from '../../shared/weapons.js';
 import { parseParams } from '../src/core/params.js';
 import { createSettings } from '../src/core/settings.js';
 import { createDebug } from '../src/core/debug.js';
+import { FONT_FACES } from '../src/core/boot.js';
 import { createStage } from './stage.js';
 import { createMockGame, MOCK_SCRIPTS } from './mockGame.js';
 import { createSheet } from './sheet.js';
@@ -63,8 +64,6 @@ const QUALITY = {
   high: { pixelRatioMax: 1.5, shadowMapSize: 2048, ao: true, bloom: true, aa: 'smaa', grain: true, textureSize: 1024, anisotropy: 8, particleScale: 1.0, decalMax: 256, staticLights: 6, dynamicLights: 3, aoBakeSamples: 16 },
   ultra: { pixelRatioMax: 2.0, shadowMapSize: 4096, ao: true, bloom: true, aa: 'smaa', grain: true, textureSize: 1024, anisotropy: 16, particleScale: 1.3, decalMax: 512, staticLights: 6, dynamicLights: 3, aoBakeSamples: 24 },
 };
-const FONT_FACES = ['600 extra-condensed 16px "Archivo"', '600 condensed 16px "Archivo"', '400 16px "Archivo"', '500 16px "Archivo"', '250 condensed 48px "Archivo"', '700 16px "Barlow Condensed"'];
-
 const viewer = { ready: false, error: null, info: { triangles: 0, drawCalls: 0, envIntensity: 0 } };
 window.__viewer = viewer;
 const ui = document.getElementById('viewer-ui');
