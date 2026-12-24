@@ -430,15 +430,18 @@ try {
       idleAtMove = rooms.get(code).match.time - at;
       serverCounted = at !== from && idleAtMove < 5000;
     };
+    // The capture runs to the CLEAR deadline, not the move deadline (DS435): movedSince can time
+    // out at +40 s while the held key's first cmd lands after it, and reading then stamped the
+    // full wind as "idle at the move" (run 51618213212: 100017 ms) though the lift, counted on
+    // that cmd, cleared the warning. The key is still held here, so the count lands inside.
+    const captureCounted = async () => { await movedSince(code, from, clearDeadline); noteCounted(); };
     if (locked) {
       await B.keyboard.down('KeyW');
-      await movedSince(code, from, moveDeadline);
-      noteCounted();
+      await captureCounted();
       await B.keyboard.up('KeyW');
     } else {
       await B.evaluate(() => window.__unkneel.ctx.input.setOverride(() => ({ buttons: 1, dx: 0, dy: 0, slot: 0 })));
-      await movedSince(code, from, moveDeadline);
-      noteCounted();
+      await captureCounted();
       await B.evaluate(() => window.__unkneel.ctx.input.setOverride(null));
     }
     console.log(`      (the step: ${locked ? 'W with the pointer locked' : 'the input override, no lock granted'})`);
@@ -627,6 +630,25 @@ try {
       return { on: el.classList.contains('is-on'), top: r.top, bottom: r.bottom, left: r.left, right: r.right, w: r.width, h: r.height, text: title.textContent, font: parseFloat(getComputedStyle(title).fontSize) };
     });
     const emit = (name, p) => C.evaluate(([n, x]) => window.__unkneel.ctx.events.emit(n, x), [name, p]);
+    // A banner sighting recorder (DS435): a MutationObserver stamps the first instant each
+    // banner text is seen ON with its box — the in-page proof a poll cannot give when the whole
+    // show+expiry lands inside one starved frame (run 51618213212 lead-lost: text/box present,
+    // on=false at every poll, off 37022 ms after asked; the same words read on:true minutes
+    // later in "three at once"). Installed once here; the per-case wait below still gates live.
+    await C.evaluate(() => {
+      window.__bannerSeen = {};
+      const snap = () => {
+        const el = document.querySelector('.hud-status');
+        const t = el?.querySelector('.hud-status__title');
+        if (!el || !t || !el.classList.contains('is-on')) return;
+        const text = t.textContent;
+        if (window.__bannerSeen[text]) return;
+        const r = el.getBoundingClientRect();
+        window.__bannerSeen[text] = { on: true, top: r.top, bottom: r.bottom, left: r.left, right: r.right, w: r.width, h: r.height, text, font: parseFloat(getComputedStyle(t).fontSize) };
+      };
+      new MutationObserver(snap).observe(document.querySelector('.hud-status'), { attributes: true, subtree: true, characterData: true, childList: true });
+      snap();
+    });
     const cases = [
       ['banner-lead-lost', 'match:announce', { code: ANNOUNCE.LEAD_TAKEN, team: TEAM.BRAVO, id: 0, relation: 'hostile' }, 'Enemy team has taken the lead'],
       ['banner-tied', 'match:announce', { code: ANNOUNCE.TIED, team: 0, id: 0, relation: 'neutral' }, 'Scores tied'],
@@ -658,7 +680,9 @@ try {
         }, title, { timeout: waitMs(8000), polling: 100 });
         b = await h.jsonValue();
       } catch {
-        b = await box(); // never seen on: report the box as it stands, don't invent one
+        // Never seen on by the poll: the recorder may have stamped the show+expiry the poll
+        // missed inside one frame (the box as it stands has the text but on:false by then).
+        b = (await C.evaluate((want) => window.__bannerSeen?.[want] || null, title).catch(() => null)) || await box();
       }
       said[name] = b.text;
       await sleep(250); // settle before the still: raw
