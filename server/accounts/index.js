@@ -11,7 +11,6 @@
 // not being saved (7.3).
 
 import { join } from 'node:path';
-import { randomInt } from 'node:crypto';
 import { SILENT_LOG } from '../log.js';
 import { S2C } from '../../shared/protocol.js';
 import { ERR } from '../../shared/constants.js';
@@ -19,11 +18,8 @@ import { sanitizeLoadout } from '../../shared/loadouts.js';
 import { levelInfo, UNLOCK_BY_ID, loadoutSlotsFor, LOADOUT_SLOT_LEVELS } from '../../shared/progression.js';
 import { SlidingWindow } from '../limits.js';
 import { openStore, resolveDbFile } from './store.js';
-import {
-  loadSecret, newGuestId, signGuest, verifyGuestToken, signSession, verifySession, parseCookies, SESSION_COOKIE,
-} from './tokens.js';
+import { loadSecret, newGuestId, signGuest } from './tokens.js';
 import { createGoogleVerifier } from './google.js';
-import { isReferralCode, newReferralCode } from './referrals.js';
 import { BMC, verifyBmcSignature, parseBmcEvent, describeDelivery } from './support.js';
 import { drawFor, periods, touchStreak, utcDay, SET_ID } from './rules.js';
 import { createMatchRating } from './matchRating.js';
@@ -32,6 +28,7 @@ import { createMatchRecorder } from './matchRecorder.js';
 import { createFunnel, FUNNEL, portalMetric, fromPortal } from './funnel.js';
 import { createProfileView, DEFAULT_EQUIPPED, storedIds } from './view.js';
 import { createGuestMerge, GUEST_MERGE_CAP } from './merge.js';
+import { createSignIn } from './signIn.js';
 
 export { GUEST_MERGE_CAP };
 
@@ -57,7 +54,6 @@ const DAY_MS = 86400000;
 const LOG_EVERY_MS = 60000;
 /** What a player is told when the store starts failing (7.3): Home's degraded line, as a toast. */
 const SAVE_FAIL_MESSAGE = 'Progress is not being saved right now.';
-const NAME_MAX = 32;
 
 const EQUIP_KINDS = new Set(['camo', 'card', 'title']);
 const notAllowed = (message) => ({ code: ERR.NOT_ALLOWED, message });
@@ -70,12 +66,6 @@ export const GUEST_PRUNE_DAYS = 30;
 /** Challenge rows of periods that started more than this many days ago are removed. */
 const CHALLENGE_KEEP_DAYS = 14;
 const MAINTENANCE_EVERY_MS = DAY_MS;
-
-/** A display name from Google: no control characters, trimmed, at most 32 characters. */
-function cleanDisplayName(name) {
-  // eslint-disable-next-line no-control-regex
-  return String(name || '').replace(/[\u0000-\u001f\u007f]/g, '').trim().slice(0, NAME_MAX);
-}
 
 /**
  * @param {Object} opts
@@ -202,6 +192,13 @@ export function createAccounts({
     pushProfile: (profileId) => accounts.pushProfile(profileId),
   });
 
+  /** Sign-in and the session it mints (signIn.js): the guard stays here; the guest merge and the socket rebind stay the accounts service's. */
+  const accountSignIn = createSignIn({
+    store, secret, wallNow, guard,
+    mergeGuest: (guestId, accountId) => accounts.mergeGuest(guestId, accountId),
+    rebindGuest: (guestId, accountId) => accounts.rebindGuest(guestId, accountId),
+  });
+
   /**
    * The row an equip or a loadout save writes to: an account's, or a guest's (adopted by its sockets
    * when they did not know it yet). null: a guest that has earned nothing yet (no row: level 1), a
@@ -284,62 +281,6 @@ export function createAccounts({
     }
   }
 
-  /** The account a sign-in names, created when new. Runs inside a transaction. */
-  function findOrCreateAccount({ sub, email, name, now, refCode }) {
-    let row = store.getByGoogle(sub);
-    if (!row) {
-      // A brand-new account that arrives through a friend's link records who invited it (6.7); it earns nothing.
-      const code = typeof refCode === 'string' ? refCode.toUpperCase() : '';
-      const inviter = isReferralCode(code) ? store.getByReferralCode(code) : null;
-      const referredBy = inviter && inviter.kind === 'account' ? inviter.id : null;
-      const referralCode = newReferralCode(() => randomInt(0, 0x100000000) / 0x100000000, (c) => !!store.getByReferralCode(c));
-      row = store.createAccount({ googleSub: sub, email, name, now, referralCode, referredBy });
-      if (referredBy) store.addReferral(row.id, referredBy);
-    } else if ((email && row.email !== email) || (name && !row.name)) {
-      store.updateProfile(row.id, { email: email || row.email, name: row.name || name });
-      row = /** @type {ProfileRow} */ (store.getProfile(row.id));
-    }
-    return row;
-  }
-
-  /** A donation for one account: the cosmetic Supporter badge, and nothing else (6.7). Inside a transaction. */
-  function applySupport(profileId) {
-    if (store.getProfile(profileId)) store.updateProfile(profileId, { supporter: 1 });
-  }
-
-  /**
-   * The guest a hello or sign-in token names: null for a forged, expired or deleted one. A deleted
-   * guest (revoked in the store, migration 8) binds exactly like an unknown token: a fresh guest.
-   * @param {string} [token]
-   * @returns {{guestId: string, legacy: boolean}|null}
-   */
-  function guestTokenOf(token) {
-    const verified = verifyGuestToken(secret, token, Math.floor(wallNow() / 1000));
-    if (!verified) return null;
-    if (store && guard('bind', () => store.isGuestRevoked(verified.guestId), false)) return null;
-    return verified;
-  }
-
-  /** The shared tail of Google and dev sign-in: account, merge, session, rebind. */
-  function signIn({ sub, email, name }, guestToken, refCode) {
-    if (!store) throw new Error('store');
-    const now = wallNow();
-    const guestId = guestTokenOf(guestToken)?.guestId || null;
-    const { row, merged, mergeCapped } = store.transaction(() => {
-      const account = findOrCreateAccount({ sub, email, name: cleanDisplayName(name), now, refCode });
-      // A donation that arrived for this email before it had an account gives its badge now.
-      if (email && store.takePendingSupport(email).length > 0) applySupport(account.id);
-      // At most GUEST_MERGE_CAP guests ever fold into one account: past that the player is signed in
-      // and the guest stays as it was (guest daily bonuses cannot be farmed into one account).
-      const g = guestId ? store.getByGuest(guestId) : null;
-      const capped = !!g && g.kind === 'guest' && !g.mergedInto && g.id !== account.id && store.countMergedInto(account.id) >= GUEST_MERGE_CAP;
-      return { row: account, merged: guestId && !capped ? accounts.mergeGuest(guestId, account.id) : 0, mergeCapped: capped };
-    });
-    const sessionToken = signSession(secret, row.id, row.sessionEpoch, Math.floor(now / 1000));
-    if (guestId) accounts.rebindGuest(guestId, row.id);
-    return { profileId: row.id, sessionToken, merged, mergeCapped };
-  }
-
   const accounts = {
     secret,
     store,
@@ -366,12 +307,7 @@ export function createAccounts({
      * @param {string|undefined} cookieHeader @returns {{profileId: number, epoch: number}|null}
      */
     sessionOf(cookieHeader) {
-      const token = parseCookies(cookieHeader)[SESSION_COOKIE];
-      if (!token || !store) return null;
-      const s = verifySession(secret, token, Math.floor(wallNow() / 1000));
-      if (!s) return null;
-      const row = guard('session lookup', () => store.getProfile(s.profileId), null);
-      return row && row.kind === 'account' && row.sessionEpoch === s.epoch ? { profileId: row.id, epoch: row.sessionEpoch } : null;
+      return accountSignIn.sessionOf(cookieHeader);
     },
 
     /**
@@ -392,7 +328,7 @@ export function createAccounts({
       const now = wallNow();
       const nowSec = Math.floor(now / 1000);
       const reply = {};
-      const verified = guestTokenOf(guestToken);
+      const verified = accountSignIn.guestTokenOf(guestToken);
       let guestId = verified ? verified.guestId : null;
       let guestRow = null;
       if (guestId) {
@@ -657,7 +593,7 @@ export function createAccounts({
       if (!store) throw new Error('store');
       if (!verifier) throw new Error('google sign-in is not set up');
       const who = await verifier.verify(credential);
-      return signIn(who, guestToken, refCode);
+      return accountSignIn.signIn(who, guestToken, refCode);
     },
 
     /**
@@ -667,7 +603,7 @@ export function createAccounts({
     signInDev(name, guestToken) {
       if (!devEnabled) throw new Error('dev sign-in is off (DEV_LOGIN=1 turns it on outside production)');
       const lower = String(name).toLowerCase();
-      return signIn({ sub: `dev:${lower}`, email: `${lower}@dev.local`, name }, guestToken);
+      return accountSignIn.signIn({ sub: `dev:${lower}`, email: `${lower}@dev.local`, name }, guestToken);
     },
 
     /** Every session of the account ends (the epoch moves on). @param {number} profileId */
@@ -881,7 +817,7 @@ export function createAccounts({
           store.addPendingSupport(ev.email, key, now);
           return { held: true };
         }
-        for (const row of matched) applySupport(row.id);
+        for (const row of matched) accountSignIn.applySupport(row.id);
         return { granted: matched.map((r) => r.id) };
       }), null);
       if (!outcome) return { status: 503, body: { error: 'unavailable' } };
