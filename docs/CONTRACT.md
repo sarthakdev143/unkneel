@@ -7558,7 +7558,7 @@ All three return `false` / `null` while the viewmodel is hidden.
   `whenKnifeReady`, `KNIFE_WAIT_MAX_MS` = 3 s at most); before its chunk is in the knife slot
   draws the hold, and that is reported once (tests/viewmodel-knife-arc, tests/core-app). The
   owner's "sudden push" (2026-11-23) was
-  measured (`view/dev/knifeTrace.js`, the rig and the camera's feel headless at 240-960 frames a
+  measured (`tests/support/knifeTrace.js`, the rig and the camera's feel headless at 240-960 frames a
   second): speed jumps at the eased keys (a slash left the hold at 7.6 m/s in one frame, and at its
   contact its point turned from 5.9 m/s into the view to 2.5 m/s at the lens), the hit-stop's freeze
   and snap (the point from 11 m/s to 0 and back to 14), the stab's snap back at the lens (8.6 m/s),
