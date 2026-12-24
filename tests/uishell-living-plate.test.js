@@ -18,6 +18,25 @@ import { TEAM } from '../shared/constants.js';
 import { DEFAULT_LOADOUT } from '../shared/loadouts.js';
 import { createSettings } from '../client/src/core/settings.js';
 import { PANEL_PLATES } from '../client/src/ui/shell/model.js';
+import { parseSheet, computed } from './support/cssCascade.js';
+
+// Declaration pins a built element's cascaded value can judge are driven through the harness
+// element + cssCascade (the DS339 hud-widgets pattern): the element must stand in its real
+// ancestors and state for the value to read. What stays a pin says so where it stands:
+// ::before curtain copy and :has(...) rules (the cascade helper never matches pseudo-elements
+// or :has), read off the parsed declarations instead of sheet text.
+/** Parsed rules of shell sheets, in the order given (the cascade seam). */
+const shellRules = (...names) => names.flatMap((name) => parseSheet(readFileSync(new URL(`../client/src/ui/shell/${name}`, import.meta.url), 'utf8')));
+
+/** Ancestor chain (root first) of a harness node, as cssCascade nodes. */
+function chainOf(el) {
+  const chain = [];
+  for (let n = el; n; n = n.parentElement) chain.unshift({ tag: n.tagName, classes: (n._class || n.className || '').split(/\s+/).filter(Boolean) });
+  return chain;
+}
+
+/** The cascaded value of `prop` on a harness element, from the real sheets. */
+const cssOn = (rules, el, prop) => computed(rules, chainOf(el), prop);
 
 const opts = canStubCss ? {} : { skip: 'node:module registerHooks is not available in this Node version' };
 const mod = canStubCss
@@ -892,6 +911,19 @@ test('living plate: the menu and the lobby fly over a map; victory and defeat ke
     e.run();
     assert.equal(e.videos.length, 1, 'the menu flies over a map');
     assert.match(e.videos[0].src, /art\/flyover\/drydock\.mp4$/, 'the first menu map');
+    // Behavioural (DS344): the built video and its layer, judged through the cascade of the
+    // four sheets that style the plates. The position/pointer-events reads are positive
+    // controls, so the empty filter/animation reads below cannot pass vacuously.
+    const video = e.videos[0];
+    const layer = video.parentElement;
+    assert.ok(video.classList.contains('sh-living') && layer?.classList.contains('sh-flyover'), 'the menu builds the flyover layer and its video');
+    const plateRules = shellRules('shell.css', 'menu.css', 'lobby.css', 'postmatch.css');
+    assert.equal(cssOn(plateRules, video, 'position'), 'absolute', 'the sheets really reach the built video');
+    assert.equal(cssOn(plateRules, layer, 'pointer-events'), 'none', 'and its layer');
+    assert.equal(cssOn(plateRules, video, 'filter'), '', 'no per-frame filter on the video');
+    assert.equal(cssOn(plateRules, video, 'backdrop-filter'), '', 'and no glass behind it');
+    assert.equal(cssOn(plateRules, layer, 'animation'), '', 'the flyover does not drift (the drone moves)');
+    assert.equal(cssOn(plateRules, layer, 'filter'), '', 'and the layer is never filtered');
     menu.dispose();
     // The lobby flies the room's own map: Railyard, not the menu's first.
     const room = {
@@ -943,31 +975,23 @@ test('living plate: the menu and the lobby fly over a map; victory and defeat ke
   } finally {
     e.restore();
   }
-  const src = (p) => readFileSync(new URL(`../client/src/ui/shell/${p}`, import.meta.url), 'utf8');
-  const css = src('shell.css') + src('menu.css') + src('lobby.css') + src('postmatch.css');
-  assert.doesNotMatch(css, /\.sh-living[^{]*\{[^}]*(filter|backdrop-filter)\s*:/, 'no per-frame filter on the video');
-  assert.doesNotMatch(css, /\.sh-flyover[^{]*\{[^}]*(animation|filter)\s*:/, 'the flyover does not drift (the drone moves) and is never filtered');
 });
 
-/** The declarations of every rule whose selector names all of `parts` (a flat sheet: no nesting). */
-function rulesFor(css, parts) {
-  const out = [];
-  for (const m of css.replace(/\/\*[\s\S]*?\*\//g, '').matchAll(/([^{}]+)\{([^}]*)\}/g)) {
-    const sel = m[1].trim();
-    if (parts.every((p) => sel.includes(p))) out.push(m[2]);
-  }
-  return out.join(';');
-}
-
 test('flyover: once a flyover covers it, the still under it stops drifting and is not drawn (no hidden layers to composite)', () => {
-  const src = (p) => readFileSync(new URL(`../client/src/ui/shell/${p}`, import.meta.url), 'utf8');
-  const css = src('shell.css') + src('menu.css') + src('lobby.css');
+  // Kept as a pin (DS344): these rules hang on `.sh-…__backdrop:has(> .sh-flyover.is-on)` —
+  // :has() over a sibling subtree the ancestor chain cssCascade walks cannot carry, and the
+  // helper never matches :has. Read off the parsed declarations (the DS339 kept-pin shape).
+  const rules = shellRules('shell.css', 'menu.css', 'lobby.css');
+  const declsFor = (parts) => rules
+    .filter((r) => r.selectors.some((sel) => parts.every((p) => sel.includes(p))))
+    .flatMap((r) => [...r.decls].map(([prop, d]) => `${prop}:${d.value}`))
+    .join(';');
   const on = '.sh-flyover.is-on';
   for (const [what, parts] of [
     ['menu plate', ['.sh-menu__backdrop', on, '.sh-menu__art']],
     ['lobby still', ['.sh-lobby__backdrop', on, '.sh-art']],
   ]) {
-    const body = rulesFor(css, parts);
+    const body = declsFor(parts);
     assert.match(body, /visibility\s*:\s*hidden/, `${what}: not drawn under the flyover`);
     // Hidden only after the flyover's 900 ms fade, so the fade runs from the still, not the ground;
     // shown again at once (the default rule has no visibility delay) under a fading-out flyover.
@@ -977,7 +1001,7 @@ test('flyover: once a flyover covers it, the still under it stops drifting and i
     ['menu plate', ['.sh-menu__backdrop', on, '.sh-menu__art']],
     ['lobby still', ['.sh-lobby__backdrop', on, '.sh-art__img']],
   ]) {
-    assert.match(rulesFor(css, parts), /animation-play-state\s*:\s*paused/, `${what}: its animation rests`);
+    assert.match(declsFor(parts), /animation-play-state\s*:\s*paused/, `${what}: its animation rests`);
   }
 });
 
@@ -999,9 +1023,19 @@ function opacityTransition(body) {
   return { dur: times[0] ?? 0, delay: times[1] ?? 0 };
 }
 
-test('flyover: the still and the video are never blended: the change dips through the dark ground (polish 5)', () => {
+/** `opacity <duration> …` of a cascaded transition value, in ms: {dur, delay}, or null. */
+function opacityTiming(value) {
+  const part = value.split(',').map((s) => s.trim()).find((s) => s.startsWith('opacity'));
+  if (!part) return null;
+  const times = [...part.matchAll(/(\d*\.?\d+)(ms|s)\b/g)].map(([, n, u]) => Number(n) * (u === 's' ? 1000 : 1));
+  return { dur: times[0] ?? 0, delay: times[1] ?? 0 };
+}
+
+test('flyover: the still and the video are never blended: the change dips through the dark ground (polish 5)', async () => {
   const src = (p) => readFileSync(new URL(`../client/src/ui/shell/${p}`, import.meta.url), 'utf8');
   const css = src('shell.css');
+  // Kept as pins below: the curtain is a ::before pseudo-element and the held-frame rules hang
+  // on :has(...); cssCascade never matches either (the DS339 kept-pin categories).
   // The layer's curtain: the dark ground, over the still and under the video.
   const curtain = ruleExactly(css, '.sh-flyover::before');
   assert.match(curtain, /content\s*:\s*''/, 'the layer carries a curtain');
@@ -1012,9 +1046,30 @@ test('flyover: the still and the video are never blended: the change dips throug
   const curtainOn = ruleExactly(css, '.sh-flyover.is-on::before');
   assert.match(curtainOn, /opacity\s*:\s*1\b/);
   const down = opacityTransition(curtainOn);
-  const videoIn = opacityTransition(ruleExactly(css, '.sh-living.is-on'));
-  const videoOut = opacityTransition(ruleExactly(css, '.sh-living'));
   const lift = opacityTransition(curtain);
+  // The video's own steps are behavioural (DS344): the plate the module built, read in its
+  // not-yet-through and covering states (the opacity reads prove the sheet reaches it).
+  const e = setup();
+  let videoIn = null;
+  let videoOut = null;
+  try {
+    const lp = createLivingPlate(e.host, { env: OK, doc: e.doc });
+    const rules = shellRules('shell.css');
+    lp.set('art/flyover/drydock.mp4');
+    lp.setActive(true);
+    e.run();
+    const v = e.videos[0];
+    assert.ok(v?.classList.contains('sh-living'), 'the plate builds its video');
+    await tick();
+    assert.equal(cssOn(rules, v, 'opacity'), '0', 'before it plays through the video is transparent');
+    videoOut = opacityTiming(cssOn(rules, v, 'transition'));
+    v.fire('canplaythrough');
+    assert.ok(v.classList.contains('is-on'), 'through: the video covers the still');
+    assert.equal(cssOn(rules, v, 'opacity'), '1', 'and is the picture');
+    videoIn = opacityTiming(cssOn(rules, v, 'transition'));
+  } finally {
+    e.restore();
+  }
   assert.ok(down && videoIn && videoOut && lift, 'each step has its opacity transition');
   // In: the curtain covers the still first, and only then does the video fade in over it.
   assert.equal(down.delay, 0, 'the curtain starts at once');
@@ -1031,7 +1086,7 @@ test('flyover: the still and the video are never blended: the change dips throug
   assert.match(curtainOn, /transition\s*:[^;]*visibility\s+0s\s+(linear\s+)?(900ms|0?\.9s)/);
   assert.doesNotMatch(curtain, /visibility\s*:\s*hidden/);
   // Settings' ground fading in over its held frame (a frame of the same flight) keeps its crossfade.
-  const gentle = src('shell.css');
+  const gentle = css;
   const held = '.sh-gentle__ground:has(> .sh-gentle__hold:not([hidden])) > .sh-flyover';
   assert.match(ruleExactly(gentle, `${held}::before`), /content\s*:\s*none/, 'no curtain over a held frame');
   const cross = opacityTransition(ruleExactly(gentle, `${held} > .sh-living.is-on`));
