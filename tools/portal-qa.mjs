@@ -823,7 +823,7 @@ if (isMain) {
       await sleep(250);
       const escReleased = !(await locked(A.frame));
       if (!escReleased) await A.frame.evaluate(() => document.exitPointerLock());
-      await A.frame.waitForFunction(() => window.__unkneel.ctx.shell?.getPanel?.() === 'pause', null, { timeout: 5000 }).catch(() => {});
+      await A.frame.waitForFunction(() => window.__unkneel.ctx.shell?.getPanel?.() === 'pause', null, { timeout: 5000 });
       const paused = await A.frame.evaluate(() => window.__unkneel.ctx.shell?.getPanel?.());
       check('Esc (or a lost lock) opens the pause', paused === 'pause', `${paused}${escReleased ? '' : '; automation\'s Esc left the lock, released by script'}`);
       await sleep(150);

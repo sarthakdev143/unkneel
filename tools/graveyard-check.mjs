@@ -436,7 +436,7 @@ async function main() {
   await A.page.waitForFunction(
     () => document.querySelector('.sh-mode__grid [data-id="mode-zombies"]')?.getAttribute('aria-checked') === 'true',
     null, { timeout: waitMs(10000), polling: 250 },
-  ).catch(() => {});
+  );
   const picked = await A.page.evaluate(() => ({
     lit: document.querySelector('.sh-mode__grid [data-id="mode-zombies"]')?.getAttribute('aria-checked') === 'true',
     note: document.querySelector('.sh-mode__note')?.textContent?.trim() || '',

@@ -303,7 +303,7 @@ try {
   await sleep(200);
   check('Debrief: the main button has the focus from the first frame', (await page.evaluate(() => document.activeElement?.classList.contains('sh-post__again'))));
   // The XP fill lasts at least 600 ms (DEBRIEF.MIN_FILL_MS, rewardTimeline.js) unless skipped (reduced motion, player skip) or a viewer seek to the end (uiSeek=end; a numeric uiSeek freezes mid-fill), and a software page starves the frames: wait for the settle, don't time it.
-  await page.waitForFunction(() => document.querySelector('.sh-post')?.dataset.phase === 'rest', null, { timeout: waitMs(5000), polling: 250 }).catch(() => {});
+  await page.waitForFunction(() => document.querySelector('.sh-post')?.dataset.phase === 'rest', null, { timeout: waitMs(5000), polling: 250 });
   // 'rest' is not terminal across progress arrivals: updateRewards sets it with no progress once the
   // pending window passes, then a late/replacement progress startFills and paintXp flips it back to
   // 'xp' (within one fill it is final). Read the settled state now, before the shot: a capture may
