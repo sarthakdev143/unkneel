@@ -33,8 +33,8 @@ import { createActions, knifeElbow, knifeBlade, knifeTrailWindow, KNIFE_CONTACT,
 import { createActionPose, resetActionPose, createCrossFade } from './choreo.js';
 import { createSpentCases } from './spentCases.js';
 import { createSwapBlend } from './swapBlend.js';
-import { newKnife, setNewKnife } from '../core/knifeStyle.js';
 import { createKnifeTrail, TRAIL_POINTS } from './knifeTrail.js';
+import { createKnifeLoader } from './knifeLoader.js';
 import { frame, frameBlend, frameMul, quatFromYXZ, smooth, clamp01, lerp, DEG } from './mathx.js';
 import { toWorldPoint } from './worldPoint.js';
 import { HIP_FOV, KNIFE_TUNE } from './tuning.js';
@@ -46,9 +46,6 @@ const TRAIL_STEP = 0.01;
 const FINISH_WINDOW = 0.2;
 /** Seconds a finisher cut short by the next swing takes to fade out. */
 const FINISH_CUT = 0.08;
-/** A knife chunk that failed is fetched again after this long (ms), then after twice as long, up to KNIFE_RETRY_MAX. */
-const KNIFE_RETRY_FIRST = 2000;
-const KNIFE_RETRY_MAX = 30000;
 /** Seconds the knife takes to come out of the sprint pose (the sim's knife has no sprint-out). */
 const KNIFE_SPRINT_OUT = 0.12;
 
@@ -106,6 +103,8 @@ export function createViewmodel() {
   const fade = createCrossFade();
   /** An in-place re-equip (the spawn swap) played as a switch: the old gun down, the new one up (swapBlend.js). */
   const swapBlend = createSwapBlend();
+  /** The New knife's choreography, armed (knifeLoader.js): its chunk fetched with a retry, its parts made once in. */
+  const knives = createKnifeLoader({ reportError: (err) => ctx?.debug?.reportError?.('viewmodel', err) });
   const gun = frame();
   const cylinder = frame();
   /** @type {ReturnType<typeof createSpentCases>|null} */
@@ -125,61 +124,9 @@ export function createViewmodel() {
    * The hit-stop of the running swing, and a hit waiting for the next frame to hold it: the
    * strike's own guess (LOCAL_MELEE 'strike' `hit`), which lands on the strike frame.
    */
-  /**
-   * The New knife (knifeArc.js, a chunk imported as the page boots): its hit-stop (the swing's clock
-   * slows through the contact and eases back), the tail of the last attack (S.arcRestT) and the
-   * inertial blend of the hands across a cut; made once the chunk is in.
-   */
-  let arcParts = null;
-  let arcLoading = null;
-
-  /** The next try after a failed fetch of a knife chunk (ms), doubling up to KNIFE_RETRY_MAX. */
-  let retryIn = KNIFE_RETRY_FIRST;
-  let retryTimer = null;
-  let disposed = false;
-  /** Fetch a knife chunk not in yet; a failure is said and tried again in the background (backing off). */
-  function fetchKnife(load, done) {
-    return load().then(done, (err) => {
-      ctx?.debug?.reportError?.('viewmodel', err);
-      if (!disposed && !retryTimer) {
-        retryTimer = setTimeout(() => {
-          retryTimer = null;
-          loadKnives();
-        }, retryIn);
-        retryIn = Math.min(KNIFE_RETRY_MAX, retryIn * 2);
-      }
-    });
-  }
-  /**
-   * Bring the knife's chunk in, fetched as the page boots (and again at a match start, a spawn,
-   * or a retry, if one failed): the New knife (knifeArc.js). Resolves true once it is in.
-   */
-  function loadKnives() {
-    if (newKnife()) return Promise.resolve(true);
-    if (!arcLoading) {
-      arcLoading = fetchKnife(
-        () => import('./knifeArc.js'),
-        (m) => setNewKnife(m),
-      ).finally(() => {
-        arcLoading = null;
-      });
-    }
-    return arcLoading.then(() => !!newKnife());
-  }
-  /**
-   * For the match load (app.js, the Deploying step): resolves true once the New knife is in, or
-   * false after `maxMs` (the knife slot then draws the hold until the chunk lands).
-   */
-  function whenKnifeReady(maxMs) {
-    if (newKnife()) return Promise.resolve(true);
-    return Promise.race([loadKnives(), new Promise((r) => setTimeout(() => r(!!newKnife()), maxMs))]);
-  }
-  /** The New knife's parts, made the first time they are needed once its chunk is in; null before. */
-  const arc = () => {
-    const N = newKnife();
-    if (N && !arcParts) arcParts = { soft: N.createSoftStop(), rest: N.createArcRest(), inertia: [N.createKnifeInertia(), N.createKnifeInertia()] };
-    return N ? arcParts : null;
-  };
+  // The New knife's choreography (knifeArc.js): armed by `knives` (knifeLoader.js, with the
+  // other instances above) — its hit-stop, the tail of the last attack (S.arcRestT) and the
+  // inertial blend of the hands across a cut, made once the chunk is in.
   /** A knife drawn before its chunk is in has been said once (it draws the hold). */
   let arcMissed = false;
   let stopPending = false;
@@ -392,9 +339,9 @@ export function createViewmodel() {
     newSwing();
     finStart = -1;
     finCut = -1;
-    if (arcParts) {
-      arcParts.rest.reset();
-      for (const i of arcParts.inertia) i.reset();
+    if (knives.cached()) {
+      knives.cached().rest.reset();
+      for (const i of knives.cached().inertia) i.reset();
     }
     lastKnifeAct = -1;
     S.side = 0;
@@ -404,7 +351,7 @@ export function createViewmodel() {
 
   /** A new swing: its own hit-stop and trail; a finisher still playing fades out rather than jump. */
   function newSwing() {
-    arcParts?.soft.reset();
+    knives.cached()?.soft.reset();
     stopPending = false;
     answer.pending = false;
     struck = false;
@@ -437,7 +384,7 @@ export function createViewmodel() {
         // drawn early in the next step still shows (back-dated by 1 - alpha ticks) just short of it.
       }
       // The swing's clock slows through the contact and eases back; nothing quivers.
-      const soft = arc()?.soft;
+      const soft = knives.arc()?.soft;
       if (soft && stopPending) soft.trigger(S.meleeT, attack.swingTime, S.meleeKind, KNIFE_CONTACT[S.meleeKind] ?? 0);
       lag = soft ? soft.lag(S.meleeT, attack.swingTime) : 0;
       S.bite = 0;
@@ -630,7 +577,7 @@ export function createViewmodel() {
       finCut = -1;
       S.finT = -1;
     }
-    const parts = arc();
+    const parts = knives.arc();
     if (parts) parts.rest.update(S, viewClock);
     else S.arcRestT = -1;
     const A = parts;
@@ -638,7 +585,7 @@ export function createViewmodel() {
       // Never quietly: the knife's chunk should be in long before any match draws a knife.
       arcMissed = true;
       ctx.debug?.reportError?.('viewmodel', new Error('the knife is drawn before its choreography (knifeArc.js) is in'));
-      loadKnives();
+      knives.load();
     }
     composeKnifeXf(dt);
     resetActionPose(ap);
@@ -650,7 +597,7 @@ export function createViewmodel() {
     fade.fadeHands(ap, 0, identity);
     const cut = !(lastKnifeAct === ACT.MELEE && S.act === ACT.IDLE);
     if (A) for (let side = RIGHT; side <= LEFT; side++) A.inertia[side].apply(ap.hands[side], key, cut, dt, true);
-    else if (arcParts) for (let side = RIGHT; side <= LEFT; side++) arcParts.inertia[side].apply(ap.hands[side], key, cut, dt, false);
+    else if (knives.cached()) for (let side = RIGHT; side <= LEFT; side++) knives.cached().inertia[side].apply(ap.hands[side], key, cut, dt, false);
     lastKnifeAct = S.act;
     for (let side = RIGHT; side <= LEFT; side++) {
       const h = ap.hands[side];
@@ -840,7 +787,7 @@ export function createViewmodel() {
      * the match's first frame; the spawn then finds them built.
      */
     onMatchStart() {
-      loadKnives();
+      knives.load();
       // A new match: the guns made for the last one's replay may go.
       releasePrepared();
       const loadout = ctx?.settings?.get?.('loadout');
@@ -855,7 +802,7 @@ export function createViewmodel() {
     init(context) {
       ctx = context;
       // The New knife's choreography: its own chunk, fetched now, after the first load.
-      loadKnives();
+      knives.load();
       const engine = ctx.engine;
       arms = createArms(ctx);
       rig.add(arms.object);
@@ -1027,7 +974,7 @@ export function createViewmodel() {
         if (p.stage === 'holster') weaponRig(p.toId);
       });
       on(EV.LOCAL_SPAWNED, (p) => {
-        loadKnives();
+        knives.load();
         prebuild(p.loadout);
         layers.reset();
         recoil.reset();
@@ -1073,7 +1020,7 @@ export function createViewmodel() {
      * The match load (app.js, Deploying) waits on this: true once the New knife's chunk is in, false
      * after maxMs (the match then draws the Old knife until it comes, a swing at a time).
      */
-    whenKnifeReady,
+    whenKnifeReady: (maxMs) => knives.whenReady(maxMs),
     getMuzzleView(outPos, outDir) {
       const node = anchor('muzzle');
       if (!node) return false;
@@ -1112,7 +1059,7 @@ export function createViewmodel() {
       /** The sample of the last frame (dev/knifeTrace.js reads the drawn swing clock from it). */
       sample: S,
       /** Resolves once the New knife's chunk is in (tests and dev tools). */
-      knifeReady: () => loadKnives(),
+      knifeReady: () => knives.load(),
       /** Look at the rig from an orbiting dev camera instead of through the eyes (degrees, metres). */
       inspect(yawDeg, pitchDeg, dist, tx, ty, tz) {
         const yaw = yawDeg * DEG;
@@ -1142,9 +1089,7 @@ export function createViewmodel() {
       },
     },
     dispose() {
-      disposed = true;
-      if (retryTimer) clearTimeout(retryTimer);
-      retryTimer = null;
+      knives.dispose();
       for (const off of offs) off();
       offs.length = 0;
       for (const w of rigs.values()) w.dispose();
