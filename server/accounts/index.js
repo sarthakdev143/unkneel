@@ -29,6 +29,7 @@ import { createFunnel, FUNNEL, portalMetric, fromPortal } from './funnel.js';
 import { createProfileView, DEFAULT_EQUIPPED, storedIds } from './view.js';
 import { createGuestMerge, GUEST_MERGE_CAP } from './merge.js';
 import { createSignIn } from './signIn.js';
+import { createProfilePush } from './push.js';
 
 export { GUEST_MERGE_CAP };
 
@@ -95,9 +96,6 @@ export function createAccounts({
   const saveWarned = new Set();
   /** @type {Map<number, SlidingWindow>} profile id -> its account-write budget */
   const writeBudget = new Map();
-  /** @type {Map<number, boolean>} profiles to push at the next flush -> whether their rooms are re-sent too */
-  const pending = new Map();
-  let pushScheduled = false;
   /** @type {ReturnType<typeof setInterval>|null} */
   let maintenanceTimer = null;
   /** @type {ReturnType<typeof setTimeout>|null} the next 00:00 UTC (dayTurn) */
@@ -225,44 +223,6 @@ export function createAccounts({
     return w.allow(performance.now());
   }
 
-  /**
-   * Tell a profile's sockets (and, for a lobby-card change, their rooms) at the next
-   * setImmediate: changes in one loop turn are sent once, one roomState per room (I2).
-   */
-  function schedulePush(profileId, rooms) {
-    pending.set(profileId, (pending.get(profileId) || false) || rooms);
-    if (pushScheduled) return;
-    pushScheduled = true;
-    setImmediate(flushPushes);
-  }
-
-  function flushPushes() {
-    pushScheduled = false;
-    const batch = [...pending];
-    pending.clear();
-    const roomsSent = new Set();
-    // Every socket's card first, then the sends: a room re-sent for one tab shows the other tabs' new card too.
-    // It runs from setImmediate: a socket or a room that throws skips only itself, and is logged.
-    const each = (c, fn) => {
-      try {
-        fn(c);
-      } catch (err) {
-        logOnce('push', `accounts: profile push failed for connection #${c && c.id} (${(err && err.message) || err})`);
-      }
-    };
-    const sockets = batch.map(([profileId, rooms]) => [accounts.connectionsOf(profileId), rooms]);
-    for (const [list] of sockets) for (const c of list) each(c, accounts.refresh);
-    for (const [list, rooms] of sockets) {
-      for (const c of list) {
-        each(c, accounts.sendProfile);
-        if (rooms && c.roomCode && !roomsSent.has(c.roomCode)) {
-          roomsSent.add(c.roomCode);
-          each(c, identityChanged);
-        }
-      }
-    }
-  }
-
   /** A log line for a site at most once a minute (deliveries from outside are not a log flood). */
   function logOnce(site, message) {
     const now = wallNow();
@@ -280,6 +240,15 @@ export function createAccounts({
       log.error('accounts: identity change handler failed', err);
     }
   }
+
+  /** The coalesced profile push (push.js): the batching state machine; the socket sends stay here, via lazy deps. */
+  const profilePush = createProfilePush({
+    connectionsOf: (profileId) => accounts.connectionsOf(profileId),
+    refresh: (conn) => accounts.refresh(conn),
+    sendProfile: (conn) => accounts.sendProfile(conn),
+    identityChanged,
+    logOnce,
+  });
 
   const accounts = {
     secret,
@@ -540,7 +509,7 @@ export function createAccounts({
       if (id) equipped[kind] = id;
       else delete equipped[kind];
       if (!guard('equip', () => (store.updateProfile(row.id, { equipped }), true), false)) return notAllowed('Your progress cannot be saved right now.');
-      schedulePush(row.id, true);
+      profilePush.schedule(row.id, true);
       return null;
     },
 
@@ -565,7 +534,7 @@ export function createAccounts({
       if (JSON.stringify(loadouts) === JSON.stringify(row.loadouts)) return null;
       if (!takeWrite(row.id)) return TOO_MANY_WRITES;
       if (!guard('save loadout', () => (store.updateProfile(row.id, { loadouts }), true), false)) return notAllowed('Your progress cannot be saved right now.');
-      schedulePush(row.id, false);
+      profilePush.schedule(row.id, false);
       return null;
     },
 
