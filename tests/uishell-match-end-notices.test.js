@@ -177,14 +177,14 @@ function blocks(css, selector) {
 test('key hints: one style everywhere outside Settings and Controls, "[ESC] BACK" (the key in brackets, capitals)', opts, async () => {
   // The shell's feet and hint rows: no rule keeps a key in mixed case ("[Esc]").
   for (const [rel, sel] of [
-    ['client/src/ui/shell/v3.css', '.sh-v3__foot > b'],
+    ['client/src/ui/shell/column.css', '.sh-v3__foot > b'],
     ['client/src/ui/shell/lobby.css', '.sh-lobby__hints .sh-hint .bl-kbd'],
   ]) {
     const found = blocks(sheet(rel), sel);
     assert.ok(found.length > 0, `${rel}: ${sel}`);
     for (const b of found) assert.doesNotMatch(b, /text-transform:\s*none/, `${sel}: the key in capitals like Settings' [ESC]`);
   }
-  assert.match(blocks(sheet('client/src/ui/shell/v3.css'), '.sh-v3__foot')[0], /text-transform:\s*uppercase/);
+  assert.match(blocks(sheet('client/src/ui/shell/column.css'), '.sh-v3__foot')[0], /text-transform:\s*uppercase/);
   // The HUD: every key in brackets, capitals; the death card's prompt is no boxed cap.
   const hud = sheet('client/src/ui/hud/hud.css');
   assert.match(blocks(hud, '.hud-key::before').join(''), /content:\s*'\['/);

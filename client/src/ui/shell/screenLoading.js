@@ -11,7 +11,6 @@
 // Nothing to press.
 
 import './loading.css';
-import './v3.css';
 import { EV } from '../../../../shared/events.js';
 import { PHASE, TEAM, TEAM_NAMES, isTeamMode, isRoundMode } from '../../../../shared/constants.js';
 import { getMapMeta } from '../../../../shared/maps/index.js';

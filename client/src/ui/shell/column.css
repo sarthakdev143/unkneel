@@ -1,6 +1,7 @@
-/* The v3 "gentle" column, shared by Post-match, Loadout and Profile (CONTRACT 9.12, owner-approved
-   2026-11-20): the Pause's language. A short text column on the left third (a kicker, the one word
-   at title size, a hairline, the lines), the picture clearly visible to the right, one muted brass
+/* The shared column, built on by Loadout and Profile (CONTRACT 9.12, owner-approved 2026-11-20; the
+   Loading screen carries the .sh-v3 root for its tokens): the Pause's language. A short text column
+   on the left third (a kicker, the one word at title size, a hairline, the lines), the picture
+   clearly visible to the right, one muted brass
    tick on the selected line, quiet type. No plates, no rounded tiles, no teal, no glass, no filled
    buttons. Lengths are in the shell's --u (1 px at 1366 x 768); the type is the Archivo system's
    four roles (title 48, item 16, text 14, label 12). Motion is transform and opacity only. */
@@ -152,14 +153,6 @@
 .sh-v3__menu:not(:focus-within) .sh-vi.is-open::before,
 .sh-v3__menu:not(:focus-within) .sh-vi.is-open::after {
   opacity: 1;
-}
-.sh-vi:disabled {
-  color: var(--sh-v-ink-3);
-  cursor: default;
-}
-.sh-vi:disabled::before,
-.sh-vi:disabled::after {
-  opacity: 0;
 }
 .sh-vi__label {
   flex: none;

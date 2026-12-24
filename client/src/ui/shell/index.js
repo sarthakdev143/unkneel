@@ -20,6 +20,9 @@ import { uiScale, ownTeamKey, createSlotModel, panelGround, panelBackdrop, close
 import { createMenuScreen } from './screenMenu.js';
 import { createLobbyScreen } from './screenLobby.js';
 import { createLoadingScreen } from './screenLoading.js';
+// The shared column sheet stays in the first load here (where screenLoading.js imported it, so the
+// cascade keeps its order): Loading rides its tokens, Loadout and Profile build on its lines.
+import './column.css';
 import { createPostmatchScreen } from './screenPostmatch.js';
 import { createDisconnectedScreen } from './screenDisconnected.js';
 import { createLoadoutPanel } from './panelLoadout.js';
