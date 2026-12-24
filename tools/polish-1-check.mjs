@@ -442,7 +442,7 @@ try {
     // The lift is sent the tick the server counts the move; its paint waits on the client's frame
     // loop, so the wait runs to the budget's clear deadline (interval polling, not rAF, so the
     // detection itself adds no frame of latency).
-    await B.waitForFunction(() => !document.querySelector('.sh-idle.is-on'), null, { timeout: Math.max(1000, clearDeadline - Date.now()), polling: 100 }).catch(() => {});
+    await B.waitForFunction(() => !document.querySelector('.sh-idle.is-on'), null, { timeout: Math.max(1000, clearDeadline - Date.now()), polling: 100 });
     check('moving clears the warning', !(await visible(B, '.sh-idle.is-on')));
     check('and the server counts the move', serverCounted, `${Math.round(idleAtMove)} ms idle at the move`);
     // Idle again, on the Pause this time: the warning, then the removal with its reason.
@@ -464,7 +464,7 @@ try {
     if (warnDeadline - Date.now() > 0) await B.waitForFunction(() => {
       const el = document.querySelector('.sh-idle.is-on');
       return !!el && el.isConnected && el.offsetParent !== null && getComputedStyle(el).visibility !== 'hidden' && Number(getComputedStyle(el).opacity) > 0.5;
-    }, null, { timeout: warnDeadline - Date.now(), polling: 100 }).catch(() => {});
+    }, null, { timeout: warnDeadline - Date.now(), polling: 100 });
     // Judge from this ONE snapshot (the first spell's pattern at the `warn` read above): a second
     // evaluate can straddle the rescued budget's expiry — the frame between drains ROOM_LEFT,
     // idle.clear() drops .is-on, and visible() reads false on a widget the snapshot just proved
