@@ -307,19 +307,35 @@ try {
     await B.waitForFunction(() => window.__unkneel.ctx.shell.getPanel() === 'loadout', null, { timeout: waitMs(30000) });
     await sleep(500);
     windIdle(code, 16000);
-    // Raw timeout: the kick lands 16 s after this wind, so a --slow-scaled 15 s wait would leave
-    // the reads below racing it (the countdown deadline's lesson, applied to the warn waits).
-    await B.waitForFunction(() => !!document.querySelector('.sh-idle.is-on'), null, { timeout: 5000 }).catch(() => {});
-    const warn = await B.evaluate(() => {
-      const el = document.querySelector('.sh-idle.is-on');
-      if (!el) return null;
-      const r = el.getBoundingClientRect();
-      // The line takes no pointer (pointer-events: none), which elementFromPoint skips: ask with it on.
-      el.style.pointerEvents = 'auto';
-      const at = document.elementFromPoint(r.left + r.width / 2, r.top + r.height / 2);
-      el.style.pointerEvents = '';
-      return { text: el.textContent.replace(/\s+/g, ' ').trim(), onTop: !!at && el.contains(at), panel: window.__unkneel.ctx.shell.getPanel() };
-    });
+    // The second spell's pattern (below), applied to this first one too: confirm in-process that
+    // the server said it, then rescue its clock back out (60 s, the warning stays said) BEFORE
+    // waiting on the painted line, and judge the predicate's own first sighting. A raw 5 s wait
+    // raced the kick at this wind's +16 s under --slow 3: a seconds-long software frame can
+    // coalesce warning and kick into one drain (is-on set and cleared before any poll paints it,
+    // run 51439040210's second-spell failure) or simply not drain within 5 s, so the read below
+    // judged null while the same server/client pair passed the countdown and second spells
+    // minutes later (run 51551215979). The snapshot is taken inside the wait (the banners'
+    // pattern): a separate evaluate can land seconds later, past a ticking paint's 1[0-9] s.
+    const firstWindAt = Date.now();
+    while (Date.now() < firstWindAt + 10000 && rooms.get(code)?.match && !humanOf(code).idleWarned) await sleep(100);
+    const firstRescueAt = Date.now();
+    if (rooms.get(code)?.match) windIdle(code, 60000, true);
+    let warn = null;
+    if (rooms.get(code)?.match && firstRescueAt + 55000 - Date.now() > 0) {
+      try {
+        const h = await B.waitForFunction(() => {
+          const el = document.querySelector('.sh-idle.is-on');
+          if (!el) return false;
+          const r = el.getBoundingClientRect();
+          // The line takes no pointer (pointer-events: none), which elementFromPoint skips: ask with it on.
+          el.style.pointerEvents = 'auto';
+          const at = document.elementFromPoint(r.left + r.width / 2, r.top + r.height / 2);
+          el.style.pointerEvents = '';
+          return { text: el.textContent.replace(/\s+/g, ' ').trim(), onTop: !!at && el.contains(at), panel: window.__unkneel.ctx.shell.getPanel() };
+        }, null, { timeout: firstRescueAt + 55000 - Date.now(), polling: 100 });
+        warn = await h.jsonValue();
+      } catch { warn = null; }
+    }
     check('the idle warning shows over the Loadout board', !!warn && warn.onTop && warn.panel === 'loadout', JSON.stringify(warn));
     check('it says why, when and what to do', !!warn && /removed for inactivity in 1[0-9] s/i.test(warn.text) && /move to stay/i.test(warn.text), warn?.text);
     // A software capture can outlive the 16 s left: rescue the idle clock BEFORE it (the move below
