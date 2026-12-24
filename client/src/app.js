@@ -17,6 +17,7 @@ import { wireFullscreen } from './core/fullscreen.js';
 import { createInput } from './core/input.js';
 import { createDebug } from './core/debug.js';
 import { createWorldLoader } from './core/worldLoader.js';
+import { createFrameLoop } from './core/frameLoop.js';
 import { createPortal } from './platform/portal.js';
 import { normalizeRoomCode, sanitizeName, encode, C2S, S2C } from '../../shared/protocol.js';
 
@@ -70,21 +71,6 @@ export const SUBSYSTEMS = Object.freeze([
   subsystem('shell', 'createShell', './ui/shell/index.js'),
 ]);
 
-/** Frame steps 3 to 12 (CONTRACT 7.5): [ctx key, method]. Steps 1, 2 and 13 are core's own. */
-const FRAME_STEPS = [
-  ['game', 'update'],
-  ['engine', 'update'],
-  ['environment', 'update', 'p'],
-  ['characters', 'update', 'p'],
-  ['viewmodel', 'update', 'p'],
-  ['fx', 'update', 'p'],
-  ['audio', 'update'],
-  ['hud', 'update'],
-  ['shell', 'update'],
-  ['engine', 'render'],
-];
-/** While the page is hidden only the simulation side runs. */
-const HIDDEN_STEPS = 1;
 const HIDDEN_INTERVAL_MS = 100;
 /** The match warm-up behind the loading screen (engine.prepareScenes) is given this long at most. */
 export const MATCH_WARM_MAX_MS = 8000;
@@ -131,23 +117,6 @@ export const LAUNCH_FADE_MS = 240;
 /** A hold this long says what it waits on, on the splash (review: 15 s of nothing said looked frozen). */
 export const LAUNCH_SAY_MS = 5000;
 const LAUNCH_LINES = Object.freeze({ connecting: 'Connecting to the server…', finding: 'Finding a match…' });
-const ERROR_REPORT_INTERVAL_MS = 1000;
-/** A frame hook that has thrown this many frames in a row is switched off. */
-const DISABLE_AFTER_FAILURES = 240;
-/** What each frame hook is called in the one notice that says it was switched off. */
-const STEP_LABELS = Object.freeze({
-  'input.update': 'Controls',
-  'game.update': 'Gameplay',
-  'engine.update': 'Graphics',
-  'engine.render': 'The picture',
-  'environment.update': 'The world',
-  'characters.update': 'Other players',
-  'viewmodel.update': 'The weapon view',
-  'fx.update': 'Effects',
-  'audio.update': 'Sound',
-  'hud.update': 'The HUD',
-  'shell.update': 'The menus',
-});
 /** What a subsystem that failed at boot is called in its one notice (CONTRACT 7.3); unlabelled subsystems are dev-only. */
 const SUBSYSTEM_LABELS = Object.freeze({
   net: 'Multiplayer',
@@ -293,14 +262,6 @@ export function createApp(options = {}) {
   let inertBeforeAd = false;
   /** CrazyGames asked for silence (game.settings.muteAudio): held apart from an ad's mute. */
   let platformMuted = false;
-  /** @type {Array<{name: string, key: string, method: string, failures: number, reportedAt: number, disabled: boolean}>} */
-  // 'p': a presentation step, which runs on the world's own clock (the slow-motion beat, 7.5).
-  const steps = FRAME_STEPS.map(([key, method, p]) => ({ name: `${key}.${method}`, key, method, presentation: p === 'p', failures: 0, reportedAt: -Infinity, disabled: false, ms: 0 }));
-  const inputStep = { name: 'input.update', failures: 0, reportedAt: -Infinity, disabled: false, ms: 0 };
-  /** app.profile: timing the frame steps, and over how many frames. */
-  let profiling = false;
-  let profiledFrames = 0;
-
   const ctx = {
     app: null,
     thermal,
@@ -381,6 +342,7 @@ export function createApp(options = {}) {
     }
   };
   const worldLoader = createWorldLoader(ctx, { createWorld: options.createWorld || createWorld });
+  const frameLoop = createFrameLoop({ ctx, events, debug, now: env.now, getState: () => state, fallbackCamera: () => guard('fallbackCamera', fallbackCamera) });
 
   // The static boot splash (index.html, 7.1): one line, no words and no percentage. Steps: the fonts
   // and styles (main.js reports them), the map modules, then one per subsystem. The share done only
@@ -738,7 +700,7 @@ export function createApp(options = {}) {
     matchStarted = true;
     // A match is a fresh start for the frame hooks too (CRITIQUE 24.1): one switched off for a
     // transient error burst (a device change, a resize) must not stay off for the page's life.
-    rearmFrameHooks();
+    frameLoop.rearmFrameHooks();
     const live = ctx.game.getMatch();
     forEachSubsystem('onMatchStart', [live, mapDef]);
     if (stale()) return;
@@ -955,44 +917,6 @@ export function createApp(options = {}) {
   }
 
   // ----------------------------------------------------------------- loop ---
-  /** Recovery boundary for the frame hooks: re-enable a switched-off hook with a fresh failure budget. */
-  function rearmFrameHooks() {
-    for (const step of [inputStep, ...steps]) {
-      step.disabled = false;
-      step.failures = 0;
-    }
-  }
-
-  function runStep(step, target, frame, hidden) {
-    if (step.disabled || !target) return;
-    const fn = target[step.method || 'update'];
-    if (typeof fn !== 'function') return;
-    const t0 = profiling ? env.now() : 0;
-    try {
-      if (step === inputStep) fn.call(target, frame);
-      else fn.call(target, step.presentation ? frame.dt * (frame.scale || 1) : frame.dt, frame);
-      step.failures = 0;
-      if (profiling) step.ms += env.now() - t0;
-    } catch (err) {
-      // A hidden frame is not a rendered frame (CONTRACT 7.5): report it, but do not
-      // spend it toward the switch-off, or a hook that only fails on the hidden timer
-      // dies on its first visible frame back (CRITIQUE 4.9 residual).
-      if (!hidden) step.failures += 1;
-      // At most one report per second per hook; a hook that never recovers is
-      // switched off so it cannot starve the rest of the frame.
-      if (frame.now - step.reportedAt >= ERROR_REPORT_INTERVAL_MS) {
-        step.reportedAt = frame.now;
-        debug.reportError(step.name, err);
-      }
-      if (!hidden && step.failures >= DISABLE_AFTER_FAILURES) {
-        step.disabled = true;
-        debug.reportError(step.name, new Error(`${step.name} disabled after ${step.failures} consecutive errors`));
-        // One plain notice for the player when the switch-off happens, never per frame.
-        events.emit(EV.TOAST, { text: `${STEP_LABELS[step.name] || 'Part of the game'} stopped working — the match continues.`, kind: 'warn', ms: 6000 });
-      }
-    }
-  }
-
   /** CONTRACT 7.6: with no game module the app parks the world camera itself. */
   function fallbackCamera() {
     const camera = ctx.engine?.camera;
@@ -1010,20 +934,6 @@ export function createApp(options = {}) {
     camera.updateMatrixWorld?.();
   }
 
-  function runFrame(now, hidden) {
-    const frame = debug.beginFrame(now, state);
-    if (profiling) profiledFrames++;
-    runStep(inputStep, ctx.input, frame, hidden);
-    const count = hidden ? HIDDEN_STEPS : steps.length;
-    for (let i = 0; i < count; i++) {
-      const step = steps[i];
-      if (i === 1 && !ctx.game) guard('fallbackCamera', fallbackCamera);
-      runStep(step, ctx[step.key], frame, hidden);
-    }
-    if (!hidden && state === 'live') debug.setReady(true);
-    debug.endFrame();
-  }
-
   let lastRenderedAt = -Infinity;
   function onAnimationFrame(now) {
     if (disposed) return;
@@ -1035,7 +945,7 @@ export function createApp(options = {}) {
     const gap = now - lastRenderedAt;
     lastRenderedAt = now;
     if (Number.isFinite(lastRenderedAt) && gap > 0 && gap <= 250 && state !== 'loading') thermal.recordFrame(gap, now);
-    runFrame(now, false);
+    frameLoop.runFrame(now, false);
   }
 
   function onVisibility() {
@@ -1045,10 +955,10 @@ export function createApp(options = {}) {
     hiddenTimer = null;
     // A tab coming back is a recovery boundary like a match start (CRITIQUE 24.1 residual):
     // a hook switched off for a transient burst must not stay off for the rest of a long match.
-    if (!hidden) rearmFrameHooks();
+    if (!hidden) frameLoop.rearmFrameHooks();
     // requestAnimationFrame stops in a hidden tab; keep the connection,
     // prediction and match state alive at a low rate.
-    if (hidden && !disposed) hiddenTimer = setInterval(() => doc.hidden && runFrame(env.now(), true), HIDDEN_INTERVAL_MS);
+    if (hidden && !disposed) hiddenTimer = setInterval(() => doc.hidden && frameLoop.runFrame(env.now(), true), HIDDEN_INTERVAL_MS);
   }
 
   /** Settings are saved with a short delay; a closing tab must not lose the last change. */
@@ -1100,24 +1010,7 @@ export function createApp(options = {}) {
     // (tools/simparity.mjs compares the two).
     // Frame cost per step: `app.profile on`, play a while, then `app.profile` for the averages
     // (ms per frame) and to switch it off. Off, the frame loop does not read the clock for it.
-    debug.registerCommand('app.profile', (arg) => {
-      if (arg === 'on') {
-        profiling = true;
-        profiledFrames = 0;
-        for (const step of [inputStep, ...steps]) step.ms = 0;
-        return 'profiling';
-      }
-      if (!profiling) return null;
-      profiling = false;
-      const frames = Math.max(1, profiledFrames);
-      const ms = {};
-      let total = 0;
-      for (const step of [inputStep, ...steps]) {
-        ms[step.name] = Math.round((step.ms / frames) * 1000) / 1000;
-        total += step.ms;
-      }
-      return { frames: profiledFrames, ms, total: Math.round((total / frames) * 1000) / 1000 };
-    });
+    debug.registerCommand('app.profile', (arg) => frameLoop.profile(arg));
     debug.registerCommand('core.simprobe', async (mapId, ticks) =>
       simProbe(await maps.loadMap(mapId || params.map || maps.selectableMaps()[0]?.id), ticks ? { ticks: Number(ticks) } : undefined),
     );
@@ -1313,7 +1206,7 @@ export function createApp(options = {}) {
     /** CrazyGames' launch Quick Play went out during the boot (7.1 step 4): the session counts it (9.3). */
     launchQuickPlaySent: () => launchSent,
     /** Test hook: run one frame without requestAnimationFrame. */
-    frame: (now, hidden = false) => runFrame(now, hidden),
+    frame: (now, hidden = false) => frameLoop.runFrame(now, hidden),
   };
   ctx.app = app;
   return app;
