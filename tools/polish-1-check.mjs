@@ -168,20 +168,6 @@ function humanOf(code) {
   if (!p) throw new Error(`room ${code}: no human`);
   return p;
 }
-/**
- * Waits (bounded, never throws) for the server to count a move: its idle clock leaves `from`. A hold
- * measured in wall-clock can fall between software frames, so the hold is kept until the clock moves.
- * The bound is an absolute wall-clock deadline (the idle budget the move must beat), not a duration:
- * a `--slow`-scaled duration can expire between the frames that carry the key and the cmd, ending
- * the hold before the server ever sees the move; the budget cannot — it is the kick's own clock.
- */
-async function movedSince(code, from, deadlineMs) {
-  while (Date.now() < deadlineMs) {
-    if (humanOf(code).lastInputChangeAt !== from) return true;
-    await sleep(100);
-  }
-  return false;
-}
 const visible = (page, sel) => page.evaluate((s) => [...document.querySelectorAll(s)].some((e) => e.isConnected && e.offsetParent !== null && getComputedStyle(e).visibility !== 'hidden' && Number(getComputedStyle(e).opacity) > 0.5), sel);
 /** Each tab as a player reads it: its number, then its name ("1 · Longbow .338"). */
 const tabNames = (page) => page.evaluate(() => [...document.querySelectorAll('.sh-arsenal__tabs .sh-tab')].map((t) => `${t.querySelector('.sh-tab__num').textContent} · ${(t.querySelector('.sh-tab__name') || t.querySelector('.sh-tab__role')).textContent}`.trim()));
@@ -397,12 +383,14 @@ try {
     // idleWarned here suppresses the `ms: 0` lift on the move (gated on it in matchPlayers).
     const windAt = Date.now();
     windIdle(code, 60000, true);
-    // Both waits below are bounded by this wind's own 60 s idle budget (wall clock, as the countdown
-    // deadline above; the in-process server's sim time runs with it): the move must be counted by
-    // +40 s and the lift painted by +55 s, well clear of the kick at +60 s. Absolute deadlines, not
-    // `--slow` durations: a software frame spans seconds (this run's banners landed 4.9–7.5 s after
-    // their 2 s bound), so a fixed 5 s×3 hold can end between the key's frame and the cmd's frame.
-    const moveDeadline = windAt + 40000;
+    // The wind left this human 60 s idle at this match time (the server's count is read against it).
+    const windMatch = rooms.get(code).match.time;
+    // The clear wait is bounded by this wind's wall-clock budget (as the countdown deadline above;
+    // the in-process server's sim time runs with it): the lift painted by +55 s, well clear of the
+    // kick at +60 s; past it, once the move is counted the kick is a fresh IDLE_KICK_MS away. An
+    // absolute deadline, not a `--slow` duration: a software frame spans seconds (this run's banners
+    // landed 4.9–7.5 s after their 2 s bound), so a fixed 5 s×3 hold can end between the key's frame
+    // and the cmd's frame.
     const clearDeadline = windAt + 55000;
     await B.evaluate(() => window.__unkneel.ctx.shell.closeAll());
     await sleep(300);
@@ -426,15 +414,19 @@ try {
     let idleAtMove = NaN;
     let serverCounted = false;
     const noteCounted = () => {
-      const at = humanOf(code).lastInputChangeAt;
-      idleAtMove = rooms.get(code).match.time - at;
-      serverCounted = at !== from && idleAtMove < 5000;
+      const m = rooms.get(code)?.match;
+      const at = m && humanOf(code).lastInputChangeAt;
+      idleAtMove = m && at !== from ? at - windMatch + 60000 : NaN;
+      serverCounted = !!m && at !== from && idleAtMove < IDLE_KICK_MS;
     };
-    // The capture runs to the CLEAR deadline, not the move deadline (DS435): movedSince can time
-    // out at +40 s while the held key's first cmd lands after it, and reading then stamped the
-    // full wind as "idle at the move" (run 51618213212: 100017 ms) though the lift, counted on
-    // that cmd, cleared the warning. The key is still held here, so the count lands inside.
-    const captureCounted = async () => { await movedSince(code, from, clearDeadline); noteCounted(); };
+    // Wait on the count itself, not a wall-clock deadline (DS436): a cmd landing in the last 100 ms of
+    // one (or during the release) still cleared the warning while the sample said not counted, or the
+    // kick could land under the read. The key is held while the match clock is inside the idle limit,
+    // so the count lands inside; noteCounted keeps an uncounted/kicked move a FAIL, not a throw.
+    const captureCounted = async () => {
+      while (rooms.get(code)?.match && humanOf(code).lastInputChangeAt === from && rooms.get(code).match.time - windMatch < IDLE_KICK_MS) await sleep(100);
+      noteCounted();
+    };
     if (locked) {
       await B.keyboard.down('KeyW');
       await captureCounted();
@@ -446,9 +438,10 @@ try {
     }
     console.log(`      (the step: ${locked ? 'W with the pointer locked' : 'the input override, no lock granted'})`);
     // The lift is sent the tick the server counts the move; its paint waits on the client's frame
-    // loop, so the wait runs to the budget's clear deadline (interval polling, not rAF, so the
-    // detection itself adds no frame of latency).
-    await B.waitForFunction(() => !document.querySelector('.sh-idle.is-on'), null, { timeout: Math.max(1000, clearDeadline - Date.now()), polling: 100 });
+    // loop (interval polling, not rAF, so the detection itself adds no frame of latency). A late
+    // count leaves no wind deadline to race: the kick is a fresh IDLE_KICK_MS away, so the paint gets
+    // at least waitMs(8000) and a timeout is swallowed for the visibility check below (DS436).
+    await B.waitForFunction(() => !document.querySelector('.sh-idle.is-on'), null, { timeout: Math.max(waitMs(8000), clearDeadline - Date.now()), polling: 100 }).catch(() => {});
     check('moving clears the warning', !(await visible(B, '.sh-idle.is-on')));
     check('and the server counts the move', serverCounted, `${Math.round(idleAtMove)} ms idle at the move`);
     // Idle again, on the Pause this time: the warning, then the removal with its reason.
@@ -644,7 +637,9 @@ try {
         const text = t.textContent;
         if (window.__bannerSeen[text]) return;
         const r = el.getBoundingClientRect();
-        window.__bannerSeen[text] = { on: true, top: r.top, bottom: r.bottom, left: r.left, right: r.right, w: r.width, h: r.height, text, font: parseFloat(getComputedStyle(t).fontSize) };
+        const cs = getComputedStyle(el);
+        if (!(r.width > 0 && r.height > 0 && r.top > 0 && cs.visibility === 'visible' && cs.display !== 'none')) return;
+        window.__bannerSeen[text] = { on: true, top: r.top, bottom: r.bottom, left: r.left, right: r.right, w: r.width, h: r.height, text, visibility: cs.visibility, display: cs.display, font: parseFloat(getComputedStyle(t).fontSize) };
       };
       new MutationObserver(snap).observe(document.querySelector('.hud-status'), { attributes: true, subtree: true, characterData: true, childList: true });
       snap();
@@ -681,8 +676,10 @@ try {
         b = await h.jsonValue();
       } catch {
         // Never seen on by the poll: the recorder may have stamped the show+expiry the poll
-        // missed inside one frame (the box as it stands has the text but on:false by then).
+        // missed inside one frame (the box as it stands has the text but on:false by then). A
+        // fallback reading another line's box is not this line being on (DS436).
         b = (await C.evaluate((want) => window.__bannerSeen?.[want] || null, title).catch(() => null)) || await box();
+        if (b.text !== title) b = { ...b, on: false };
       }
       said[name] = b.text;
       await sleep(250); // settle before the still: raw
