@@ -234,7 +234,13 @@ export function createProfilePanel(ctx, shell) {
     if (!editing) return;
     const value = nameField.value;
     if (callsignEditInvalid(value) || !sanitizeName(value)) {
-      if (fromBlur) return endEdit(false);
+      if (fromBlur) {
+        // Leaving the field with a typed name the rules refuse says the rule instead of dropping the edit in silence (CRITIQUE 13.10); a cleared field just reverts.
+        const bad = callsignEditInvalid(value);
+        endEdit(false);
+        if (bad) markName(true);
+        return undefined;
+      }
       markName(true);
       requestSound(el, 'error');
       return undefined;
