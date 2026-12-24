@@ -176,19 +176,16 @@ if (isMain) {
   await padA();
   check('PAD: A opens Crosshair on Style', (await active()) === 'crosshairStyle', await active());
   // panelSettings' openCategory hides the preview and reveals it one rAF later, so a software
-  // rasteriser (SwiftShader) can land its frame after the 120 ms padA wait: wait for the reveal.
-  await page.waitForFunction(() => {
-    const xp = document.querySelector('.sh-modal--settings .sh-gentle__xp');
-    if (!xp || xp.hidden) return false;
-    const r = xp.getBoundingClientRect();
-    return r.width > 0 && r.height > 0;
-  }, null, { timeout: waitMs(10000), polling: 50 }).catch(() => {});
-  check('Crosshair: the preview stands at the centre of the screen', await page.evaluate(() => {
+  // rasteriser (SwiftShader) can land its frame after the 120 ms padA wait: wait for the reveal
+  // AT the centre (the check below), as one atomic read — the old sized-wait then centred-read
+  // pair could read a still-moving preview, and its swallow hid a reveal that never came.
+  const centred = await page.waitForFunction(() => {
     const xp = document.querySelector('.sh-modal--settings .sh-gentle__xp');
     if (!xp || xp.hidden) return false;
     const r = xp.getBoundingClientRect();
     return Math.abs(r.left - innerWidth / 2) < 2 && Math.abs(r.top - innerHeight / 2) < 2;
-  }));
+  }, null, { timeout: waitMs(10000), polling: 50 });
+  check('Crosshair: the preview stands at the centre of the screen', !!centred);
   check('Crosshair: all ten styles on the line, no "+4"', await page.evaluate(() => document.querySelectorAll('[data-key="crosshairStyle"] .sh-gentle__tile').length === 10 && !document.querySelector('.sh-gentle__tile--door')));
   await pad('ArrowRight');
   check('PAD: d-pad Right steps the style', (await setting('crosshairStyle')) === 'dot', await setting('crosshairStyle'));

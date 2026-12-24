@@ -315,13 +315,16 @@ try {
     // seconds, so a flat dwell after the skip can read 0:00 before any frame has run (CI run
     // 50487587242: 3 of 8 sizes). Poll the text itself instead — interval polling, not rAF, so
     // detection does not wait on the frame it waits for — with the same 30 s (x slow) budget as the
-    // finding wait above. A timeout falls through: the measure+asserts below still decide, and name
-    // the stale clock in their payload.
+    // finding wait above. A timeout falls through BY DESIGN (DS433): this wait sits inside the
+    // per-size loop whose results are collected for all sizes (check() pushes, printed at the
+    // end) — a bare throw would abort the remaining sizes and the real-PLAY section. The
+    // measure+asserts below still decide, and name the stale clock in their payload.
     await page.waitForFunction(() => /^0:(0[7-9]|1[0-9])$/.test(document.querySelector('.sh-home__clock')?.textContent || ''), null, { timeout: waitMs(30000), polling: 100 }).catch(() => {});
     const at7 = await page.evaluate(measure);
     await shot(page, `${tag}-2-finding-0m07.png`);
     await skipClock(page, 593000);
-    // Same frame-painted clock: wait for the 10:0x paint, not a dwell (see above).
+    // Same frame-painted clock: wait for the 10:0x paint, not a dwell (see above, and the
+    // fall-through-by-design note on the 0:07 wait).
     await page.waitForFunction(() => /^10:0\d$/.test(document.querySelector('.sh-home__clock')?.textContent || ''), null, { timeout: waitMs(30000), polling: 100 }).catch(() => {});
     const at10 = await page.evaluate(measure);
     await shot(page, `${tag}-3-finding-10m00.png`);
