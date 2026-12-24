@@ -436,6 +436,25 @@ test('net: control frames have their own, much larger bound: an all-control floo
   assert.equal(kinds.filter((t) => t === S2C.ERROR).length, MAX_QUEUED_CONTROL);
 });
 
+test('net: undecodable frames are counted in net.stats and never queued; valid frames do not increment it', () => {
+  const h = harness();
+  const s = h.establish();
+  const stats = () => h.commands.get('net.stats')();
+  assert.equal(stats().undecodable, 0, 'nothing undecodable yet (the welcome decoded)');
+  s.receive(encode(S2C.ERROR, { code: 'ok', message: 'valid' }));
+  s.receive(snapshotFrame(7));
+  assert.equal(stats().undecodable, 0, 'valid frames do not increment it');
+  // Three frames `decode` rejects: bad JSON text, and a JSON array with an unknown hot code.
+  s.receive('not json');
+  s.receive('{{{not json');
+  s.receive('[99]');
+  assert.equal(stats().undecodable, 3, 'every undecodable frame is counted');
+  assert.equal(stats().dropped, 0, 'a decode failure is not a queue eviction');
+  assert.equal(h.net.poll().code, 'ok', 'the valid control frame is still queued, in order');
+  assert.equal(h.net.poll().snap.tick, 7, 'the valid snapshot is still queued behind it');
+  assert.equal(h.net.poll(), null, 'no undecodable frame was queued');
+});
+
 test('net: snapshots are stamped with their arrival time; a socket that fails to construct retries', () => {
   const h = harness();
   const s = h.establish();

@@ -6471,9 +6471,12 @@ is still `'connecting'`), so `getWelcome()` is non-null whenever the status is `
 Everything else is queued untouched for `game`, the snapshots rebuilt on arrival by the socket's
 reader (the socket takes binary frames as ArrayBuffers, `binaryType = 'arraybuffer'`, so they are
 read at once and in order; a new socket empties the reader). A frame that does not rebuild is not
-queued. UI modules may read `getStatus()` and `getPing()` only. `watch(type, fn)` lets the app read a
-frame during the boot without taking it (CrazyGames' launch, 7.1 step 4: the map its `matchStart` names); the
-frame is still queued for `game`, and a `fn` that throws
+queued, and any frame `decode` returns `null` for is dropped the same way: never queued, never
+logged per frame, and counted as `undecodable` in `net.stats` (distinct from `dropped`, the
+queue-bound evictions), so corruption or version skew is visible on demand instead of presenting
+as unexplained hitches. UI modules may read `getStatus()` and `getPing()` only. `watch(type, fn)`
+lets the app read a frame during the boot without taking it (CrazyGames' launch, 7.1 step 4: the
+map its `matchStart` names); the frame is still queued for `game`, and a `fn` that throws
 is reported (`net.watch`), never the frame lost. **Frames of a lost socket go with it**: a close that is
 not final (a reconnect follows) empties the queue, so nobody drains a `roomState` or `matchStart` of a
 socket the server has let go (outside a running match it leaves its room on the close; mid-match the seat is held for a rejoin, above) after the fact (load-3: during the boot
