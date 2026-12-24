@@ -16,7 +16,7 @@ import { EV } from '../../../../shared/events.js';
 import { CROSSHAIR_KEYS, readCrosshair } from '../../../../shared/crosshair.js';
 import { h, focusEl } from './dom.js';
 import { requestSound } from './controls.js';
-import { createGentlePage, stepLine, linesOf, createWindow, createSelection, LINE, padPresent, watchPads, nextFrame, dropFrame, inIdle } from './gentle.js';
+import { createGentlePage, linesOf, createWindow, createSelection, padPresent, watchPads, nextFrame, dropFrame, inIdle } from './gentle.js';
 import { createKeyList } from './panelControls.js';
 import { SETTINGS_CATEGORIES, visibleRows } from './settingsModel.js';
 import { createCrosshairPreview } from './crosshairPreview.js';
@@ -26,6 +26,7 @@ import { styleIconSvg } from './settingsIcons.js';
 export { styleIconSvg };
 import { createSettingsRows } from './settingsRows.js';
 import { createSettingsMenu } from './settingsMenu.js';
+import { createSettingsKeys } from './settingsKeys.js';
 import { portalOwnsFullscreen } from './model.js';
 
 /** Pad Y (the standard mapping's button 3): puts the selected row back to its default. */
@@ -33,8 +34,9 @@ const PAD_RESET_BUTTON = 3;
 
 // The tile figures and the reset mark are settingsIcons.js's (styleIcon / resetIcon), used by the
 // row builders in settingsRows.js; the panel re-exports styleIconSvg below the imports. The rows
-// themselves are settingsRows.js's (createSettingsRows) and level 1 is settingsMenu.js's
-// (createSettingsMenu): the panel owns the page, the window and the levels, and delegates both.
+// themselves are settingsRows.js's (createSettingsRows), level 1 is settingsMenu.js's
+// (createSettingsMenu) and the keys and focus are settingsKeys.js's (createSettingsKeys): the panel
+// owns the page, the window and the levels, and delegates all three.
 
 export function createSettingsPanel(ctx, shell) {
   const set = (key, value) => ctx.events.emit(EV.UI_SET_SETTING, { key, value });
@@ -187,41 +189,7 @@ export function createSettingsPanel(ctx, shell) {
   }
 
   // --------------------------------------------------------------- keys ---
-  const focusedView = () => {
-    const a = document.activeElement;
-    return a && win.list.contains(a) ? a.closest?.(`[${LINE}]`)?.__view || null : null;
-  };
-  function onKey(e) {
-    if (e.defaultPrevented || e.altKey || e.ctrlKey || e.metaKey) return;
-    // The key list handles its own keys.
-    if (level === 'controls') return;
-    const t = e.target instanceof Element ? e.target : null;
-    if (t && t.tagName === 'INPUT') return;
-    const root = level === 'menu' ? menu : win.list;
-    const line = t && root.contains(t) ? t.closest(`[${LINE}]`) : null;
-    if (e.key === 'ArrowUp' || e.key === 'ArrowDown') {
-      e.preventDefault();
-      e.stopPropagation();
-      stepLine(root, line, e.key === 'ArrowDown' ? 1 : -1);
-    } else if (e.key === 'ArrowLeft' || e.key === 'ArrowRight') {
-      const view = line?.__view;
-      if (!view?.step) return;
-      e.preventDefault();
-      e.stopPropagation();
-      view.step(e.key === 'ArrowRight' ? 1 : -1);
-    } else if ((e.key === 'Backspace' || e.key === 'Delete') && line?.__view) {
-      e.preventDefault();
-      e.stopPropagation();
-      resetRow(line.__view);
-    }
-  }
-  page.el.addEventListener('keydown', onKey);
-
-  // The selected row says what it does, in the tip, as it takes the focus.
-  win.list.addEventListener('focusin', (e) => {
-    const view = e.target instanceof Element ? e.target.closest(`[${LINE}]`)?.__view : null;
-    if (view) sayRow(view);
-  });
+  const { focusedView } = createSettingsKeys({ page, win, menu, getLevel: () => level, resetRow, sayRow });
 
   // --------------------------------------------------------- the devices ---
   // Touch rows only where touch controls are on; gamepad rows only while a pad is present.
