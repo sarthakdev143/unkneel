@@ -187,10 +187,23 @@ try {
     // The budget also covers a drop-and-reload cycle (a rebind into a still-loading page loads the
     // world again): player 1 lands in seconds alone, player 2 in ~85 s with one sibling; players
     // 3+ load with two matches live on the runner. The verdict is unchanged: preround/live + code.
-    const landed = await page.waitForFunction(() => {
-      if (!['preround', 'live'].includes(window.__unkneel.ctx.app.getState())) return false;
-      return window.__unkneel.ctx.game.getRoom()?.code || false;
-    }, null, { timeout: waitMs(180000), polling: 250 }).then((h) => h.jsonValue(), () => null);
+    // Driver-side poll, not waitForFunction (the seat/board polls below already moved for this
+    // reason): an in-page poll's deadline fires driver-side while a seconds-long software frame
+    // still holds the main thread, so a page landing just after it reads landed=null even though
+    // it is in the match when it next answers (run 51607424866 player 5: claimed 15:28:08, the
+    // 540 s in-page deadline expired frozen at ~15:37, seat bound server-side throughout, board
+    // never sampled — players 1-4 landed in 16 s/155 s/452 s/577 s on the same recipe).
+    let landed = null;
+    const landDeadline = performance.now() + waitMs(180000);
+    for (;;) {
+      const codeNow = await page.evaluate(() => {
+        if (!['preround', 'live'].includes(window.__unkneel.ctx.app.getState())) return '';
+        return window.__unkneel.ctx.game.getRoom()?.code || '';
+      }).catch(() => '');
+      if (codeNow) { landed = codeNow; break; }
+      if (performance.now() >= landDeadline) break;
+      await new Promise((r) => setTimeout(r, 250));
+    }
     let inMatch = landed !== null;
     const code = landed ?? entry.code ?? null;
     const room = code ? rooms.get(code) : null;
