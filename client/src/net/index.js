@@ -100,7 +100,7 @@ export function createNet(options = {}) {
   /** Exact send time of the pings in flight, keyed by the rounded value on the wire. */
   const pingTimes = new Map();
   const statusPayload = { status: 'idle', attempt: 0, intentional: false };
-  const counters = { connects: 0, closes: 0, lastCloseCode: 0, sent: 0, received: 0, dropped: 0, timeouts: 0 };
+  const counters = { connects: 0, closes: 0, lastCloseCode: 0, sent: 0, received: 0, dropped: 0, undecodable: 0, timeouts: 0 };
 
   const getLocation = () => options.location || globalThis.location || { protocol: 'http:', host: 'localhost', search: '' };
   const getSocketClass = () => options.WebSocket || globalThis.WebSocket;
@@ -168,7 +168,11 @@ export function createNet(options = {}) {
     counters.received += 1;
     // Text frames are JSON; the snapshot is a binary frame (an ArrayBuffer: binaryType below).
     const msg = decode(item.data, snapshots);
-    if (!msg) return;
+    if (!msg) {
+      // No per-frame log (a corrupt or skewed peer would spam it): counted in `net.stats` on demand.
+      counters.undecodable += 1;
+      return;
+    }
     if (msg.t === S2C.PONG) {
       onPong(msg, at);
     } else if (msg.t === S2C.WELCOME) {
