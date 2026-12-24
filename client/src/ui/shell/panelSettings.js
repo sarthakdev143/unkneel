@@ -13,30 +13,28 @@
 // Y) puts the selected row back to its default, Esc (pad B) steps back one level.
 
 import { EV } from '../../../../shared/events.js';
-import { GAME_VERSION } from '../../../../shared/constants.js';
-import { LICENSES_PAGE } from './licenses.js';
 import { CROSSHAIR_KEYS, readCrosshair } from '../../../../shared/crosshair.js';
-import { h, setText, focusEl } from './dom.js';
+import { h, focusEl } from './dom.js';
 import { requestSound } from './controls.js';
-import { createGentlePage, menuItem, stepLine, linesOf, createWindow, createSelection, LINE, padPresent, watchPads, keepInView, nextFrame, dropFrame, inIdle } from './gentle.js';
+import { createGentlePage, stepLine, linesOf, createWindow, createSelection, LINE, padPresent, watchPads, nextFrame, dropFrame, inIdle } from './gentle.js';
 import { createKeyList } from './panelControls.js';
-import { SETTINGS_CATEGORIES, categoryTip, visibleRows } from './settingsModel.js';
+import { SETTINGS_CATEGORIES, visibleRows } from './settingsModel.js';
 import { createCrosshairPreview } from './crosshairPreview.js';
 import { createHudPreview } from './hudPreview.js';
 import { styleIconSvg } from './settingsIcons.js';
 
 export { styleIconSvg };
 import { createSettingsRows } from './settingsRows.js';
+import { createSettingsMenu } from './settingsMenu.js';
 import { portalOwnsFullscreen } from './model.js';
 
-const RESET_ARM_MS = 5000;
 /** Pad Y (the standard mapping's button 3): puts the selected row back to its default. */
 const PAD_RESET_BUTTON = 3;
 
 // The tile figures and the reset mark are settingsIcons.js's (styleIcon / resetIcon), used by the
 // row builders in settingsRows.js; the panel re-exports styleIconSvg below the imports. The rows
-// themselves are settingsRows.js's (createSettingsRows): the panel owns the page, the window and
-// the levels, and delegates every row to it.
+// themselves are settingsRows.js's (createSettingsRows) and level 1 is settingsMenu.js's
+// (createSettingsMenu): the panel owns the page, the window and the levels, and delegates both.
 
 export function createSettingsPanel(ctx, shell) {
   const set = (key, value) => ctx.events.emit(EV.UI_SET_SETTING, { key, value });
@@ -52,7 +50,6 @@ export function createSettingsPanel(ctx, shell) {
   /** 'menu', or the open category's id. */
   let level = 'menu';
   let lastCat = SETTINGS_CATEGORIES[0].id;
-  let armedTimer = null;
   const devices = { touch: false, gamepad: false };
   // What the platform provides itself here: a portal that gives fullscreen does not let the game
   // ask for it (9.14), so the Settings row for it is not shown.
@@ -61,73 +58,7 @@ export function createSettingsPanel(ctx, shell) {
   const page = createGentlePage({ name: 'settings', label: 'Settings', onBack: back });
 
   // ------------------------------------------------------------ level 1 ---
-  const sayCategory = (id) => page.say(categoryTip(id, devices, platformProvides));
-  const items = SETTINGS_CATEGORIES.map((c) => {
-    const item = menuItem(c.label, () => openCategory(c.id));
-    item.dataset.id = c.id;
-    item.addEventListener('pointermove', () => {
-      if (document.activeElement !== item) focusEl(item);
-    });
-    item.addEventListener('focus', () => sayCategory(c.id));
-    return item;
-  });
-  const resetLabel = h('span', { text: 'Reset to defaults' });
-  const resetItem = h('button.sh-gentle__item.sh-gentle__item--quiet', { type: 'button', [LINE]: '', data: { id: 'reset', sound: 'click' }, onclick: onReset }, [resetLabel]);
-  resetItem.addEventListener('pointermove', () => {
-    if (document.activeElement !== resetItem) focusEl(resetItem);
-  });
-  const RESET_WHY = 'Resets settings and keys. Keeps your callsign and loadout.';
-  resetItem.addEventListener('focus', () => page.say(RESET_WHY));
-  // About and the version (moved off Home, v4), one quiet line at the foot of the list. LICENCES is a
-  // line of the menu like the rest: the arrows and the d-pad reach it, Enter, a click or pad A open
-  // the licences of what the game bundles (a page the build writes, licenses.js) in a new tab. A tab
-  // asked for by a pad alone may be refused (a pad press is no user activation): the tip gives the address.
-  const LICENCES_WHY = 'The licences of the fonts and icons the game ships. Opens in a new tab.';
-  const licences = h('button.sh-gentle__licences', { type: 'button', [LINE]: '', data: { id: 'licences', sound: 'click', href: LICENSES_PAGE }, text: 'Licences' });
-  licences.addEventListener('click', () => {
-    let tab = null;
-    try {
-      // (With 'noopener' open() returns null even when the tab opens: the opener is cut by hand.)
-      tab = globalThis.window?.open?.(LICENSES_PAGE, '_blank') ?? null;
-      if (tab) tab.opener = null;
-    } catch {
-      tab = null;
-    }
-    if (!tab) page.say(`The licences: ${new URL(LICENSES_PAGE, globalThis.location?.href || 'http://localhost/').href}`);
-  });
-  licences.addEventListener('pointermove', () => {
-    if (document.activeElement !== licences) focusEl(licences);
-  });
-  licences.addEventListener('focus', () => page.say(LICENCES_WHY));
-  const about = h('p.sh-gentle__about.sh-num', null, [`About · v${GAME_VERSION} · `, licences]);
-  const menu = h('nav.sh-gentle__menu', { 'aria-label': 'Settings categories' }, [...items, h('hr.sh-gentle__rule'), resetItem, about]);
-  const menuLevel = h('div.sh-gentle__level--scroll', { data: { level: 'menu' } }, [menu]);
-  keepInView(menuLevel);
-
-  function disarm() {
-    clearTimeout(armedTimer);
-    armedTimer = null;
-    setText(resetLabel, 'Reset to defaults');
-    resetItem.classList.remove('is-armed');
-    resetItem.dataset.sound = 'click';
-  }
-  function onReset() {
-    if (!armedTimer) {
-      // Two presses: the first one only arms it (and sounds a click).
-      setText(resetLabel, 'Press again to reset');
-      resetItem.classList.add('is-armed');
-      armedTimer = setTimeout(disarm, RESET_ARM_MS);
-      return;
-    }
-    // The shell reads data-sound once this handler returns: this press is the confirmation.
-    clearTimeout(armedTimer);
-    armedTimer = null;
-    resetItem.dataset.sound = 'confirm';
-    setTimeout(disarm, 0);
-    ctx.events.emit(EV.UI_RESET_SETTINGS, {});
-    syncAll();
-    shell.toast('Settings and keys are back to their defaults. Callsign and loadout were kept.', 'info');
-  }
+  const { items, menu, menuLevel, disarm, sayCategory } = createSettingsMenu({ ctx, shell, page, devices, platformProvides, openCategory, syncAll });
 
   // ------------------------------------------------------------- rows ---
   const win = createWindow();
