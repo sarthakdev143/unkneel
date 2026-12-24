@@ -111,18 +111,22 @@ async function openPlayer(tag, path) {
 // the disconnected overlay with that code never reaches the target and the poll is rejected at once
 // instead of burning the timeout. Transient closes (a restart's 1006/4009, a reconnect's back-off) carry
 // other codes and keep polling, so restart/rejoin flows are untouched.
-async function waitState(p, states, timeout = waitMs(240000), failOnClose = 0) {
+// deadState: a state that makes the target unreachable for this match (postmatch while waiting for
+// live after the clock ran out during a page freeze) ends the wait at once instead of burning the
+// timeout; the catch below still logs the full diagnostic.
+async function waitState(p, states, timeout = waitMs(240000), failOnClose = 0, deadState = null) {
   try {
-    await p.page.waitForFunction(({ states, failOnClose }) => {
+    await p.page.waitForFunction(({ states, failOnClose, deadState }) => {
       const s = window.__unkneel.state();
       if (states.includes(s)) return true;
+      if (deadState && s === deadState) throw new Error(`reached ${deadState} while waiting for ${states.join('|')} (the match ended before this player went live)`);
       if (failOnClose && s === 'disconnected') {
         let code = 0;
         try { code = window.__unkneel.exec('net.stats')?.lastCloseCode || 0; } catch { /* no stats: keep polling */ }
         if (code === failOnClose) throw new Error(`disconnected after final close ${code}, waiting for ${states.join('|')}`);
       }
       return false;
-    }, { states, failOnClose }, { timeout, polling: 500 });
+    }, { states, failOnClose, deadState }, { timeout, polling: 500 });
   } catch (err) {
     const diag = await p.page.evaluate(() => ({
       state: window.__unkneel.state(),
@@ -300,13 +304,12 @@ try {
   await B2.page.waitForFunction((n) => (window.__unkneel.ctx.game.getScores() || []).reduce((t, r) => t + r.kills, 0) >= n, kills, { timeout: waitMs(60000), polling: 250 });
   const scoresB = await B2.page.evaluate(() => (window.__unkneel.ctx.game.getScores() || []).reduce((n, r) => n + r.kills, 0));
   // A kill row in the feed: a live, non-note row with a visible name (the killfeed outlives a kill by 6.5 s).
+  // The text is read inside the wait predicate (an atomic snapshot, as in firstmin-check): wait and
+  // read are the same instant, so a freeze between a wait-then-evaluate pair cannot let the row
+  // expire by wall clock before the read lands (run 51592920432: A"" at read, B fresh).
   const feedKills = () => [...document.querySelectorAll('.hud-feed__row:not(.is-free) .hud-feed__box:not(.is-note) .hud-feed__name:not(.is-hidden)')]
-    .map((n) => n.textContent.trim()).filter(Boolean).join(' ');
-  await Promise.all([A, B2].map((p) => p.page.waitForFunction(
-    () => [...document.querySelectorAll('.hud-feed__row:not(.is-free) .hud-feed__box:not(.is-note) .hud-feed__name:not(.is-hidden)')].some((n) => n.textContent.trim() !== ''),
-    null, { timeout: waitMs(15000), polling: 250 },
-  )));
-  const feeds = await Promise.all([A, B2].map((p) => p.page.evaluate(feedKills)));
+    .map((n) => n.textContent.trim()).filter(Boolean).join(' ') || false;
+  const feeds = await Promise.all([A, B2].map(async (p) => (await p.page.waitForFunction(feedKills, null, { timeout: waitMs(15000), polling: 250 })).jsonValue()));
   log('killfeed A:', JSON.stringify(feeds[0].slice(0, 160)), 'B:', JSON.stringify(feeds[1].slice(0, 160)));
   const m2 = match2Verdict({ killsA: kills, killsB: scoresB, feeds });
   check(m2.ok, `match 2: ${m2.why}`);
@@ -324,7 +327,7 @@ try {
   const C = await openPlayer('C', `/?room=${code}&${Q}`);
   await fillCallsign(C, 'CHARLIE', true);
   await joinRoom(C);
-  await waitState(C, ['live'], waitMs(300000), WS_CLOSE.ABUSE);
+  await waitState(C, ['live'], waitMs(300000), WS_CLOSE.ABUSE, 'postmatch');
   const expectedRemotes = await C.page.evaluate(() => {
     const g = window.__unkneel.ctx.game;
     return (g.getRoom()?.players || []).filter((p) => p.id !== g.getLocalId()).length;
