@@ -19,17 +19,18 @@
 
 import { EV } from '../../../shared/events.js';
 import { BUTTON, MODE, PFLAG, MEDALS, medalIds } from '../../../shared/constants.js';
-import { WEAPONS, WEAPON_IDS, MELEE, EQUIPMENT, EQUIPMENT_IDS, CAUSE_IDS, causeName } from '../../../shared/weapons.js';
+import { WEAPONS, MELEE, EQUIPMENT, CAUSE_IDS, causeName } from '../../../shared/weapons.js';
 import { verticalFov, adsFov } from '../../../shared/ballistics.js';
 import { aimFeel, scopeOverlayFor, scopeAlpha } from '../../../shared/aimFeel.js';
 import { leanRoll } from '../../../shared/pose.js';
-import { createShotEvent, fillRemoteShot } from '../../../shared/simEvents.js';
+import { createShotEvent } from '../../../shared/simEvents.js';
 import { createRecorder, ROW, MAX_ROWS } from './replayRecorder.js';
 import { KILLCAM, chooseClip, buildTimeline, sampleTimeline, createSkipGate } from './replayClip.js';
 import { createShotStore, freezeShot, subjectView, ghostState, otherViews, projectileViews, shownAt, createGhost } from './replay.js';
 import { createPotmTracker, momentWords, POTM_SHOW, POTM_FRAMES } from './potm.js';
 import { timeScaleAt, slowAmountAt } from './slowmo.js';
 import { outcomeCard, FINALE } from './outcomeMoment.js';
+import { createReplayPresenter } from './replayPresent.js';
 
 export { KILLCAM, POTM_SHOW, FINALE };
 const MEDAL_NAMES = Object.fromEntries(MEDALS.map((m) => [m.id, m.name]));
@@ -152,6 +153,7 @@ export function createKillcam(g) {
     return !ia || !ib || ia.team !== ib.team;
   }
   const who = { you: 0, info: infoOf, enemies };
+  const { present } = createReplayPresenter({ g, ctx, hud, subject, who, shotEv, views });
 
   /**
    * The first server ms from t0 at which `id` is on record alive, through to t1; -1 when it is not alive at t1.
@@ -336,62 +338,6 @@ export function createKillcam(g) {
       if (when > lastTime && when <= t) present(ev, shot);
     }
     lastTime = t;
-  }
-
-  /** An event of the replay, to the bus as REPLAY_EVENT (fx, audio, characters, viewmodel and the HUD draw it). */
-  function present(ev, shot) {
-    const own = (id) => id === shot.subject;
-    let out = null;
-    switch (ev.type) {
-      case 'fire': {
-        if (!ctx.world) return;
-        const v = own(ev.id) ? null : findView(ev.id);
-        fillRemoteShot(shotEv, ev, ctx.world, own(ev.id) ? subject.adsProgress > 0.5 : !!v && (v.flags & PFLAG.ADS) !== 0, 0);
-        out = { type: 'fire', playerId: ev.id, subject: own(ev.id), shot: shotEv, weaponId: shotEv.weaponId };
-        break;
-      }
-      case 'hit':
-        // An absorbed hit (spawn protection) dealt nothing: no hit tick and no flinch or flash.
-        if (own(ev.attacker) && ev.victim !== ev.attacker && !ev.absorbed) hud.hits++;
-        out = {
-          type: 'hit', subject: own(ev.attacker), victimId: ev.victim, attackerId: ev.attacker, damage: ev.dmg, zone: ev.zone, x: ev.x, y: ev.y, z: ev.z,
-          fatal: ev.fatal, cause: CAUSE_IDS[ev.cause] || 'world', victimHp: ev.hp, sx: ev.sx, sy: ev.sy, sz: ev.sz, victimSubject: own(ev.victim),
-          absorbed: ev.absorbed === true,
-        };
-        break;
-      case 'reload': {
-        const v = own(ev.id) ? subject : findView(ev.id);
-        out = { type: 'reload', subject: own(ev.id), playerId: ev.id, weaponId: WEAPON_IDS[ev.w] || '', empty: !!ev.empty, x: v ? v.x : 0, y: v ? v.y : 0, z: v ? v.z : 0 };
-        break;
-      }
-      case 'melee':
-        out = { type: 'melee', subject: own(ev.id), playerId: ev.id, hit: ev.hit, x: ev.x, y: ev.y, z: ev.z, surface: '', victimId: ev.victim, kill: ev.kill === true, kind: ev.kind };
-        break;
-      case 'throw':
-        out = { type: 'throw', subject: own(ev.id), playerId: ev.id, kind: EQUIPMENT_IDS[ev.kind] || 'frag', projId: ev.projId, x: ev.x, y: ev.y, z: ev.z, vx: ev.vx, vy: ev.vy, vz: ev.vz, fuse: ev.fuse };
-        break;
-      case 'explode': {
-        const d = Math.hypot(ev.x - subject.x, ev.y - subject.y, ev.z - subject.z);
-        out = { type: 'explode', subject: own(ev.owner), kind: EQUIPMENT_IDS[ev.kind] || 'frag', x: ev.x, y: ev.y, z: ev.z, ownerId: ev.owner, projId: ev.projId, distance: d };
-        break;
-      }
-      case 'bounce':
-        out = { type: 'bounce', subject: false, kind: EQUIPMENT_IDS[ev.kind] || 'frag', projId: ev.projId, x: ev.x, y: ev.y, z: ev.z, speed: ev.speed, surface: '' };
-        break;
-      case 'kill':
-        // A body the replay drew falls (characters' replay corpses); the held victim stays as it stood.
-        if (ev.victim === shot.subject) return;
-        out = { type: 'kill', subject: own(ev.killer), killerId: ev.killer, victimId: ev.victim, dx: ev.dx || 0, dz: ev.dz || 0, headshot: !!ev.headshot, held: ev.victim === who.you };
-        break;
-      default:
-        return;
-    }
-    g.events.emit(EV.REPLAY_EVENT, out);
-  }
-
-  function findView(id) {
-    for (let i = 0; i < views.length; i++) if (views[i].id === id) return views[i];
-    return null;
   }
 
   /**
