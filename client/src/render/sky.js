@@ -148,49 +148,78 @@ function medianLuminance() {
 /**
  * Luminance-weighted, cosine-weighted irradiance of a sky scene on an
  * upward-facing surface: rendered once straight up and four times toward the
- * horizon into a small float target. Returns 0 when float targets cannot be read.
+ * horizon, read back once (§7.8: was five sync reads per measurement, twice).
+ * The five faces go side by side into one atlas target (each bound through the
+ * target's own viewport/scissor, so the renderer's viewport is untouched) and a
+ * single readRenderTargetPixels takes all of them: same texels, same centres,
+ * one pipeline flush. The aureole cap is then applied to those pixels with the
+ * desaturating shader's own scale — min(1, cap / lum) multiplies rgb and lum
+ * alike — so the capped total and rgb are what a second, capped render would
+ * read, without rendering or reading again. `capped` says the cap applied (the
+ * caller sets the same cap on the shader for the PMREM capture).
+ * Returns zeros when float targets cannot be read.
  */
 function measureSkyIrradiance(renderer, skyScene) {
   const N = MEASURE_SIZE;
+  const faces = 5;
   let target = null;
   try {
-    if (!renderer.extensions.has('EXT_color_buffer_float')) return 0;
-    target = new THREE.WebGLRenderTarget(N, N, { type: THREE.FloatType, depthBuffer: false });
+    if (!renderer.extensions.has('EXT_color_buffer_float')) return { irradiance: 0, median: 0, capped: false };
+    target = new THREE.WebGLRenderTarget(N * faces, N, { type: THREE.FloatType, depthBuffer: false });
     const cam = new THREE.PerspectiveCamera(90, 1, 1, DOME_SIZE * 2);
-    const buf = new Float32Array(N * N * 4);
+    const buf = new Float32Array(N * faces * N * 4);
     const looks = [[0, 1, 0], [1, 0, 0], [-1, 0, 0], [0, 0, 1], [0, 0, -1]];
-    let total = 0;
     measuredRgb[0] = measuredRgb[1] = measuredRgb[2] = 0;
     measuredCount = 0;
     for (let k = 0; k < looks.length; k++) {
       cam.up.set(0, k === 0 ? 0 : 1, k === 0 ? -1 : 0);
       cam.lookAt(looks[k][0], looks[k][1], looks[k][2]);
       cam.updateMatrixWorld();
+      target.viewport.set(k * N, 0, N, N);
+      target.scissor.set(k * N, 0, N, N);
+      target.scissorTest = true;
       renderer.setRenderTarget(target);
       renderer.clear();
       renderer.render(skyScene, cam);
-      renderer.readRenderTargetPixels(target, 0, 0, N, N, buf);
-      for (let j = 0; j < N; j++) {
-        for (let i = 0; i < N; i++) {
-          const a = ((i + 0.5) / N) * 2 - 1;
-          const b = ((j + 0.5) / N) * 2 - 1; // +1 = the top row of the image
-          const len = Math.sqrt(1 + a * a + b * b);
-          // Height of this texel's direction: the view axis for the zenith shot, the image row otherwise.
-          const cos = (k === 0 ? 1 : b) / len;
-          if (cos <= 0) continue;
-          const solidAngle = 4 / (N * N) / (len * len * len);
-          const o = (j * N + i) * 4;
-          const lum = 0.2126 * buf[o] + 0.7152 * buf[o + 1] + 0.0722 * buf[o + 2];
-          if (!Number.isFinite(lum)) continue;
-          measuredLum[measuredCount++] = lum;
-          total += lum * cos * solidAngle;
-          for (let c = 0; c < 3; c++) measuredRgb[c] += buf[o + c] * cos * solidAngle;
+    }
+    renderer.readRenderTargetPixels(target, 0, 0, N * faces, N, buf);
+    // Every texel the old per-face reads summed, in the same order.
+    const walk = (visit) => {
+      for (let k = 0; k < faces; k++) {
+        for (let j = 0; j < N; j++) {
+          for (let i = 0; i < N; i++) {
+            const a = ((i + 0.5) / N) * 2 - 1;
+            const b = ((j + 0.5) / N) * 2 - 1; // +1 = the top row of the image
+            const len = Math.sqrt(1 + a * a + b * b);
+            // Height of this texel's direction: the view axis for the zenith shot, the image row otherwise.
+            const cos = (k === 0 ? 1 : b) / len;
+            if (cos <= 0) continue;
+            const solidAngle = 4 / (N * N) / (len * len * len);
+            const o = (j * N * faces + k * N + i) * 4;
+            const lum = 0.2126 * buf[o] + 0.7152 * buf[o + 1] + 0.0722 * buf[o + 2];
+            if (!Number.isFinite(lum)) continue;
+            visit(o, cos * solidAngle, lum);
+          }
         }
       }
-    }
-    return total;
+    };
+    let uncapped = 0;
+    walk((o, w, lum) => {
+      measuredLum[measuredCount++] = lum;
+      uncapped += lum * w;
+    });
+    const median = medianLuminance();
+    const capped = uncapped > 1e-3 && median > 1e-6;
+    const cap = capped ? median * LIGHT_CAP_MEDIANS : Infinity;
+    let total = 0;
+    walk((o, w, lum) => {
+      const scale = cap === Infinity ? 1 : Math.min(1, cap / Math.max(lum, 1e-6));
+      total += lum * scale * w;
+      for (let c = 0; c < 3; c++) measuredRgb[c] += buf[o + c] * scale * w;
+    });
+    return { irradiance: total, median, capped };
   } catch {
-    return 0;
+    return { irradiance: 0, median: 0, capped: false };
   } finally {
     renderer.setRenderTarget(null);
     target?.dispose();
@@ -314,9 +343,11 @@ export function createSky(renderer) {
       configure(lightSky, preset, sunDir, false);
       configure(dome, preset, sunDir, !night);
 
-      // Measure the dome as the addon draws it, cap the aureole relative to the
-      // dome's median, then measure what is actually captured. A preset's baked
-      // skyMeasured (measured on this path) skips both GPU read-backs.
+      // Measure the dome as the addon draws it (uncapped) and cap the aureole
+      // relative to the dome's median: one atlas read-back, the cap applied to
+      // those pixels in measureSkyIrradiance, then the PMREM captures the sky
+      // capped by the same value. A preset's baked skyMeasured (measured on
+      // this path) skips the read-back entirely.
       const capUniform = lightSky.material.uniforms.lightCap;
       let measured, median;
       if (preset.skyMeasured) {
@@ -329,12 +360,10 @@ export function createSky(renderer) {
         capUniform.value = median * LIGHT_CAP_MEDIANS;
       } else {
         capUniform.value = 1e9;
-        measured = measureSkyIrradiance(renderer, lightScene);
-        median = medianLuminance();
-        if (measured > 1e-3 && median > 1e-6) {
-          capUniform.value = median * LIGHT_CAP_MEDIANS;
-          measured = measureSkyIrradiance(renderer, lightScene);
-        }
+        const sample = measureSkyIrradiance(renderer, lightScene);
+        measured = sample.irradiance;
+        median = sample.median;
+        if (sample.capped) capUniform.value = median * LIGHT_CAP_MEDIANS;
       }
       // The renderer's one generator (pmrem.js): its programs stay linked from one capture to the next.
       const next = pmremFor(renderer).fromScene(lightScene, 0, 1, DOME_SIZE * 2);

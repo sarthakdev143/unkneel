@@ -6916,7 +6916,10 @@ order 1000 (after every other opaque object, before the sky dome) on every prese
      irradiance to 0.60 : 0.74 : 1 and leaves its luminance unchanged;
   3. `scene.environmentIntensity = preset.ambientIntensity × 0.19 × preset.sunIntensity / E`,
      where `E` is the luminance-weighted irradiance of that lighting sky on an upward surface,
-     measured once per `setLighting` by rendering it into a small float target (8.834 for
+     measured once per `setLighting` by rendering the five measurement faces into one small float
+     atlas target and reading it back once (§7.8): the aureole cap (24× the dome's median) is applied
+     to those pixels on the CPU with the desaturating shader's own scale, and the same cap is set on
+     the shader for the PMREM capture, so no second measurement render or read-back happens (8.834 for
      `DEFAULT_LIGHTING`; use that constant where float read-back is unavailable). With
      `ambientIntensity` 1 the sky then lights an upward surface with 19% of the sun's
      irradiance, a clear-day ratio.
