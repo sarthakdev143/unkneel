@@ -8,6 +8,7 @@ import assert from 'node:assert/strict';
 import { STEPS, ACTIONS, MAX_SHOW, DONE_BEAT, GAP, SPACING, MAX_PER_MATCH, createGuide } from '../client/src/ui/hud/guideSteps.js';
 import * as onb from '../client/src/ui/onboarding.js';
 import { readFileSync } from 'node:fs';
+import { parseSheet, computed } from './support/cssCascade.js';
 import { EV, createEventBus } from '../shared/events.js';
 import { PHASE, TEAM, PFLAG } from '../shared/constants.js';
 import { LETHAL_ID } from '../shared/weapons.js';
@@ -649,17 +650,25 @@ test('widget: the guide latches the server\'s guided flag at MATCH_INCOMING, for
   }
 });
 
-// Kept as a pin: static CSS placement — Node has no layout engine to compute where the line
-// sits, so the declarations are the only thing a unit test can assert.
-test('widget CSS: the line sits low in the middle (never on the crosshair), takes no pointer, and moves by opacity and transform', () => {
-  const css = readFileSync(new URL('../client/src/ui/hud/hudStatus.css', import.meta.url), 'utf8');
-  const rule = (sel) => {
-    const at = css.indexOf(`\n${sel} {`);
-    return at < 0 ? '' : css.slice(at, css.indexOf('}', at));
+// The same declarations, judged on the real built widget through the cascade (the DS339
+// pattern): guide.js builds .hud-guide and .hud-guide__line at init, so the harness HUD carries
+// them; a renamed class or a cascade-order flip now fails where the old text pin only saw text.
+// What no stood element can judge stays out: the .is-on/.is-done state rules (their classes are
+// driven behaviourally above, but the cascade cannot set them on the built line).
+test('widget CSS: the line sits low in the middle (never on the crosshair), takes no pointer, and moves by opacity and transform', opts, () => {
+  const rules = parseSheet(readFileSync(new URL('../client/src/ui/hud/hudStatus.css', import.meta.url), 'utf8'));
+  const h = hudHarness();
+  const chainOf = (el) => {
+    const chain = [];
+    for (let n = el; n; n = n.parentElement) chain.unshift({ tag: n.tagName, classes: (n.className || '').split(/\s+/).filter(Boolean) });
+    return chain;
   };
-  const box = rule('.hud-guide');
-  assert.match(box, /pointer-events: none/);
-  assert.match(box, /bottom: calc\(var\(--hud-px\) \* 176\)/, 'anchored to the bottom, well under the crosshair and the score popups');
-  assert.doesNotMatch(box, /top:/);
-  assert.match(rule('.hud-guide__line'), /transition: opacity [^;]*transform/);
+  const cssOn = (el, prop) => computed(rules, chainOf(el), prop);
+  const box = h.guide();
+  const line = h.dom.byClass(box, 'hud-guide__line');
+  assert.ok(box && line, 'the guide and its line are built');
+  assert.equal(cssOn(box, 'pointer-events'), 'none', 'takes no pointer');
+  assert.equal(cssOn(box, 'bottom'), 'calc(var(--hud-px) * 176)', 'anchored to the bottom, well under the crosshair and the score popups');
+  assert.equal(cssOn(box, 'top'), '', 'never on the crosshair');
+  assert.match(cssOn(line, 'transition'), /^opacity [^;]*, transform /, 'moves by opacity and transform');
 });
