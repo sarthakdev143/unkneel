@@ -136,6 +136,35 @@ test('training gate: a synthetic per-repeat texture leak on the pair still fails
   assert.equal(evaluateLevelsOff(loops).ok, false);
 });
 
+// The client soak (tools/client-soak-check.mjs, §26 #6): ten matches on ONE pinned map in one
+// page, sampled settled at Home after each natural-end summary teardown. The same verdict reads
+// them: loop 1 is the saturation loop (the only world ever visited), loops 2-10 are nine repeat
+// cycles, and the geometry/texture pair is the latest same-world pair, matches 9 -> 10. Fixtures
+// are synthetic but shaped by the training runs above (heap ~30 MB settled at Home, listeners/DOM flat).
+const runClientSoak = (lastHeapMB = 30.4) => Array.from({ length: 10 }, (_, i) => {
+  const l = at(i + 1, 'drydock', i === 9 ? lastHeapMB : 30.0 + (i % 3) * 0.1, 165, 61);
+  l.sample.texUploaded = 150;
+  l.sample.listeners = 296;
+  l.sample.dom = 1170;
+  return l;
+});
+
+test('client soak: ten pinned-map matches pass on the unmodified levels-off verdict', () => {
+  const v = evaluateLevelsOff(runClientSoak());
+  assert.equal(v.saturation.loop, 1);
+  assert.equal(v.repeatCycles, 9);
+  assert.equal(v.pair.prior.loop, 9);
+  assert.equal(v.pair.next.loop, 10);
+  assert.ok(Math.abs(v.slope - 0.4 / 9) < 1e-9, `slope ${v.slope}`);
+  assert.equal(v.ok, true);
+});
+
+test('client soak: a per-match heap leak over the ten matches still fails', () => {
+  const v = evaluateLevelsOff(runClientSoak(32.0)); // (32.0 - 30.0) / 9 = 0.222 MB a match > 0.2.
+  assert.ok(v.slope > 0.2 + 1e-9);
+  assert.equal(v.ok, false);
+});
+
 test('training gate: no post-saturation same-world pair fails closed (tool runs more loops)', () => {
   const loops = runLoops();
   // Bag two's first three draws exclude the saturation world: every repeat's prior visit is the

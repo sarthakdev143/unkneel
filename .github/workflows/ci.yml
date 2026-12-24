@@ -15,7 +15,7 @@ on:
   workflow_dispatch:
     inputs:
       checks:
-        description: 'Browser checks: all, or any of bodies (both), bodies-low, bodies-high, portal-qa, portal-qa-poki, firstmin, killcam, potm, props, scope, music, sfx, report, modes, economy, simparity, progression, bounty, analytics, budgets, budgets-low, budgets-medium, graveyard, twoplayer, matchflow, onboarding, nav (all), navhome, navsettings, navscreens, screensv4, finding, uxaudit, boardwidth, loadoutv4, spawnswap, rejoin, training, touch, crowd, gunfeel, worldshots, polish1, knifeprompt, medals (commas or spaces)'
+        description: 'Browser checks: all, or any of bodies (both), bodies-low, bodies-high, portal-qa, portal-qa-poki, firstmin, killcam, potm, props, scope, music, sfx, report, modes, economy, simparity, progression, bounty, analytics, budgets, budgets-low, budgets-medium, graveyard, twoplayer, matchflow, onboarding, nav (all), navhome, navsettings, navscreens, screensv4, finding, uxaudit, boardwidth, loadoutv4, spawnswap, rejoin, training, clientsoak, touch, crowd, gunfeel, worldshots, polish1, knifeprompt, medals (commas or spaces)'
         required: false
         default: all
 concurrency:
@@ -352,6 +352,20 @@ jobs:
           - check: training
             group: training
             run: node tools/training-check.mjs --port 3185 --shots ci-out/training --json=ci-out/training.json --slow 3
+          # The 10-match client heap soak (§26 #6, the client half of the server teardown soak in
+          # tests/server-lifecycle-soak.test.js): one page walks Home -> private room -> match ->
+          # natural end -> summary/Debrief -> Leave room -> Home ten times on one pinned map
+          # (drydock; the tool's header says why pinning is what makes the levels-off pair exist in
+          # exactly ten matches), sampling the settled JS heap at Home after each match and judging
+          # it with the training gate's own verdict (tools/lib/levelsOff.mjs, unmodified). Per match
+          # the cost is one world build, one pre-round and one summary walk - no Training segment and
+          # one screenshot total, against the training leg's 10-15 two-segment loops - on its own
+          # runner under the job's 90-minute timeout; the first run's log times are the measurement
+          # (no per-match seconds were claimed before it). Its own in-process server on 3210
+          # (accounts off: nothing under data/ is opened); a failed check exits 1.
+          - check: clientsoak
+            group: clientsoak
+            run: node tools/client-soak-check.mjs --port 3210 --matches 10 --shots ci-out/clientsoak --json=ci-out/clientsoak.json --slow 3
           # Touch Training layout (REL-TOUCH-LAYOUT recheck): an emulated 844x390 landscape phone
           # (hasTouch + isMobile) taps into Training, drives the virtual stick by real CDP touch
           # events, fires on the touch button, pauses on its ring, and the practice tally's rect
