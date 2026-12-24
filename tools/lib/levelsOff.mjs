@@ -11,7 +11,12 @@
 // client/src/models/weapons/index.js) and geometries uploaded only once drawn stay counted, so a
 // pre-saturation baseline read against a repeat (CI run 50498193426: drydock loop 6 -> 10, +12 across
 // sandhaven's first visit at loop 7) measures bounded warm-up, not a leak. The latest post-saturation
-// same-world pair spans no first visit; a per-build leak still grows inside it.
+// same-world pair spans no first visit; a per-build leak still grows inside it. Uploaded textures
+// are judged on that same pair for the same reason (CI run 51560633929: saturation beacon 153 read
+// against last-loop bluestone 156 failed by 1 over the +2 budget, while the beacon pair sat flat at
+// 153 and the passing run 51551215979 ended bluestone at the identical 156 off a cordon sat of 155 —
+// the global uploaded count depends on which world is loaded and what has been drawn, so a
+// cross-world span measures the two worlds, not a leak).
 
 export const HEAP_SLOPE_MB = 0.2;
 
@@ -54,8 +59,9 @@ export function geometryPair(loops, saturation) {
 }
 
 /**
- * The levels-off verdict over the samples so far: heap slope and textures/listeners/DOM from the
- * saturation loop to the last loop, geometries on the latest post-saturation same-world pair.
+ * The levels-off verdict over the samples so far: heap slope and listeners/DOM from the
+ * saturation loop to the last loop, geometries and uploaded textures on the latest
+ * post-saturation same-world pair.
  * @param {Array<{loop: number, sample: object}>} loops
  * @returns {{saturation: object|null, lastLoop: object|null, repeatCycles: number, slope: number|null, pair: {prior: object, next: object}|null, ok: boolean}}
  */
@@ -67,8 +73,10 @@ export function evaluateLevelsOff(loops) {
   const slope = saturation && lastLoop && repeatCycles > 0
     ? (lastLoop.sample.heapMB - saturation.sample.heapMB) / repeatCycles
     : null;
-  // Textures are judged on the GPU-uploaded global count (texUploaded, renderer.info), not the
-  // scene census (sample.textures is per-world, incomparable across the sat->last span).
+  // Textures are judged on the GPU-uploaded count (texUploaded, renderer.info) over the same-world
+  // pair, not the scene census (sample.textures is per-world) and not sat->last: the saturation and
+  // last worlds are different draws of the bag, so their global uploaded counts differ by what each
+  // world uploaded and drew, which is exactly the cross-world span the geometry pair avoids.
   // The heap budget is inclusive, like every sibling arm (geometries/textures +2, DOM +20):
   // heapMB was sampled rounded to 0.1 MB, so over 4 repeat cycles the slope sits on a 0.025
   // grid and CI run 51428361588 landed exactly on it (30.0 -> 30.8 MB, slope 0.200, every
@@ -78,7 +86,7 @@ export function evaluateLevelsOff(loops) {
   const ok = !!(saturation && lastLoop && repeatCycles > 0 && pair && slope !== null &&
     slope <= HEAP_SLOPE_MB + 1e-9 &&
     pair.next.sample.geometries <= pair.prior.sample.geometries + 2 &&
-    texOf(lastLoop.sample) <= texOf(saturation.sample) + 2 &&
+    texOf(pair.next.sample) <= texOf(pair.prior.sample) + 2 &&
     lastLoop.sample.listeners <= saturation.sample.listeners &&
     lastLoop.sample.dom <= saturation.sample.dom + 20);
   return { saturation, lastLoop, repeatCycles, slope, pair, ok };

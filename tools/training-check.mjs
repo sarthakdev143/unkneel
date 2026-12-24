@@ -398,7 +398,9 @@ try {
   // under-uploaded: 186 geometries for 198 objects) against loop 10 (+12 across sandhaven's first
   // visit) while the post-saturation repeats sat flat (sandhaven 198 -> 197). The heap may still
   // creep by V8's compiled code (functions optimised as they run): a per-loop slope at or under
-  // HEAP_SLOPE_MB passes; textures within two, listeners flat, the DOM within twenty.
+  // HEAP_SLOPE_MB passes; uploaded textures within two on the same-world pair (CI 51560633929: the
+  // cross-world sat->last span read beacon 153 against bluestone 156 while the beacon pair sat flat),
+  // listeners flat, the DOM within twenty.
   const { saturation, lastLoop, repeatCycles, slope, pair, ok: levelsOffOk } = evaluateLevelsOff(summary.loops);
   if (saturation && lastLoop && repeatCycles > 0) {
     const sat = saturation.sample;
@@ -406,9 +408,13 @@ try {
     const geo = pair
       ? `geometries ${pair.prior.sample.geometries} -> ${pair.next.sample.geometries} (loops ${pair.prior.loop} -> ${pair.next.loop}, same world ${pair.next.sample.world}, post-saturation)`
       : 'geometries no post-saturation same-world pair';
-    // Textures are judged on the GPU-uploaded count (texUploaded, levelsOff.mjs): print that pair,
-    // not the per-world census, so the line shows the numbers the verdict actually used.
-    check(`levels off from loop ${saturation.loop} (every world visited) to loop ${lastLoop.loop} over ${repeatCycles} repeat loop(s): heap ${sat.heapMB} -> ${last.heapMB} MB (${slope.toFixed(3)} MB a loop), ${geo}, textures uploaded ${sat.texUploaded ?? sat.textures} -> ${last.texUploaded ?? last.textures}, listeners ${sat.listeners} -> ${last.listeners}, DOM ${sat.dom} -> ${last.dom}`,
+    // Textures are judged on the GPU-uploaded count over the same-world pair (levelsOff.mjs): print
+    // that pair, not the per-world census or the cross-world sat->last span, so the line shows the
+    // numbers the verdict actually used.
+    const tex = pair
+      ? `textures uploaded ${pair.prior.sample.texUploaded ?? pair.prior.sample.textures} -> ${pair.next.sample.texUploaded ?? pair.next.sample.textures} (loops ${pair.prior.loop} -> ${pair.next.loop}, same world ${pair.next.sample.world}, post-saturation)`
+      : `textures uploaded ${sat.texUploaded ?? sat.textures} -> ${last.texUploaded ?? last.textures}`;
+    check(`levels off from loop ${saturation.loop} (every world visited) to loop ${lastLoop.loop} over ${repeatCycles} repeat loop(s): heap ${sat.heapMB} -> ${last.heapMB} MB (${slope.toFixed(3)} MB a loop), ${geo}, ${tex}, listeners ${sat.listeners} -> ${last.listeners}, DOM ${sat.dom} -> ${last.dom}`,
       levelsOffOk);
   } else {
     check(`levels off: no repeat cycle after every world was visited among ${summary.loops.length} loop${summary.loops.length === 1 ? '' : 's'}`, false, `worlds: ${summary.loops.map((l) => l.sample.world ?? '?').join(', ')}; last first visit at loop ${saturation?.loop ?? '?'}`);
