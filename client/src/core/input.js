@@ -12,12 +12,11 @@ import { gamepadFrame, touchLookDelta } from '../input/math.js';
 import { createPointerLock } from './pointerLock.js';
 import { createBindingStore } from './bindingStore.js';
 import { createLookAccumulator } from './lookAccumulator.js';
+import { createWheelGate } from './wheelGate.js';
 
 /** UI actions carried by INPUT_ACTION. */
 const SLOT_ACTIONS = new Set(['weapon1', 'weapon2', 'weapon3', 'nextWeapon', 'prevWeapon', 'swap']);
 const UI_ACTIONS = new Set(['scoreboard', 'chat_all', 'chat_team', 'ping', 'loadout', 'fullscreen', 'spectateNext', 'inspect', 'voice', 'interact', 'flashlight']);
-/** A trackpad or a free-spinning wheel sends bursts: one weapon change per this many ms. */
-const WHEEL_GAP_MS = 140;
 /** Weapon slots next / previous cycle over: primary, sidearm, the knife (KNIFE_SLOT). */
 const SLOT_COUNT = KNIFE_SLOT + 1;
 /** Hold-to-sprint mode: two sprint presses this close make a tactical sprint. */
@@ -96,7 +95,6 @@ export function createInput({ ctx, win, doc }) {
   let scoreboardDown = false;
   /** Push-to-talk (`voice`, PROTOCOL 38) is held, not tapped: its release is delivered like the scoreboard's. */
   let voiceDown = false;
-  let lastWheelAt = -1e9;
   /** @type {'kbm'|'gamepad'|'touch'} whichever device was used last. Pointer lock follows kbm. */
   let activeDevice = 'kbm';
   /**
@@ -153,6 +151,14 @@ export function createInput({ ctx, win, doc }) {
     isPanelBlocking: () => panelBlocking,
     refreshMode: () => refreshMode(),
     dropMouseButtons,
+  });
+
+  const wheel = createWheelGate({
+    canvas,
+    isBlocked: () => inputBlocked,
+    refreshMode,
+    actionsOf,
+    pressCode,
   });
 
   function clearLatches() {
@@ -805,17 +811,6 @@ export function createInput({ ctx, win, doc }) {
     if (dx || dy) events.emit(EV.GAME_INPUT, {});
   }
 
-  function onWheel(e) {
-    if (inputBlocked || refreshMode() !== 'game' || e.target !== canvas) return;
-    e.preventDefault?.();
-    if (!e.deltaY) return;
-    const now = typeof performance !== 'undefined' ? performance.now() : Date.now();
-    if (now - lastWheelAt < WHEEL_GAP_MS) return;
-    lastWheelAt = now;
-    const list = actionsOf(e.deltaY < 0 ? 'WheelUp' : 'WheelDown');
-    if (list) pressCode(list);
-  }
-
   function onContextMenu(e) {
     e.preventDefault?.();
   }
@@ -867,7 +862,7 @@ export function createInput({ ctx, win, doc }) {
   doc.addEventListener('mousemove', onMouseMove);
   doc.addEventListener('pointerlockchange', pointerLock.onLockChange);
   doc.addEventListener('pointerlockerror', pointerLock.onLockChange);
-  canvas?.addEventListener?.('wheel', onWheel, { passive: false });
+  canvas?.addEventListener?.('wheel', wheel.onWheel, { passive: false });
   canvas?.addEventListener?.('contextmenu', onContextMenu);
 
   markDevice();
@@ -1059,7 +1054,7 @@ export function createInput({ ctx, win, doc }) {
       doc.removeEventListener('mousemove', onMouseMove);
       doc.removeEventListener('pointerlockchange', pointerLock.onLockChange);
       doc.removeEventListener('pointerlockerror', pointerLock.onLockChange);
-      canvas?.removeEventListener?.('wheel', onWheel);
+      canvas?.removeEventListener?.('wheel', wheel.onWheel);
       canvas?.removeEventListener?.('contextmenu', onContextMenu);
       for (const off of offs) off();
       if (docRoot && docRoot.dataset) delete docRoot.dataset.input;
