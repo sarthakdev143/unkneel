@@ -10,28 +10,122 @@ import { readFileSync } from 'node:fs';
 import { createEventBus } from '../shared/events.js';
 import { installDom } from './support/v3dom.js';
 import { emOf } from './support/archivo.js';
+import { parseSheet, computed } from './support/cssCascade.js';
 
 const opts = canStubCss ? {} : { skip: 'node:module registerHooks is not available in this Node version' };
 const css = (name) => readFileSync(new URL(`../client/src/ui/shell/${name}`, import.meta.url), 'utf8').replace(/\/\*[\s\S]*?\*\//g, '');
-/** The body of the first `@media (max-width: Npx)` block in a stylesheet. */
-function media(text, px) {
-  const at = text.indexOf(`@media (max-width: ${px}px)`);
-  assert.ok(at >= 0, `an @media (max-width: ${px}px) block`);
-  let depth = 0;
-  for (let i = text.indexOf('{', at); i < text.length; i++) {
-    if (text[i] === '{') depth++;
-    else if (text[i] === '}' && --depth === 0) return text.slice(at, i);
+const componentsText = () => readFileSync(new URL('../client/src/ui/styles/components.css', import.meta.url), 'utf8').replace(/\/\*[\s\S]*?\*\//g, '');
+
+// Declaration pins that a built element's cascaded value can judge are driven through the harness
+// element + cssCascade (the DS339 hud-widgets / DS344 living-plate / DS352 touch-controls /
+// DS358 loadout-board pattern): the element must stand in its real ancestors and state for the
+// value to read, and a @media block's rules are sliced into a sheet of their own (after the base
+// sheet, as the cascade resolves them) where the pin is about that layout. What stays a pin says
+// so where it stands: :root token values, :root[data-input='touch'] floors and :disabled readings
+// (the cascade helper never matches :root or pseudo-classes), the @media conditions themselves,
+// and sheet-wide absences.
+/** Ancestor chain (root first) of a harness node, as cssCascade nodes (data-* attrs included). */
+function chainOf(el) {
+  const chain = [];
+  for (let n = el; n; n = n.parentElement) {
+    const attrs = {};
+    for (const [k, v] of Object.entries(n.dataset || {})) attrs[`data-${k.replace(/[A-Z]/g, (c) => `-${c.toLowerCase()}`)}`] = v;
+    chain.unshift({ tag: n.tagName, classes: (n.className || '').split(/\s+/).filter(Boolean), attrs });
   }
-  throw new Error('unclosed @media block');
+  return chain;
+}
+/** The cascaded value of `prop` on a harness element, from the real sheets. */
+const cssOn = (rules, el, prop) => computed(rules, chainOf(el), prop);
+/** The base sheet plus the rules inside the first block whose header starts with `head` (a held screen). */
+function mediaRules(text, head) {
+  const body = block(text, head);
+  const open = body.indexOf('{');
+  return [...parseSheet(text), ...parseSheet(body.slice(open + 1))];
+}
+
+/** A lobby player as the room carries them (the roster renders on show, loadout and all). */
+const lobbyPlayer = (id, team, isHost = false) => ({
+  id, name: id === 1 ? 'Vik' : `P${id}`, team, isHost, isBot: false, ready: false, loaded: true,
+  ping: 24, level: 14, title: 'Marksman', card: 'card_dusk', supporter: false,
+  loadout: { primary: 'kr7', secondary: 'p9', tactical: 'flash' },
+});
+
+/** The lobby screen built and shown on a small DOM, as the first test below builds it. */
+async function withLobby(players, fn) {
+  const dom = installDom();
+  try {
+    const { createLobbyScreen } = await import('../client/src/ui/shell/screenLobby.js');
+    const room = {
+      code: 'K7M2Q', hostId: 1, phase: 'lobby', maxPlayers: 12,
+      settings: { mapId: 'drydock', mode: 'tdm', scoreLimit: 50, timeLimit: 10, botCount: 1, botDifficulty: 'regular', isPublic: false },
+      players,
+    };
+    const game = {
+      getRoom: () => room, getLocalId: () => 1, getPlayerName: () => 'Vik', isHost: () => true, getMatch: () => null,
+      getLoadout: () => ({ primary: 'kr7', secondary: 'p9', tactical: 'flash' }), getProfile: () => null,
+      getSelectableMaps: () => [{ id: 'drydock', name: 'Drydock' }],
+    };
+    const screen = createLobbyScreen({
+      events: createEventBus(), game, net: { getWelcome: () => ({}), getStatus: () => 'open' },
+      settings: { get: (k) => (k === 'callsign' ? 'Vik' : undefined) }, portal: null, session: { offline: false }, input: { getBindings: () => [] },
+    }, { toast() {}, sound() {}, openPanel() {}, getPanel: () => null });
+    try {
+      screen.show?.();
+      await fn(screen);
+    } finally {
+      screen.dispose?.();
+    }
+  } finally {
+    dom.restore();
+  }
+}
+
+/** The menu (home) screen on a small DOM, as the phone test below builds it. */
+async function withMenu(fn) {
+  const dom = installDom();
+  try {
+    const { createMenuScreen } = await import('../client/src/ui/shell/screenMenu.js');
+    const screen = createMenuScreen({
+      events: createEventBus(),
+      settings: { get: (k) => (k === 'callsign' ? 'Vik' : undefined) },
+      params: {},
+      session: { offline: false },
+      net: { getStatus: () => 'open', getPing: () => 24 },
+      input: { getBindings: () => [] },
+      game: { getProfile: () => null, getAccountConfig: () => null, getAccountStatus: () => ({ status: 'guest' }) },
+    }, { sound() {}, toast() {}, openPanel() {}, isJoinDismissed: () => false, getPanel: () => null });
+    try {
+      await fn(screen);
+    } finally {
+      screen.dispose?.();
+    }
+  } finally {
+    dom.restore();
+  }
+}
+
+/** The modes dialog on a small DOM, as the modes-title test below builds it. */
+async function withModes(fn) {
+  const dom = installDom();
+  try {
+    const { createModesPanel } = await import('../client/src/ui/shell/panelModes.js');
+    const panel = createModesPanel({
+      events: createEventBus(),
+      net: { getStatus: () => 'open', getPing: () => 24, getWelcome: () => ({ graveyard: true }) },
+      session: { offline: false },
+      settings: { get: () => undefined },
+    }, { closePanel() {}, sound() {}, toast() {} });
+    try {
+      await fn(panel);
+    } finally {
+      panel.dispose();
+    }
+  } finally {
+    dom.restore();
+  }
 }
 
 test('phone: the lobby is one scrolling column, the room (START on top of its menu) before the teams and the chat', opts, async () => {
-  const m = media(css('lobby.css'), 1000);
-  assert.match(m, /grid-template-columns:\s*minmax\(0, 1fr\)/);
-  assert.match(m, /overflow-y:\s*auto/);
-  // The column and the right side flow in the page: the room first, so START is on the first screen.
-  assert.match(m, /\.sh-lobby__col,\s*\.sh-lobby__side\s*\{[^}]*position:\s*relative/);
-  assert.match(m, /\.sh-hints\s*\{[^}]*display:\s*none/);
   const dom = installDom();
   try {
     const { createLobbyScreen } = await import('../client/src/ui/shell/screenLobby.js');
@@ -57,42 +151,51 @@ test('phone: the lobby is one scrolling column, the room (START on top of its me
             c.classList.contains('sh-lobby__foot') ? 'foot' : c.className
     ));
     assert.deepEqual(order, ['backdrop', 'column', 'side', 'foot'], 'the column comes before the teams in the document');
+    // The narrow layout itself, judged on the built screen: base sheet plus the 1000px block.
+    const narrow = mediaRules(css('lobby.css'), '@media (max-width: 1000px)');
+    const q = (s) => screen.el.querySelector(s);
+    assert.equal(cssOn(narrow, screen.el, 'grid-template-columns'), 'minmax(0, 1fr)');
+    assert.equal(cssOn(narrow, screen.el, 'overflow-y'), 'auto');
+    // The column and the right side flow in the page: the room first, so START is on the first screen.
+    assert.equal(cssOn(narrow, q('.sh-lobby__col'), 'position'), 'relative');
+    assert.equal(cssOn(narrow, q('.sh-lobby__side'), 'position'), 'relative');
+    const hints = q('.sh-hints');
+    assert.ok(hints, 'the key hints are built');
+    assert.equal(cssOn(narrow, hints, 'display'), 'none');
+    // Positive control: the desktop sheet alone keeps the absolute column and the hints.
+    const base = parseSheet(css('lobby.css'));
+    assert.equal(cssOn(base, q('.sh-lobby__col'), 'position'), 'absolute');
+    assert.notEqual(cssOn(base, hints, 'display'), 'none');
     screen.dispose?.();
   } finally {
     dom.restore();
   }
 });
 
-test('phone: roster rows drop the loadout column so names keep their width', () => {
-  const m = media(css('lobbyRoster.css'), 1000);
-  assert.match(m, /\.sh-roster__kit\s*\{[^}]*display:\s*none/);
-  // Your row and the host's keep the same four tracks as every other row (avatar, name, the
-  // weapon's place, kick), and the name's track is never narrower than the callsign.
-  const self = m.match(/\.sh-roster__row--self,\s*\.sh-roster__row--host\s*\{([^}]*)\}/);
-  assert.ok(self, 'the self and host rows get their own phone grid');
-  assert.match(self[1], /minmax\(max-content, 1fr\)/, 'the callsign is never cut');
-  // Top-level tracks of the value (spaces inside calc() or minmax() do not split one).
-  const value = self[1].slice(self[1].indexOf(':') + 1).trim().replace(/;$/, '');
-  let depth = 0;
-  let tracks = 1;
-  for (const ch of value) {
-    if (ch === '(') depth++;
-    else if (ch === ')') depth--;
-    else if (ch === ' ' && depth === 0) tracks++;
-  }
-  assert.equal(tracks, 4, 'four tracks: avatar, name, weapon, kick');
+test('phone: roster rows drop the loadout column so names keep their width', opts, async () => {
+  await withLobby([lobbyPlayer(1, 1, true)], async (screen) => {
+    const q = (s) => screen.el.querySelector(s);
+    const narrow = mediaRules(css('lobbyRoster.css'), '@media (max-width: 1000px)');
+    assert.equal(cssOn(narrow, q('.sh-roster__kit'), 'display'), 'none');
+    // Your row and the host's keep the same four tracks as every other row (avatar, name, the
+    // weapon's place, kick), and the name's track is never narrower than the callsign.
+    const self = q('.sh-roster__row--self');
+    assert.ok(self, 'the self and host rows get their own phone grid');
+    const cols = cssOn(narrow, self, 'grid-template-columns');
+    assert.match(cols, /minmax\(max-content, 1fr\)/, 'the callsign is never cut');
+    // Top-level tracks of the value (spaces inside calc() or minmax() do not split one).
+    let depth = 0;
+    let tracks = 1;
+    for (const ch of cols) {
+      if (ch === '(') depth++;
+      else if (ch === ')') depth--;
+      else if (ch === ' ' && depth === 0) tracks++;
+    }
+    assert.equal(tracks, 4, 'four tracks: avatar, name, weapon, kick');
+  });
 });
 
 test('phone (v4): upright, the mark and the chip on top, PLAY and the grid at the foot; on its side, PLAY by the right thumb', opts, async () => {
-  const text = css('menu.css');
-  const at = text.indexOf('@media (max-width: 700px) and (orientation: portrait)');
-  assert.ok(at >= 0, 'an upright-phone block');
-  const upright = text.slice(at, text.indexOf('@media', at + 10));
-  assert.match(upright, /\.sh-home__main\s*\{[^}]*right:\s*var\(--sh-m-edge\)[^}]*width:\s*auto/, 'PLAY and the grid take the width');
-  assert.match(upright, /\.sh-home__logo \.sh-logo__word\s*\{[^}]*display:\s*none/, 'the mark alone, so the chip keeps its name');
-  const side = text.slice(text.indexOf('@media (orientation: landscape) and (max-height: 560px), (orientation: landscape) and (pointer: coarse)'));
-  assert.match(side, /\.sh-home__playwrap\s*\{[^}]*grid-column:\s*2[^}]*justify-self:\s*end/, 'PLAY bottom right');
-  assert.match(side, /\.sh-home__tiles\s*\{[^}]*grid-column:\s*1/, 'the grid bottom left');
   const dom = installDom();
   try {
     const { createMenuScreen } = await import('../client/src/ui/shell/screenMenu.js');
@@ -113,33 +216,81 @@ test('phone (v4): upright, the mark and the chip on top, PLAY and the grid at th
             c.classList.contains('sh-home__corner') ? 'corner' : c.className
     ));
     assert.deepEqual(order, ['backdrop', 'mark', 'main', 'corner'], 'PLAY first in the document (Tab starts at PLAY), the corner after');
+    const q = (s) => screen.el.querySelector(s);
+    const menuText = css('menu.css');
+    const upright = mediaRules(menuText, '@media (max-width: 700px) and (orientation: portrait)');
+    assert.equal(cssOn(upright, q('.sh-home__main'), 'right'), 'var(--sh-m-edge)', 'PLAY and the grid take the width');
+    assert.equal(cssOn(upright, q('.sh-home__main'), 'width'), 'auto', 'PLAY and the grid take the width');
+    assert.equal(cssOn(upright, q('.sh-home__logo .sh-logo__word'), 'display'), 'none', 'the mark alone, so the chip keeps its name');
+    const side = mediaRules(menuText, '@media (orientation: landscape) and (max-height: 560px), (orientation: landscape) and (pointer: coarse)');
+    assert.equal(cssOn(side, q('.sh-home__playwrap'), 'grid-column'), '2', 'PLAY bottom right');
+    assert.equal(cssOn(side, q('.sh-home__playwrap'), 'justify-self'), 'end', 'PLAY bottom right');
+    assert.equal(cssOn(side, q('.sh-home__tiles'), 'grid-column'), '1', 'the grid bottom left');
     screen.dispose?.();
   } finally {
     dom.restore();
   }
 });
 
-test('phone: Settings and Controls (v3) are one column, a row folds its control under its label; no Esc key cap on buttons', () => {
-  const g = css('gentle.css');
-  const narrow = g.slice(g.indexOf('@media (max-width: 560px)'));
-  assert.match(narrow, /\.sh-gentle\s*\{[^}]*width:\s*calc\(100% - 32 \* var\(--u\)\)/);
-  assert.match(narrow, /\.sh-gentle__line\s*\{[^}]*flex-wrap:\s*wrap/);
-  // A control too wide for the line folds under its label and stays on the right.
-  assert.match(narrow, /\.sh-gentle__label\s*\{[^}]*min-width:\s*auto/);
-  assert.match(narrow, /\.sh-gentle__ctl\s*\{[^}]*margin-left:\s*auto/);
-  const m = media(css('panels.css'), 700);
-  assert.match(m, /\.bl-btn \.bl-kbd\s*\{[^}]*display:\s*none/);
+test('phone: Settings and Controls (v3) are one column, a row folds its control under its label; no Esc key cap on buttons', opts, async () => {
+  const dom = installDom();
+  try {
+    const { createSettingsPanel } = await import('../client/src/ui/shell/panelSettings.js');
+    const { createSettings } = await import('../client/src/core/settings.js');
+    const defaults = createSettings({}).defaults;
+    const panel = createSettingsPanel({
+      events: createEventBus(),
+      settings: { get: (k) => defaults[k], defaults },
+      app: { getState: () => 'menu' },
+      input: { isTouchEnabled: () => false, getDevice: () => 'kbm', getBindings: () => [] },
+      audio: { play() {} },
+    }, { closePanel() {}, toast() {} });
+    try {
+      panel.show();
+      panel.el.querySelector('.sh-gentle__item')?.click();
+      const q = (s) => panel.el.querySelector(s);
+      assert.ok(q('.sh-gentle__line'), 'a built settings row stands in the panel');
+      const narrow = mediaRules(css('gentle.css'), '@media (max-width: 560px)');
+      assert.equal(cssOn(narrow, q('.sh-gentle'), 'width'), 'calc(100% - 32 * var(--u))');
+      assert.equal(cssOn(narrow, q('.sh-gentle__line'), 'flex-wrap'), 'wrap');
+      // A control too wide for the line folds under its label and stays on the right.
+      assert.equal(cssOn(narrow, q('.sh-gentle__label'), 'min-width'), 'auto');
+      assert.equal(cssOn(narrow, q('.sh-gentle__ctl'), 'margin-left'), 'auto');
+    } finally {
+      panel.hide?.();
+      panel.dispose?.();
+    }
+    // No Esc key cap on buttons: the cap the shell's own button factory builds, in a modal.
+    const { button } = await import('../client/src/ui/shell/controls.js');
+    const modal = document.createElement('div');
+    modal.className = 'sh-modal';
+    const btn = button('Back', { kbd: 'Esc' });
+    modal.append(btn);
+    const kbd = btn.querySelector('.bl-kbd');
+    assert.ok(kbd, 'the factory button carries its key cap');
+    const components = parseSheet(componentsText());
+    const panels = css('panels.css');
+    assert.equal(cssOn([...components, ...parseSheet(panels)], kbd, 'display'), 'inline-flex', 'the cap shows on a wide window');
+    assert.equal(cssOn([...components, ...mediaRules(panels, '@media (max-width: 700px)')], kbd, 'display'), 'none', 'no Esc key cap on buttons on a phone');
+  } finally {
+    dom.restore();
+  }
 });
 
-test('phone: a dialog title is the title role, condensed and lightly tracked, so it fits without shrinking', () => {
+test('phone: a dialog title is the title role, condensed and lightly tracked, so it fits without shrinking', opts, async () => {
   // The Archivo title (48 px at 62%, +0.03em) sets SETTINGS or CONTROLS in about 200 px: a phone
   // never needs a smaller size, and a screen keeps its four sizes.
-  const sheet = css('shell.css');
-  const title = sheet.match(/\.sh-modal \.sh-dialog__title\s*\{([^}]*)\}/)[1];
-  assert.match(title, /font-size:\s*var\(--bl-size-title\)/);
-  assert.match(title, /font-stretch:\s*var\(--bl-width-title\)/);
-  assert.match(title, /letter-spacing:\s*var\(--bl-track-title\)/);
-  assert.doesNotMatch(sheet, /@media \(max-width: 700px\)[^@]*\.sh-dialog__title/, 'no phone size of its own');
+  await withModes(async (panel) => {
+    const title = panel.el.querySelector('.sh-dialog__title');
+    assert.ok(title, 'the built dialog carries its title');
+    const rules = parseSheet(css('shell.css'));
+    assert.equal(cssOn(rules, title, 'font-size'), 'var(--bl-size-title)');
+    assert.equal(cssOn(rules, title, 'font-stretch'), 'var(--bl-width-title)');
+    assert.equal(cssOn(rules, title, 'letter-spacing'), 'var(--bl-track-title)');
+  });
+  // Kept as a pin: "no phone size of its own" is the absence of a title rule in any @media block;
+  // a cascaded read can only judge rules that exist.
+  assert.doesNotMatch(css('shell.css'), /@media \(max-width: 700px\)[^@]*\.sh-dialog__title/, 'no phone size of its own');
 });
 
 /** The declarations of the first rule for a selector, as a Map. */
@@ -179,28 +330,37 @@ function parts(value) {
 // narrow media keeps white-space normal there, and from 541 px up one line fits (907 and 1280 are
 // the capped 720 u dialog, one line, unchanged).
 test('phone: the modes title wraps inside its dialog at 412 and is one line, unchanged, from a compact window up', opts, async () => {
-  const read = (path) => readFileSync(new URL(path, import.meta.url), 'utf8').replace(/\/\*[\s\S]*?\*\//g, '');
   const shell = css('shell.css');
-  const root = ruleDecls(read('../shared/ui/tokens.css'), ':root');
-  const components = read('../client/src/ui/styles/components.css');
+  // Kept as a pin: the token values live on :root, which the cascade helper never matches; the
+  // numbers below are read off the parsed :root declarations (the tokens themselves are contract
+  // pins in shared-contract, section 10.2). Everything they feed is judged on the built dialog.
+  const root = ruleDecls(readFileSync(new URL('../shared/ui/tokens.css', import.meta.url), 'utf8').replace(/\/\*[\s\S]*?\*\//g, ''), ':root');
   // The dialog's own width and title, driven through the real panel (not read from its source):
-  // the box carries --sh-dialog-w, the title element carries the words.
-  const dom = installDom();
-  let designW, titleFromPanel;
-  try {
-    const { createModesPanel } = await import('../client/src/ui/shell/panelModes.js');
-    const panel = createModesPanel({
-      events: createEventBus(),
-      net: { getStatus: () => 'open', getPing: () => 24, getWelcome: () => ({ graveyard: true }) },
-      session: { offline: false },
-      settings: { get: () => undefined },
-    }, { closePanel() {}, sound() {}, toast() {} });
+  // the box carries --sh-dialog-w, the title element carries the words — and every declaration
+  // the box arithmetic needs is the cascaded value on that panel's elements.
+  let designW, titleFromPanel, seen;
+  await withModes(async (panel) => {
+    const q = (s) => panel.el.querySelector(s);
     designW = Number(panel.el.querySelector('.sh-dialog').style.getPropertyValue('--sh-dialog-w'));
     titleFromPanel = panel.el.querySelector('.sh-dialog__title').textContent;
-    panel.dispose();
-  } finally {
-    dom.restore();
-  }
+    const titleEl = q('.sh-dialog__title');
+    const shellRules = parseSheet(shell);
+    const components = parseSheet(componentsText());
+    seen = {
+      fontSize: cssOn(shellRules, titleEl, 'font-size'),
+      fontStretch: cssOn(shellRules, titleEl, 'font-stretch'),
+      letterSpacing: cssOn(shellRules, titleEl, 'letter-spacing'),
+      margin: cssOn(shellRules, titleEl, 'margin'),
+      whiteSpaceBase: cssOn(shellRules, titleEl, 'white-space'),
+      whiteSpaceNarrow: cssOn(mediaRules(shell, '@media (max-width: 540px)'), titleEl, 'white-space'),
+      modalPadding: cssOn(shellRules, panel.el, 'padding'),
+      dialogWidth: cssOn(shellRules, q('.sh-dialog'), 'width'),
+      titlesMinWidth: cssOn(shellRules, q('.sh-dialog__titles'), 'min-width'),
+      headPadding: cssOn(shellRules, q('.sh-dialog__head'), 'padding'),
+      closeWidth: cssOn(components, q('.sh-dialog__close'), 'width'),
+      closeMargin: cssOn(shellRules, q('.sh-dialog__close'), 'margin'),
+    };
+  });
 
   // The title role and the type tokens it is built from.
   assert.equal(root.get('--bl-size-title'), '48px');
@@ -208,31 +368,28 @@ test('phone: the modes title wraps inside its dialog at 412 and is one line, unc
   assert.equal(root.get('--bl-width-title'), '62%', 'the width the advance table is read at');
   assert.equal(root.get('--bl-space-5'), '24px');
   assert.equal(root.get('--bl-space-6'), '32px');
-  const title = ruleDecls(shell, '.sh-modal .sh-dialog__title');
-  assert.equal(title.get('font-size'), 'var(--bl-size-title)');
-  assert.equal(title.get('font-stretch'), 'var(--bl-width-title)');
-  assert.equal(title.get('letter-spacing'), 'var(--bl-track-title)');
-  assert.notEqual(title.get('white-space'), 'nowrap', 'the base title is never held on one line');
-  const narrow = block(shell, '@media (max-width: 540px)');
-  const narrowTitle = ruleDecls(narrow, '.sh-modal .sh-dialog__title');
-  assert.equal(narrowTitle.get('white-space'), 'normal', 'under 541 px the title breaks between words');
-  const effectiveWhiteSpace = (viewport) => (viewport <= 540 ? narrowTitle.get('white-space') : title.get('white-space'));
+  assert.equal(seen.fontSize, 'var(--bl-size-title)');
+  assert.equal(seen.fontStretch, 'var(--bl-width-title)');
+  assert.equal(seen.letterSpacing, 'var(--bl-track-title)');
+  assert.equal(seen.whiteSpaceBase, '', 'the base title sets no white-space: never held on one line');
+  assert.equal(seen.whiteSpaceNarrow, 'normal', 'under 541 px the title breaks between words');
+  const effectiveWhiteSpace = (viewport) => (viewport <= 540 ? seen.whiteSpaceNarrow : seen.whiteSpaceBase);
   assert.equal(effectiveWhiteSpace(412), 'normal');
-  assert.equal(effectiveWhiteSpace(907), undefined, 'no phone override on a desktop-sized dialog');
-  assert.equal(effectiveWhiteSpace(1280), undefined);
+  assert.equal(effectiveWhiteSpace(907), '', 'no phone override on a desktop-sized dialog');
+  assert.equal(effectiveWhiteSpace(1280), '');
 
   // The frame: the modal's padding, the dialog's cap, the head's padding, its gap, the close button.
-  assert.equal(ruleDecls(shell, '.sh-modal').get('padding'), 'var(--bl-space-6)', 'the modal frames the dialog with space-6');
-  assert.match(ruleDecls(shell, '.sh-modal .sh-dialog').get('width'), /min\(100%, calc\(var\(--sh-dialog-w, 560\) \* var\(--u\)\)\)/, 'the dialog is min(100%, its width token)');
-  assert.equal(ruleDecls(shell, '.sh-dialog__titles').get('min-width'), '0', 'the titles shrink, so the head never widens the dialog');
-  const headPad = uUnits(ruleDecls(shell, '.sh-dialog__head').get('padding'));
+  assert.equal(seen.modalPadding, 'var(--bl-space-6)', 'the modal frames the dialog with space-6');
+  assert.match(seen.dialogWidth, /min\(100%, calc\(var\(--sh-dialog-w, 560\) \* var\(--u\)\)\)/, 'the dialog is min(100%, its width token)');
+  assert.equal(seen.titlesMinWidth, '0', 'the titles shrink, so the head never widens the dialog');
+  const headPad = uUnits(seen.headPadding);
   assert.equal(headPad[1], 32);
   const gap = Number(/^(\d+)px$/.exec(root.get('--bl-space-5'))[1]);
-  assert.equal(ruleDecls(components, '.bl-btn--icon.bl-btn--sm').get('width'), 'calc(30px * var(--bl-ui-scale, 1))');
-  const close = 30 + uNum(parts(ruleDecls(shell, '.sh-dialog__close.bl-btn').get('margin'))[1]);
+  assert.equal(seen.closeWidth, 'calc(30px * var(--bl-ui-scale, 1))');
+  const close = 30 + uNum(parts(seen.closeMargin)[1]);
   assert.equal(designW, 720, 'the modes dialog asks for 720 u before falling back to the viewport');
   // The title's own negative margins buy back its tracking and the display face's left bearing.
-  const margin = parts(title.get('margin'));
+  const margin = parts(seen.margin);
   assert.match(margin[1], /var\(--bl-track-title\) \* -1/, 'the trailing tracking is taken back');
   const marginRight = -0.03 * 48;
   const marginLeft = uNum(margin[3]);
@@ -288,139 +445,188 @@ function block(text, head) {
   throw new Error('unclosed block');
 }
 
-test('phone: the squad copy-link button under the grid is a thumb target (>= 44 px) on coarse pointers', () => {
-  const m = block(css('mobile.css'), '@media (pointer: coarse)');
-  const hit = [...m.matchAll(/([^{}]+)\{([^}]*)\}/g)]
-    .find(([, sel]) => sel.split(',').some((part) => part.trim() === '.sh-home__squad'));
-  assert.ok(hit, 'a coarse-pointer rule for .sh-home__squad');
-  assert.match(hit[2], /min-height:\s*44px/, 'the squad line is at least 44 px tall on touch');
+test('phone: the squad copy-link button under the grid is a thumb target (>= 44 px) on coarse pointers', opts, async () => {
+  await withMenu(async (screen) => {
+    const squad = screen.el.querySelector('.sh-home__squad');
+    assert.ok(squad, 'the squad line is built');
+    const coarse = mediaRules(css('mobile.css'), '@media (pointer: coarse)');
+    assert.equal(cssOn(coarse, squad, 'min-height'), '44px', 'the squad line is at least 44 px tall on touch');
+  });
 });
 
-test('phone: the lobby host remove (×) is a thumb target (>= 44 px) on coarse pointers; desktop keeps 16 u', () => {
-  const m = block(css('mobile.css'), '@media (pointer: coarse)');
-  const hit = [...m.matchAll(/([^{}]+)\{([^}]*)\}/g)]
-    .find(([, sel]) => sel.split(',').some((part) => part.trim() === '.sh-roster__kick'));
-  assert.ok(hit, 'a coarse-pointer rule for .sh-roster__kick');
-  assert.match(hit[2], /min-height:\s*44px/, 'the remove is at least 44 px tall on touch');
-  assert.match(hit[2], /min-width:\s*44px/, 'and 44 px wide on touch');
-  // Desktop density unchanged: the drawn button stays 16 u and carries no floor of its own.
-  const base = css('lobbyRoster.css').match(/(?:^|\n)\.sh-roster__kick\s*\{([^}]*)\}/);
-  assert.ok(base, 'the roster remove rule');
-  assert.match(base[1], /width:\s*calc\(16 \* var\(--u\)\)/);
-  assert.match(base[1], /height:\s*calc\(16 \* var\(--u\)\)/);
-  assert.doesNotMatch(base[1], /min-width|min-height/);
+test('phone: the lobby host remove (×) is a thumb target (>= 44 px) on coarse pointers; desktop keeps 16 u', opts, async () => {
+  await withLobby([lobbyPlayer(1, 1, true), lobbyPlayer(2, 2)], async (screen) => {
+    const kick = screen.el.querySelector('.sh-roster__kick');
+    assert.ok(kick, "the host's roster carries the remove for the other player");
+    const coarse = mediaRules(css('mobile.css'), '@media (pointer: coarse)');
+    assert.equal(cssOn(coarse, kick, 'min-height'), '44px', 'the remove is at least 44 px tall on touch');
+    assert.equal(cssOn(coarse, kick, 'min-width'), '44px', 'and 44 px wide on touch');
+    // Desktop density unchanged: the drawn button stays 16 u and carries no floor of its own.
+    const base = parseSheet(css('lobbyRoster.css'));
+    assert.equal(cssOn(base, kick, 'width'), 'calc(16 * var(--u))');
+    assert.equal(cssOn(base, kick, 'height'), 'calc(16 * var(--u))');
+    assert.equal(cssOn(base, kick, 'min-width'), '');
+    assert.equal(cssOn(base, kick, 'min-height'), '');
+  });
 });
 
 // Every other button the roster mounts is undersized too at --sh-k 1 (join: the 12 px label line
 // plus its hairline, ~15 px; invite: 10 u of padding over the label line plus its dashed rule, ~35 px).
 // They share the coarse-pointer floor with the remove; desktop keeps the quiet head and row heights.
-test('phone: the roster Join and Invite buttons are thumb targets (>= 44 px) on coarse pointers', () => {
-  const m = block(css('mobile.css'), '@media (pointer: coarse)');
-  for (const sel of ['.sh-roster__join', '.sh-roster__invite']) {
-    const hit = [...m.matchAll(/([^{}]+)\{([^}]*)\}/g)]
-      .find(([, s]) => s.split(',').some((part) => part.trim() === sel));
-    assert.ok(hit, `a coarse-pointer rule for ${sel}`);
-    assert.match(hit[2], /min-height:\s*44px/, `${sel} is at least 44 px tall on touch`);
-    assert.match(hit[2], /min-width:\s*44px/, `${sel} is 44 px wide on touch`);
-  }
-  const base = css('lobbyRoster.css');
-  assert.doesNotMatch(base.match(/(?:^|\n)\.sh-roster__join\s*\{([^}]*)\}/)[1], /min-width|min-height/, 'desktop Join keeps its natural height');
-  assert.doesNotMatch(base.match(/(?:^|\n)\.sh-roster__invite\s*\{([^}]*)\}/)[1], /min-height/, 'desktop Invite keeps its natural height');
+test('phone: the roster Join and Invite buttons are thumb targets (>= 44 px) on coarse pointers', opts, async () => {
+  await withLobby([lobbyPlayer(1, 1, true)], async (screen) => {
+    const coarse = mediaRules(css('mobile.css'), '@media (pointer: coarse)');
+    const base = parseSheet(css('lobbyRoster.css'));
+    for (const sel of ['.sh-roster__join', '.sh-roster__invite']) {
+      const el = screen.el.querySelector(sel);
+      assert.ok(el, `the roster builds ${sel}`);
+      assert.equal(cssOn(coarse, el, 'min-height'), '44px', `${sel} is at least 44 px tall on touch`);
+      assert.equal(cssOn(coarse, el, 'min-width'), '44px', `${sel} is 44 px wide on touch`);
+      assert.equal(cssOn(base, el, 'min-height'), '', `${sel} keeps its natural height on desktop`);
+      assert.equal(cssOn(base, el, 'min-width'), '', `${sel} keeps its natural width on desktop`);
+    }
+  });
 });
 
-test('touch floors: the squad line and the dialog close button are >= 44 px when touch drives the shell, desktop unchanged', () => {
+test('touch floors: the squad line and the dialog close button are >= 44 px when touch drives the shell, desktop unchanged', opts, async () => {
+  let squadHeight, squadMinHeight, closeHeight, closeWidth;
+  await withMenu(async (screen) => {
+    const squad = screen.el.querySelector('.sh-home__squad');
+    assert.ok(squad, 'the squad line is built');
+    const menuRules = parseSheet(css('menu.css'));
+    squadHeight = cssOn(menuRules, squad, 'height');
+    squadMinHeight = cssOn(menuRules, squad, 'min-height');
+  });
+  await withModes(async (panel) => {
+    const close = panel.el.querySelector('.sh-dialog__close');
+    assert.ok(close, 'the built dialog carries its close button');
+    const components = parseSheet(componentsText());
+    closeHeight = cssOn(components, close, 'height');
+    closeWidth = cssOn(components, close, 'width');
+  });
+  // The squad line: ~17 px on desktop; touch raises its floor, never its desktop height.
+  assert.equal(squadHeight, '', 'the desktop squad line has no fixed height');
+  assert.equal(squadMinHeight, '', 'the desktop squad line keeps its natural height');
+  // The dialog close button: 30 x 30 on desktop; touch raises both floors.
+  assert.equal(closeHeight, 'calc(30px * var(--bl-ui-scale, 1))');
+  assert.equal(closeWidth, 'calc(30px * var(--bl-ui-scale, 1))');
+  // Kept as pins: the touch floors live under :root[data-input='touch'], which the cascade helper
+  // never matches (DS352/DS358 keep the same rules as pins).
   const menu = css('menu.css');
-  const components = readFileSync(new URL('../client/src/ui/styles/components.css', import.meta.url), 'utf8').replace(/\/\*[\s\S]*?\*\//g, '');
+  const components = componentsText();
   const touchRule = (text, selector) => {
     const found = text.match(new RegExp(`:root\\[data-input='touch'\\] ${selector.replace(/[.*+?^${}()|[\]\\]/g, '\\$&')}\\s*\\{([^}]*)\\}`));
     assert.ok(found, `a touch rule for ${selector}`);
     return ruleDecls(found[0], `:root[data-input='touch'] ${selector}`);
   };
-  // The squad line: ~17 px on desktop; touch raises its floor, never its desktop height.
-  const squadBase = ruleDecls(menu, '.sh-home__squad');
-  assert.equal(squadBase.get('height'), undefined, 'the desktop squad line has no fixed height');
-  assert.equal(squadBase.get('min-height'), undefined, 'the desktop squad line keeps its natural height');
   assert.equal(touchRule(menu, '.sh-home__squad').get('min-height'), 'calc(44 * var(--u))');
-  // The dialog close button: 30 x 30 on desktop; touch raises both floors.
-  assert.equal(ruleDecls(components, '.bl-btn--sm').get('height'), 'calc(30px * var(--bl-ui-scale, 1))');
-  assert.equal(ruleDecls(components, '.bl-btn--icon.bl-btn--sm').get('width'), 'calc(30px * var(--bl-ui-scale, 1))');
   const closeTouch = touchRule(components, '.bl-btn--sm.bl-btn--icon');
   assert.equal(closeTouch.get('min-width'), 'calc(44 * var(--u))');
   assert.equal(closeTouch.get('min-height'), 'calc(44 * var(--u))');
 });
 
-test('compact windows (540 px tall or less, 760 wide or more: a portal frame such as 907x510): the lobby keeps its two sides', () => {
+test('compact windows (540 px tall or less, 760 wide or more: a portal frame such as 907x510): the lobby keeps its two sides', opts, async () => {
   const lobby = css('lobby.css');
-  // The one-column layout is for narrow windows that are not compact ones.
+  // Kept as a pin: the condition itself (the one-column layout is for narrow windows that are not
+  // compact ones) is @media text; the cascade helper leaves conditions out, so no cascaded read
+  // can judge which screens a block holds for.
   assert.match(lobby, /@media \(max-width: 1000px\) and \(min-height: 541px\), \(max-width: 759px\) \{/);
-  const m = block(lobby, '@media (max-height: 540px) and (min-width: 760px)');
-  assert.doesNotMatch(m, /position:\s*relative/, 'the column and the teams stay where the wide layout puts them');
-  assert.match(m, /\.sh-lobby__side\s*\{[^}]*top:[^}]*overflow-y:\s*auto/, 'the teams start near the top and scroll inside themselves if they must');
-  assert.match(m, /\.sh-lobby__col\s*\{[^}]*overflow-y:\s*auto/);
-  assert.match(m, /\.sh-lobby__foot\s*\{[^}]*display:\s*none/, 'no key hints under the column');
+  await withLobby([lobbyPlayer(1, 1, true)], async (screen) => {
+    const q = (s) => screen.el.querySelector(s);
+    const compact = mediaRules(lobby, '@media (max-height: 540px) and (min-width: 760px)');
+    const base = parseSheet(lobby);
+    // The column and the teams stay where the wide layout puts them: the compact block
+    // repositions neither (a position:relative there would read here, and fail).
+    assert.equal(cssOn(compact, q('.sh-lobby__col'), 'position'), cssOn(base, q('.sh-lobby__col'), 'position'));
+    assert.equal(cssOn(compact, q('.sh-lobby__side'), 'position'), cssOn(base, q('.sh-lobby__side'), 'position'));
+    assert.equal(cssOn(compact, q('.sh-lobby__side'), 'top'), 'calc(20 * var(--u))', 'the teams start near the top');
+    assert.equal(cssOn(compact, q('.sh-lobby__side'), 'overflow-y'), 'auto', 'and scroll inside themselves if they must');
+    assert.equal(cssOn(compact, q('.sh-lobby__col'), 'overflow-y'), 'auto');
+    assert.equal(cssOn(compact, q('.sh-lobby__foot'), 'display'), 'none', 'no key hints under the column');
+  });
 });
 
 // firstmin-1: in PLAY's corner TEAM DEATHMATCH read as the mode of PLAY, which is Rise. The corner carries
 // PLAY's own mode (the tag), and it is a button of its own (the mode picker, 2026-12-07): it sits in the
 // card's top corner at every size, and it is a thumb's target on a phone.
-test('the mode tag is in PLAY\'s corner at every size, and it is a button of its own', () => {
+test('the mode tag is in PLAY\'s corner at every size, and it is a button of its own', opts, async () => {
   // Where PLAY lands while a match is found (it must not move) is measured in a browser: tools/portal-qa.mjs,
   // "finding a match: PLAY stays where it was and its ✕ is in its card".
   const sheet = css('menu.css');
+  await withMenu(async (screen) => {
+    const q = (s) => screen.el.querySelector(s);
+    const base = parseSheet(sheet);
+    const wrap = q('.sh-home__playwrap');
+    assert.ok(wrap, 'PLAY\'s wrapper is built');
+    assert.equal(cssOn(base, wrap, '--sh-home-slot'), '0px', 'PLAY\'s wrapper holds the card alone now, at every size');
+    assert.equal(cssOn(base, wrap, 'padding-bottom'), 'var(--sh-home-slot)');
+    assert.equal(q('.sh-home__modes'), null, 'and no mode row is built under it any more');
+    const tag = q('.sh-home__mode');
+    assert.ok(tag, 'the mode tag is built');
+    assert.equal(cssOn(base, tag, 'top'), 'calc(14 * var(--u))', 'in the card\'s top corner');
+    assert.equal(cssOn(base, tag, 'right'), 'calc(14 * var(--u))');
+    assert.equal(cssOn(base, tag, 'pointer-events'), 'auto', 'a button of its own: it opens the picker');
+    assert.equal(cssOn(base, tag, 'cursor'), 'pointer');
+    for (const head of ['@media (orientation: landscape) and (max-height: 560px), (orientation: landscape) and (pointer: coarse)', '@media (max-width: 700px) and (orientation: portrait)']) {
+      assert.equal(cssOn(mediaRules(sheet, head), tag, 'height'), '44px', `${head}: the tag is a thumb's target`);
+    }
+  });
+  // Kept as a pin: the absence of a top-level .sh-home__modes rule is a sheet census; no built
+  // element exists for a cascaded read to judge it on (the built menu above carries none either).
   let top = sheet;
   for (let at = top.indexOf('@media'); at >= 0; at = top.indexOf('@media')) top = top.slice(0, at) + top.slice(at + block(top, top.slice(at, top.indexOf('{', at))).length + 1);
-  assert.match(top, /\.sh-home__playwrap\s*\{[^}]*--sh-home-slot:\s*0px[^}]*padding-bottom:\s*var\(--sh-home-slot\)/, 'PLAY\'s wrapper holds the card alone now, at every size');
   assert.doesNotMatch(top, /\.sh-home__modes\s*\{/, 'and no mode row under it any more');
-  const tag = top.match(/\n\.sh-home__mode\s*\{([^}]*)\}/);
-  assert.ok(tag, 'the mode tag');
-  assert.match(tag[1], /top:\s*calc\(14 \* var\(--u\)\)/, 'in the card\'s top corner');
-  assert.match(tag[1], /right:\s*calc\(14 \* var\(--u\)\)/);
-  assert.match(tag[1], /pointer-events:\s*auto/, 'a button of its own: it opens the picker');
-  assert.match(tag[1], /cursor:\s*pointer/);
-  for (const head of ['@media (orientation: landscape) and (max-height: 560px), (orientation: landscape) and (pointer: coarse)', '@media (max-width: 700px) and (orientation: portrait)']) {
-    const b = block(sheet, head);
-    assert.match(b, /\.sh-home__mode\s*\{[^}]*height:\s*44px/, `${head}: the tag is a thumb's target`);
-  }
 });
 
-test('finding a match (the owner, 2026-11-23: "the count down overlapping with other elements"): one line in PLAY\'s title row, the ✕ centred on it, the mode tag kept and disabled', () => {
+test('finding a match (the owner, 2026-11-23: "the count down overlapping with other elements"): one line in PLAY\'s title row, the ✕ centred on it, the mode tag kept and disabled', opts, async () => {
   // Every overlap is measured in a browser at eight sizes: tools/finding-check.mjs. These pin the rules.
   const sheet = css('menu.css');
-  // The sheet outside its @media blocks.
+  const base = parseSheet(sheet);
+  await withMenu(async (screen) => {
+    const q = (s) => screen.el.querySelector(s);
+    // The title's row is reserved (48 u, the title's line), so the line that replaces PLAY moves nothing.
+    assert.equal(cssOn(base, q('.sh-home__playline'), 'min-height'), 'calc(48 * var(--u))');
+    // FINDING MATCH · 0:07: the item role, one line, never wrapped out of the card (it wrapped in a 300 u card).
+    const label = q('.sh-home__play .sh-fill__label');
+    assert.ok(label, 'PLAY\'s label is built');
+    assert.equal(cssOn(base, label, 'white-space'), '', 'before finding, the label carries no finding rule');
+    screen.el.dataset.finding = '';
+    assert.equal(cssOn(base, label, 'font-size'), 'var(--bl-size-item)');
+    assert.equal(cssOn(base, label, 'font-stretch'), 'var(--bl-width-item)');
+    assert.equal(cssOn(base, label, 'white-space'), 'nowrap');
+    // The ✕ is centred on that row whatever the card's height (116 u, 100 u, 104 px): the card's middle
+    // (the wrapper less RISE's row), up by half the sub-line and its gap. Never its old bottom corner.
+    const x = q('.sh-home__cancel');
+    assert.ok(x, 'the cancel button is built');
+    assert.match(cssOn(base, x, 'top'), /^calc\(\(100% - var\(--sh-home-slot, 0px\)\) \/ 2 - /);
+    assert.equal(cssOn(base, x, 'transform'), 'translateY(-50%)');
+    assert.equal(cssOn(base, x, 'bottom'), 'auto');
+    // The mode tag in the card's corner gives the corner to the ✕ by visibility (never display: nothing reflows).
+    const mode = q('.sh-home__mode');
+    assert.equal(cssOn(base, mode, 'visibility'), 'hidden', 'hidden by visibility only, so nothing reflows');
+    assert.equal(cssOn(base, mode, 'display'), 'flex', 'it keeps its place while a match is found');
+    // On a phone the ✕ is a thumb's target, as RISE is.
+    for (const head of ['@media (orientation: landscape) and (max-height: 560px), (orientation: landscape) and (pointer: coarse)', '@media (max-width: 700px) and (orientation: portrait)']) {
+      const sliced = mediaRules(sheet, head);
+      assert.equal(cssOn(sliced, x, 'width'), '44px', head);
+      assert.equal(cssOn(sliced, x, 'height'), '44px', head);
+    }
+  });
+  // Kept as pins: the cascade helper never matches :disabled, so a disabled tag reading dimmed
+  // with no hand is read off the parsed declarations; and "the ✕ needs no second place" is a
+  // sheet-wide absence no cascaded read can judge.
   let top = sheet;
   for (let at = top.indexOf('@media'); at >= 0; at = top.indexOf('@media')) top = top.slice(0, at) + top.slice(at + block(top, top.slice(at, top.indexOf('{', at))).length + 1);
-  const rules =(text, sel) => [...text.matchAll(new RegExp(`(?:^|\\n)${sel.replace(/[.*+?^${}()|[\]\\]/g, '\\$&')}\\s*\\{([^}]*)\\}`, 'g'))].map((r) => r[1]).join(';');
-  // The title's row is reserved (48 u, the title's line), so the line that replaces PLAY moves nothing.
-  assert.match(rules(top, '.sh-home__playline'), /min-height:\s*calc\(48 \* var\(--u\)\)/);
-  // FINDING MATCH · 0:07: the item role, one line, never wrapped out of the card (it wrapped in a 300 u card).
-  const line = rules(top, '.sh-menu[data-finding] .sh-home__play .sh-fill__label');
-  assert.match(line, /font-size:\s*var\(--bl-size-item\)/);
-  assert.match(line, /font-stretch:\s*var\(--bl-width-item\)/);
-  assert.match(line, /white-space:\s*nowrap/);
-  // The ✕ is centred on that row whatever the card's height (116 u, 100 u, 104 px): the card's middle
-  // (the wrapper less RISE's row), up by half the sub-line and its gap. Never its old bottom corner.
-  const x = rules(top, '.sh-home__cancel');
-  assert.match(x, /top:\s*calc\(\(100% - var\(--sh-home-slot, 0px\)\) \/ 2 - /);
-  assert.match(x, /transform:\s*translateY\(-50%\)/);
-  assert.match(x, /bottom:\s*auto/);
-  // The mode tag in the card's corner gives the corner to the ✕ by visibility (never display: nothing reflows).
-  assert.match(rules(top, '.sh-menu[data-finding] .sh-home__mode'), /visibility:\s*hidden/);
-  // A disabled mode tag reads as one: dimmed, no hand.
+  const rules = (text, sel) => [...text.matchAll(new RegExp(`(?:^|\\n)${sel.replace(/[.*+?^${}()|[\]\\]/g, '\\$&')}\\s*\\{([^}]*)\\}`, 'g'))].map((r) => r[1]).join(';');
   const off = rules(top, '.sh-home__mode:disabled');
-  assert.match(off, /opacity:\s*0\.4\b/);
+  assert.match(off, /opacity:\s*0\.4\b/, 'a disabled mode tag reads as one: dimmed, no hand');
   assert.match(off, /cursor:\s*default/);
-  // It keeps its place while a match is found: hidden by visibility only, so nothing reflows.
-  assert.doesNotMatch(rules(top, '.sh-menu[data-finding] .sh-home__mode'), /display:\s*none/);
   assert.doesNotMatch(sheet, /\.sh-home__cancel\s*\{[^}]*bottom:\s*0/, 'the ✕ needs no second place of its own');
-  // On a phone the ✕ is a thumb's target, as RISE is.
-  for (const head of ['@media (orientation: landscape) and (max-height: 560px), (orientation: landscape) and (pointer: coarse) {', '@media (max-width: 700px) and (orientation: portrait) {']) {
-    const x2 = rules(block(sheet, head), '  .sh-home__cancel');
-    assert.match(x2, /width:\s*44px/, head);
-    assert.match(x2, /height:\s*44px/, head);
-  }
 });
 
-test('compact windows: the lobby column starts at its top, so a column taller than a phone on its side scrolls from its first line', () => {
-  const m = block(css('lobby.css'), '@media (max-height: 540px) and (min-width: 760px)');
-  assert.match(m, /\.sh-lobby__col\s*\{[^}]*justify-content:\s*flex-start/);
+test('compact windows: the lobby column starts at its top, so a column taller than a phone on its side scrolls from its first line', opts, async () => {
+  await withLobby([lobbyPlayer(1, 1, true)], async (screen) => {
+    const compact = mediaRules(css('lobby.css'), '@media (max-height: 540px) and (min-width: 760px)');
+    assert.equal(cssOn(compact, screen.el.querySelector('.sh-lobby__col'), 'justify-content'), 'flex-start');
+  });
 });
