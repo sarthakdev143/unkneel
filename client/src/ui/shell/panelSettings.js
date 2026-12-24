@@ -29,14 +29,11 @@ import { createSettingsMenu } from './settingsMenu.js';
 import { createSettingsKeys } from './settingsKeys.js';
 import { portalOwnsFullscreen } from './model.js';
 
-/** Pad Y (the standard mapping's button 3): puts the selected row back to its default. */
-const PAD_RESET_BUTTON = 3;
-
 // The tile figures and the reset mark are settingsIcons.js's (styleIcon / resetIcon), used by the
 // row builders in settingsRows.js; the panel re-exports styleIconSvg below the imports. The rows
 // themselves are settingsRows.js's (createSettingsRows), level 1 is settingsMenu.js's
-// (createSettingsMenu) and the keys and focus are settingsKeys.js's (createSettingsKeys): the panel
-// owns the page, the window and the levels, and delegates all three.
+// (createSettingsMenu) and the keys, the focus and the pad-Y reset poll are settingsKeys.js's
+// (createSettingsKeys): the panel owns the page, the window and the levels, and delegates all three.
 
 export function createSettingsPanel(ctx, shell) {
   const set = (key, value) => ctx.events.emit(EV.UI_SET_SETTING, { key, value });
@@ -189,7 +186,7 @@ export function createSettingsPanel(ctx, shell) {
   }
 
   // --------------------------------------------------------------- keys ---
-  const { focusedView } = createSettingsKeys({ page, win, menu, getLevel: () => level, resetRow, sayRow });
+  const { focusedView, pollPadReset, armPadReset } = createSettingsKeys({ page, win, menu, getLevel: () => level, resetRow, sayRow });
 
   // --------------------------------------------------------- the devices ---
   // Touch rows only where touch controls are on; gamepad rows only while a pad is present.
@@ -230,19 +227,6 @@ export function createSettingsPanel(ctx, shell) {
     if (state && (p.key === 'crosshairOutline' || p.key === 'crosshairDot' || p.key === 'voice')) paintVisible(state);
   });
 
-  // Pad Y puts the selected row back to its default (polled: core/input sends only the d-pad, A and B to menus).
-  let padResetDown = true;
-  function pollPadReset() {
-    let down = false;
-    try {
-      for (const p of globalThis.navigator?.getGamepads?.() || []) if (p?.buttons?.[PAD_RESET_BUTTON]?.pressed) down = true;
-    } catch {
-      down = false;
-    }
-    if (down && !padResetDown && level !== 'menu' && level !== 'controls') resetRow(focusedView());
-    padResetDown = down;
-  }
-
   return {
     el: page.el,
     focusTarget: () => (level === 'menu' ? items.find((i) => i.dataset.id === lastCat) || items[0] : level === 'controls' && keyList ? keyList.first() : linesOf(win.list)[0] || page.column),
@@ -251,7 +235,7 @@ export function createSettingsPanel(ctx, shell) {
       disarm();
       paintDevices();
       lastCat = SETTINGS_CATEGORIES[0].id;
-      padResetDown = true;
+      armPadReset();
       showMenu(false);
       syncAll();
       prebuild();
