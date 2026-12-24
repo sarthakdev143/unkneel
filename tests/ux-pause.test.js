@@ -15,6 +15,7 @@ import { test } from 'node:test';
 import assert from 'node:assert/strict';
 import { readFileSync } from 'node:fs';
 import { EV, createEventBus } from '../shared/events.js';
+import { parseSheet, computed } from './support/cssCascade.js';
 
 const read = (path) => readFileSync(new URL(`../${path}`, import.meta.url), 'utf8');
 const css = read('client/src/ui/shell/pause.css').replace(/\/\*[\s\S]*?\*\//g, '');
@@ -40,6 +41,22 @@ const rule = (text, selector) => {
 /** The desktop sheet: everything outside the @media blocks. */
 const desktop = css.replace(/@media[^{]*\{(?:[^{}]*\{[^{}]*\})*[^{}]*\}/g, '');
 
+// The same base declarations, judged on the real built panel through the cascade (the DS339
+// pattern): panelPause.js builds .sh-modal--pause, its veil and its items at init, so the harness
+// panel carries them; a renamed class or a cascade-order flip now fails where the old text pin
+// only saw text. Kept as pins, and say so where they stand: the @media blocks (the cascade helper
+// never matches them), the :focus::before tick (a pseudo-element), sheet-wide absences
+// (backdrop-filter, a hard-coded Barlow), and the pending item's ink (the base item sets the same
+// ink, so a cascaded read cannot tell the two rules apart).
+const PAUSE_RULES = parseSheet(css);
+const domOpts = canStubCss ? {} : { skip: 'node:module registerHooks is not available in this Node version' };
+const chainOf = (el) => {
+  const chain = [];
+  for (let n = el; n; n = n.parentElement) chain.unshift({ tag: n.tagName, classes: (n.className || '').split(/\s+/).filter(Boolean) });
+  return chain;
+};
+const cssOn = (el, prop) => computed(PAUSE_RULES, chainOf(el), prop);
+
 test('the pause panel brings its own sheet, and the old card rules are gone from panels.css', () => {
   // Kept as pins: that pause.css reaches the bundle is a build-time import (stubbed away under
   // Node), and panels.css is a stylesheet — neither has a headless runtime seam.
@@ -47,36 +64,45 @@ test('the pause panel brings its own sheet, and the old card rules are gone from
   assert.doesNotMatch(read('client/src/ui/shell/panels.css'), /sh-pause/, 'one home for the pause look');
 });
 
-test('the match stays in view: a veil that darkens the left third and leaves the right two thirds light', () => {
-  const veil = rule(desktop, '.sh-pause__veil');
-  const stops = [...veil.matchAll(/rgba\(\s*\d+\s*,\s*\d+\s*,\s*\d+\s*,\s*([0-9.]+)\s*\)\s*([0-9.]+)%/g)].map((m) => [Number(m[1]), Number(m[2])]);
-  assert.ok(stops.length >= 3, veil);
-  assert.match(veil, /linear-gradient\(\s*90deg/, 'from the left edge');
-  const [first, last] = [stops[0], stops[stops.length - 1]];
-  assert.ok(first[0] >= 0.85 && first[1] === 0, `dark behind the menu: ${first}`);
-  assert.ok(last[0] <= 0.3 && last[1] === 100, `light over the match: ${last}`);
+test('the match stays in view: a veil that darkens the left third and leaves the right two thirds light', domOpts, async () => {
+  await withPause(({ view }) => {
+    const veil = cssOn(all(view.el, 'sh-pause__veil')[0], 'background');
+    const stops = [...veil.matchAll(/rgba\(\s*\d+\s*,\s*\d+\s*,\s*\d+\s*,\s*([0-9.]+)\s*\)\s*([0-9.]+)%/g)].map((m) => [Number(m[1]), Number(m[2])]);
+    assert.ok(stops.length >= 3, veil);
+    assert.match(veil, /linear-gradient\(\s*90deg/, 'from the left edge');
+    const [first, last] = [stops[0], stops[stops.length - 1]];
+    assert.ok(first[0] >= 0.85 && first[1] === 0, `dark behind the menu: ${first}`);
+    assert.ok(last[0] <= 0.3 && last[1] === 100, `light over the match: ${last}`);
+    const column = all(view.el, 'sh-pause')[0];
+    for (const prop of ['background', 'border-radius', 'box-shadow']) assert.equal(cssOn(column, prop), '', `${prop}: no card behind the menu`);
+  });
+  // Kept as a pin: backdrop-filter is a whole-sheet absence, so no built element can judge it.
   assert.doesNotMatch(css, /backdrop-filter/, 'no glass');
-  const column = rule(desktop, '.sh-pause');
-  assert.doesNotMatch(column, /background|border-radius|box-shadow/, 'no card behind the menu');
 });
 
-test('the items are quiet tracked words; the selected one (focus, also a scripted one) carries the one brass tick', () => {
-  const item = rule(desktop, '.sh-pause__item');
-  assert.match(item, /background:\s*none/);
-  assert.match(item, /border:\s*0/);
-  assert.match(item, /text-transform:\s*uppercase/);
-  assert.match(item, /height:\s*calc\(42 \* var\(--u\)\)/, 'the drawn row height');
-  // The item role of the Archivo system: capitals, 600 at 75%, tracked +0.08em, 16 px.
-  assert.match(item, /font-family:\s*var\(--bl-font-display\)/, 'the font is a token: a font swap is one line');
-  assert.match(item, /font-stretch:\s*var\(--bl-width-item\)/);
-  assert.match(item, /font-size:\s*var\(--bl-size-item\)/);
-  assert.match(item, /letter-spacing:\s*var\(--bl-track-item\)/);
+test('the items are quiet tracked words; the selected one (focus, also a scripted one) carries the one brass tick', domOpts, async () => {
+  await withPause(({ view }) => {
+    const item = all(view.el, 'sh-pause__item')[0];
+    assert.equal(cssOn(item, 'background'), 'none');
+    assert.equal(cssOn(item, 'border'), '0');
+    assert.equal(cssOn(item, 'text-transform'), 'uppercase');
+    assert.equal(cssOn(item, 'height'), 'calc(42 * var(--u))', 'the drawn row height');
+    // The item role of the Archivo system: capitals, 600 at 75%, tracked +0.08em, 16 px.
+    assert.equal(cssOn(item, 'font-family'), 'var(--bl-font-display)', 'the font is a token: a font swap is one line');
+    assert.equal(cssOn(item, 'font-stretch'), 'var(--bl-width-item)');
+    assert.equal(cssOn(item, 'font-size'), 'var(--bl-size-item)');
+    assert.equal(cssOn(item, 'letter-spacing'), 'var(--bl-track-item)');
+    assert.equal(cssOn(view.el, '--sh-pause-accent'), '#c9a66b', 'the muted brass');
+  });
+  // Kept as pins: the tick is a :focus::before pseudo-element (the cascade never matches one),
+  // and a hard-coded Barlow would be a whole-sheet absence no built element can judge.
   const on = rule(desktop, '.sh-pause__item:focus::before');
   assert.match(on, /background:\s*var\(--sh-pause-accent\)/);
-  assert.match(rule(desktop, '.sh-modal.sh-modal--pause'), /--sh-pause-accent:\s*#c9a66b/, 'the muted brass');
   assert.doesNotMatch(css, /font-family:\s*['"]?Barlow/, 'never a hard-coded family');
 });
 
+// Kept as pins: the cascade helper never matches @media blocks, so the short-screen rules below
+// (both A2 tests) stay text reads.
 test('A2: under 500 px tall and 560 px wide, two columns: titles and state left, the whole menu right', () => {
   const m = media(css, '(max-height: 500px) and (min-width: 560px)');
   const box = rule(m, '.sh-pause');
@@ -99,7 +125,6 @@ test('A2: under 500 px tall the menu is compact at any width', () => {
 });
 
 // ------------------------------------------------------------------ the panel, in a fake DOM ---
-const domOpts = canStubCss ? {} : { skip: 'node:module registerHooks is not available in this Node version' };
 
 async function withPause(run, params = {}, mode = 'tdm') {
   const { createFakeDom } = await import('./support/fakeDom.js');
@@ -319,6 +344,9 @@ test('Esc on the pause: RESUME says what to do ("Click to resume"); a press make
   });
 });
 
+// Kept as a pin: the base item already sets this ink, so a cascaded read on the pending item
+// cannot tell the .is-pending rule from the base rule, and the absences are about this rule
+// alone (the base item sets background and border).
 test('"Resuming…" is quiet: a dimmer ink, no plate, nothing that moves or grows', () => {
   const pending = rule(desktop, '.sh-pause__item.is-pending');
   assert.match(pending, /color:\s*var\(--sh-pause-ink-2\)/, pending);
