@@ -15,7 +15,7 @@
 
 import * as THREE from 'three';
 import { PFLAG, MELEE_KIND, MOVE, DT, SNAPSHOT_EVERY } from '../../../../shared/constants.js';
-import { WEAPONS, MELEE } from '../../../../shared/weapons.js';
+import { MELEE } from '../../../../shared/weapons.js';
 import { createRayHit } from '../../../../shared/sim/world.js';
 import { B } from './rig.js';
 import { Pose, smooth, ANG, quatYXZ } from './pose.js';
@@ -24,6 +24,7 @@ import { UpperBody } from './upperBody.js';
 import { Gestures } from './gestures.js';
 import { Death } from './death.js';
 import { holdOf } from './holdPoses.js';
+import { createHeldWeapon } from './heldWeapon.js';
 
 const TAU = Math.PI * 2;
 const AIM_HOLD = 1.1; // seconds the weapon stays up after the last shot
@@ -41,12 +42,8 @@ const _head = new THREE.Vector3();
 const STANCE_LEAD = (1 + SNAPSHOT_EVERY) / 2;
 /** hitbox-sync: seconds past a snapshot at which the sim, on average, has started toward the next one's stance. */
 const STANCE_EARLY = ((SNAPSHOT_EVERY - 1) / 2) * DT;
-/**
- * Seconds a soldier keeps its weapon's reload split (lod 1's magazine as a mesh of its own,
- * weaponRack.js) after a reload ends: a reload straight after does not swap the meshes back and
- * forth. The swap itself is invisible (the magazine is seated at both ends).
- */
-export const RELOAD_SPLIT_HOLD = 0.5;
+/** The reload split's hold lives with the held weapon (heldWeapon.js); re-exported here (CONTRACT 9.9). */
+export { RELOAD_SPLIT_HOLD } from './heldWeapon.js';
 /** Rate (1/s) at which the velocity the legs read follows the view's (exponential smoothing). */
 const VELOCITY_RATE = 40;
 const GRAVITY = 14;
@@ -116,23 +113,13 @@ export function createAnimator(soldier) {
     if (d > -0.5 && d < 0.5) out.ground = d;
   };
 
-  /** @type {any} weapon record of weaponRack.buildWeapon */
-  let weapon = null;
-  let weaponId = '';
-  /** The equipped camo of whoever this soldier is (setCamo). */
-  let camo = 'stock';
-  let knife = null;
-  let grenade = null;
-  let loader = null;
-  let grenadeKind = '';
-  let partsDirty = false;
-  /** The reload split is shown (RELOAD_SPLIT_HOLD); `splitHold` counts down after a reload. */
-  let splitOn = false;
-  let splitHold = 0;
-
   // Death state that lives outside the pose.
   const D = { yaw: 0.5, groundY: 0.5, hasGround: false, tiltX: 0.5, tiltZ: 0.5, fallVel: 0.5 };
   const drop = { active: false, pos: new THREE.Vector3(), quat: new THREE.Quaternion(), vel: new THREE.Vector3(), rest: new THREE.Quaternion(), from: new THREE.Quaternion(), t: 0, landed: false };
+
+  /** What the hands hold (heldWeapon.js): the built gun, its moving parts and the attachments; the animator drives it and reads the gun back. */
+  const heldWeapon = createHeldWeapon({ anchors, env, g, drop });
+  const { setWeapon, setCamo, applyParts, updateSplit, applyAttachments, restoreParts, clearSplit } = heldWeapon;
 
   /**
    * Root orientation from the angles in ANG (order 'YXZ', the order of object.rotation). The
@@ -151,124 +138,6 @@ export function createAnimator(soldier) {
     r._x = ANG[0];
     r._y = ANG[1];
     r._z = ANG[2];
-  }
-
-  function freeze(node) {
-    node.traverse((o) => {
-      o.updateMatrix();
-      o.matrixAutoUpdate = false;
-    });
-  }
-
-  function restoreParts() {
-    if (!weapon || !partsDirty) return;
-    for (const name in weapon.rest) {
-      const part = weapon.parts[name];
-      part.position.copy(weapon.rest[name]);
-      part.visible = true;
-      part.updateMatrix();
-    }
-    partsDirty = false;
-  }
-
-  /**
-   * What the hands hold: a gun, the knife ('knife'), or nothing (anything else, '' included:
-   * never whatever was held before, which matters to a soldier reused from the pool).
-   */
-  function setWeapon(id) {
-    const next = id === MELEE.id || WEAPONS[id] ? id : '';
-    if (next === weaponId) return;
-    weaponId = next;
-    if (weapon) weapon.object.removeFromParent();
-    weapon = next ? env.weapons.buildWeapon(next, camo) : null;
-    partsDirty = false;
-    // A new weapon is built whole.
-    splitOn = false;
-    splitHold = 0;
-    drop.active = false;
-    if (!weapon) return;
-    weapon.rest = {};
-    for (const name of ['mag', 'pump', 'bolt']) if (weapon.parts[name]) weapon.rest[name] = weapon.parts[name].position.clone();
-    freeze(weapon.object);
-    anchors.handR.add(weapon.object);
-  }
-
-  /** The owner's camo (read at its spawn): a gun in the hands is rebuilt in it. @param {string} next */
-  function setCamo(next) {
-    const c = next || 'stock';
-    if (c === camo) return;
-    camo = c;
-    if (!weaponId) return;
-    const held = weaponId;
-    weaponId = '';
-    setWeapon(held);
-  }
-
-  function attachment(kind) {
-    const model = env.weapons.buildEquipment(kind);
-    freeze(model);
-    model.visible = false;
-    anchors.handL.add(model);
-    return model;
-  }
-
-  function applyParts() {
-    if (!weapon) return;
-    const mag = weapon.parts.mag;
-    if (mag && weapon.rest.mag) {
-      if (g.magW > 0 || partsDirty) {
-        mag.position.copy(g.magPos).multiplyScalar(g.magW).add(weapon.rest.mag);
-        mag.visible = !g.magHidden;
-        mag.updateMatrix();
-        partsDirty = true;
-      }
-    }
-    const moving = g.cycleKind === 'pump' ? weapon.parts.pump : weapon.parts.bolt;
-    const rest = g.cycleKind === 'pump' ? weapon.rest.pump : weapon.rest.bolt;
-    if (moving && rest && (g.partTravel !== 0 || partsDirty)) {
-      moving.position.copy(rest);
-      moving.position.z += g.partTravel;
-      moving.updateMatrix();
-      partsDirty = true;
-    }
-    if (g.magW <= 0 && g.partTravel === 0 && g.reloadT < 0 && g.cycleT < 0 && partsDirty) restoreParts();
-  }
-
-  /** Show the weapon's reload split (lod 1: the magazine a mesh of its own, one draw call more) or the whole model. */
-  function showSplit(on) {
-    if (on === splitOn) return;
-    splitOn = on;
-    const split = weapon?.split;
-    if (!split) return;
-    for (let i = 0; i < split.whole.length; i++) split.whole[i].visible = !on;
-    for (let i = 0; i < split.split.length; i++) split.split[i].visible = on;
-  }
-
-  /** While a reload runs and RELOAD_SPLIT_HOLD after it, the magazine can leave the gun. */
-  function updateSplit(dt) {
-    if (g.reloadT >= 0) splitHold = RELOAD_SPLIT_HOLD;
-    else if (splitHold > 0) splitHold -= dt;
-    showSplit(splitHold > 0);
-  }
-
-  function applyAttachments() {
-    if (g.showKnife && !knife) knife = attachment('knife');
-    if (knife) knife.visible = g.showKnife;
-    if (g.showGrenade && (!grenade || grenadeKind !== g.equipKind)) {
-      grenade?.removeFromParent();
-      grenadeKind = g.equipKind;
-      grenade = attachment(grenadeKind);
-    }
-    if (grenade) grenade.visible = g.showGrenade;
-    // A revolver's speed loader, from the belt into the cylinder: made the first time it is needed.
-    // A hand-sized prop for about 0.6 s: it casts no shadow, so it adds no shadow-pass draw calls.
-    if (g.showLoader && !loader) {
-      loader = attachment('speedloader_44');
-      loader.traverse((o) => {
-        o.castShadow = false;
-      });
-    }
-    if (loader) loader.visible = g.showLoader;
   }
 
   function smoothInputs(dt) {
@@ -384,7 +253,7 @@ export function createAnimator(soldier) {
     }
     g.advance(dt, gestureFlags);
     loco.update(dt, S, pose);
-    upper.update(dt, S, pose, loco, g, weapon);
+    upper.update(dt, S, pose, loco, g, heldWeapon.weapon);
     headToHitbox();
     applyParts();
     updateSplit(dt);
@@ -393,7 +262,7 @@ export function createAnimator(soldier) {
   }
 
   function updateDrop(dt) {
-    if (!drop.active || !weapon) return;
+    if (!drop.active || !heldWeapon.weapon) return;
     if (!drop.landed) {
       drop.t += dt;
       drop.vel.y -= GRAVITY * dt;
@@ -406,7 +275,7 @@ export function createAnimator(soldier) {
         drop.quat.copy(drop.rest);
       }
     }
-    weapon.object.matrix.compose(drop.pos, drop.quat, ONE);
+    heldWeapon.weapon.object.matrix.compose(drop.pos, drop.quat, ONE);
   }
 
   function updateDead(dt) {
@@ -428,8 +297,8 @@ export function createAnimator(soldier) {
       object.position.y = Math.max(D.groundY, object.position.y - D.fallVel * dt);
     }
     updateDrop(dt);
-    if (knife) knife.visible = false;
-    if (grenade) grenade.visible = false;
+    if (heldWeapon.knife) heldWeapon.knife.visible = false;
+    if (heldWeapon.grenade) heldWeapon.grenade.visible = false;
   }
 
   /** Times healPose() had to step in (dev and tests: 0 in normal play). */
@@ -488,14 +357,14 @@ export function createAnimator(soldier) {
       S.poseRight = view.poseRight || 0;
       S.poseUp = view.poseUp || 0;
       S.flags = view.flags === undefined ? PFLAG.ALIVE | PFLAG.ON_GROUND : view.flags;
-      if (view.weaponId && view.weaponId !== weaponId) setWeapon(view.weaponId);
+      if (view.weaponId && view.weaponId !== heldWeapon.weaponId) setWeapon(view.weaponId);
       if (death.active) return;
       // A swing on the flags from its first tick: a stab, else the knife's slash or the quick
       // melee (the strike event then tells a V with the knife out from a slash).
       const swing = swingOf(S.flags);
       if (swing !== S.swing) {
         S.swing = swing;
-        const held = weaponId === MELEE.id;
+        const held = heldWeapon.weaponId === MELEE.id;
         if (swing !== SWING_NONE) g.meleeSeen(swing === SWING_STAB ? MELEE_KIND.STAB : held ? MELEE_KIND.SLASH : MELEE_KIND.QUICK, held);
       }
       object.position.x = S.x;
@@ -530,11 +399,11 @@ export function createAnimator(soldier) {
     fire() {
       if (death.active) return;
       S.fireClock = 0;
-      g.fire(weapon?.def, holdOf(weapon?.def));
+      g.fire(heldWeapon.weapon?.def, holdOf(heldWeapon.weapon?.def));
     },
     reload(empty) {
       // (The knife has nothing to reload.)
-      if (!death.active && weapon && !weapon.def.melee) g.reload(empty, weapon.def);
+      if (!death.active && heldWeapon.weapon && !heldWeapon.weapon.def.melee) g.reload(empty, heldWeapon.weapon.def);
     },
     /**
      * A swing's strike (EV.MELEE): `kind` is MELEE_KIND.* (anything else: the quick melee). It
@@ -543,7 +412,7 @@ export function createAnimator(soldier) {
      */
     melee(kind) {
       if (death.active) return;
-      g.meleeStruck(kind === MELEE_KIND.SLASH || kind === MELEE_KIND.STAB ? kind : MELEE_KIND.QUICK, weaponId === MELEE.id);
+      g.meleeStruck(kind === MELEE_KIND.SLASH || kind === MELEE_KIND.STAB ? kind : MELEE_KIND.QUICK, heldWeapon.weaponId === MELEE.id);
     },
     throwEquip(kind) {
       if (!death.active) g.throwEquip(kind);
@@ -597,9 +466,8 @@ export function createAnimator(soldier) {
       restoreParts();
       g.reset();
       // The dropped gun is the whole model.
-      splitHold = 0;
-      showSplit(false);
-      if (weapon) {
+      clearSplit();
+      if (heldWeapon.weapon) {
         // The weapon leaves the hand: it falls where it was and comes to rest on its side.
         drop.active = true;
         drop.landed = false;
@@ -609,7 +477,7 @@ export function createAnimator(soldier) {
         drop.quat.copy(upper.Qw);
         drop.vel.set(mx * 0.9 + (Math.random() - 0.5) * 0.6, 0.6, mz * 0.9 + (Math.random() - 0.5) * 0.6);
         drop.rest.setFromEuler(_e.set(0, Math.random() * TAU, (Math.random() < 0.5 ? -1 : 1) * Math.PI * 0.5, 'YXZ'));
-        object.add(weapon.object);
+        object.add(heldWeapon.weapon.object);
       }
     },
     /**
@@ -638,29 +506,21 @@ export function createAnimator(soldier) {
       wasGround = true;
       g.reset();
       restoreParts();
-      splitHold = 0;
-      showSplit(false);
-      if (drop.active && weapon) anchors.handR.add(weapon.object);
+      clearSplit();
+      if (drop.active && heldWeapon.weapon) anchors.handR.add(heldWeapon.weapon.object);
       drop.active = false;
       updateAlive(0);
       pose.apply(bones);
     },
     dispose() {
-      weapon?.object.removeFromParent();
-      knife?.removeFromParent();
-      grenade?.removeFromParent();
-      loader?.removeFromParent();
-      weapon = null;
+      heldWeapon.dispose();
     },
     // ---- private surface for the characters module (not part of CONTRACT 9.9) ----
-    getMuzzle: () => weapon?.anchors.muzzle || anchors.handR,
-    getWeaponObject: () => weapon?.object || null,
+    getMuzzle: () => heldWeapon.weapon?.anchors.muzzle || anchors.handR,
+    getWeaponObject: () => heldWeapon.weapon?.object || null,
     /** Detach the dropped weapon of a corpse (the manager caps how many lie around). */
     removeWeapon() {
-      weapon?.object.removeFromParent();
-      weapon = null;
-      weaponId = '';
-      drop.active = false;
+      heldWeapon.removeWeapon();
     },
     get dead() {
       return death.active;
@@ -682,10 +542,10 @@ export function createAnimator(soldier) {
     },
     /** Sink the dropped weapon into the ground while its corpse fades (shared materials cannot fade). */
     sinkWeapon(amount) {
-      if (!drop.active || !weapon) return;
+      if (!drop.active || !heldWeapon.weapon) return;
       _v.copy(drop.pos);
       _v.y -= amount;
-      weapon.object.matrix.compose(_v, drop.quat, ONE);
+      heldWeapon.weapon.object.matrix.compose(_v, drop.quat, ONE);
     },
   };
   return animator;
