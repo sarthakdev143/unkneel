@@ -70,5 +70,8 @@ test('the build writes it after the manifest, with the default map and every pre
   // The maps module itself (an absolute URL: the config's bundler inlined a relative import, a copy whose map imports
   // did not resolve, so the first builds preloaded testrange), initialised as the client's boot does.
   assert.match(vite, /const mapsModule = await import\(pathToFileURL\(resolve\(import\.meta\.dirname, 'shared\/maps\/index\.js'\)\)\.href\);/);
-  assert.match(vite, /await mapsModule\.initMaps\(\);\s+made = \{ files, manifest: \{ format: WORLD_ASSET_FORMAT, maps \}, defaultMap: mapsModule\.defaultMapId\(\) \};/);
+  // initMaps is now the DS319 validation entry (build+validate every shipped map before the bake);
+  // the manifest is still written after it with the default map.
+  assert.match(vite, /await assertShippedMapsValid\(mapsModule\);/);
+  assert.match(vite, /made = \{ files, manifest: \{ format: WORLD_ASSET_FORMAT, maps \}, defaultMap: mapsModule\.defaultMapId\(\) \};/);
 });

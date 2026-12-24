@@ -139,14 +139,19 @@ test('death card: a zombie kill has no hand to replay', { skip }, async () => {
   assert.equal(clip.reason, 'world');
 });
 
-test('gamepad: Interact rides button 16 while every standard button keeps its job', { skip }, async () => {
+test('gamepad: Interact rides the Back+L3 chord (never button 16) while every standard button keeps its job', { skip }, async () => {
   const { gamepadFrame } = await import('../client/src/input/math.js');
   const buttons = Array.from({ length: 17 }, () => ({ pressed: false, value: 0 }));
   buttons[16].pressed = true;
   buttons[15].pressed = true;
-  const out = gamepadFrame({ mapping: 'standard', buttons, axes: [0, 0, 0, 0] });
-  assert.equal(out.actions.interact, true);
-  assert.equal(out.actions.ping, true, 'ping kept button 15');
+  const home = gamepadFrame({ mapping: 'standard', buttons, axes: [0, 0, 0, 0] });
+  assert.equal(home.actions.interact, false, 'button 16 (the pad Home button) drives nothing');
+  assert.equal(home.actions.ping, true, 'ping kept button 15');
+  buttons[8].pressed = true;
+  buttons[10].pressed = true;
+  const chord = gamepadFrame({ mapping: 'standard', buttons, axes: [0, 0, 0, 0] });
+  assert.equal(chord.actions.interact, true, 'Back + L3 is the interact chord (Graveyard vending)');
+  assert.equal(chord.actions.ping, true, 'ping kept button 15 alongside the chord');
 });
 
 test('XP: waves cleared pay the WAVE line through liveXp', async () => {
