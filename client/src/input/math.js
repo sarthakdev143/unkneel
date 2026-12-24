@@ -49,7 +49,7 @@ const moveStick = { x: 0, y: 0 };
 const lookStick = { x: 0, y: 0 };
 const frameOut = {
   moveX: 0, moveY: 0, lookX: 0, lookY: 0, buttons: 0,
-  actions: { swap: false, scoreboard: false, pause: false, spectateNext: false, ping: false, interact: false, loadout: false, chat_all: false, zoomIn: false, zoomOut: false },
+  actions: { swap: false, scoreboard: false, pause: false, spectateNext: false, ping: false, interact: false, loadout: false, chat_all: false, chat_team: false, voice: false, zoomIn: false, zoomOut: false },
 };
 
 // Every action key is zeroed here: core/input keeps the last frame's actions for its rising edges,
@@ -68,6 +68,8 @@ function zeroFrame(out) {
   out.actions.interact = false;
   out.actions.loadout = false;
   out.actions.chat_all = false;
+  out.actions.chat_team = false;
+  out.actions.voice = false;
   out.actions.zoomIn = false;
   out.actions.zoomOut = false;
   return out;
@@ -124,6 +126,10 @@ export function gamepadFrame(pad, deadzones) {
   // keeps its own action, exactly as Back+Y co-fires swap and scoreboard.
   out.actions.interact = isPressed(buttons, 8) && isPressed(buttons, 10);
   out.actions.chat_all = isPressed(buttons, 8) && isPressed(buttons, 12);
+  out.actions.chat_team = isPressed(buttons, 8) && isPressed(buttons, 13);
+  // Voice is a level here, not an edge: core/input's virtual-source edge turns the held chord into
+  // voice:true on press and voice:false on release, exactly as it holds the scoreboard.
+  out.actions.voice = isPressed(buttons, 8) && isPressed(buttons, 14);
   // The loadout chord: Back + Y (the death card's and the pre-round's key, on a pad).
   out.actions.loadout = isPressed(buttons, 8) && isPressed(buttons, 3);
   return out;

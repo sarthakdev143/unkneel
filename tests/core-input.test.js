@@ -1384,13 +1384,13 @@ test('a connected gamepad feeds held bits, weapon swap, scoreboard edges and pau
   assert.ok(Math.abs(look.dy - -0.4 * k * 15) < 1e-9, `look dy ${look.dy}`);
   assert.ok(h.input.isDown('scoreboard'));
   // Back(8)+Y(3) held together is the loadout chord (b1081a7b): its edge rides along.
-  assert.deepEqual(h.actions, ['scoreboard:true', 'pause:true', 'interact:true', 'loadout:true', 'chat_all:true']);
+  assert.deepEqual(h.actions, ['scoreboard:true', 'pause:true', 'interact:true', 'loadout:true', 'chat_all:true', 'chat_team:true']);
   down.delete(8);
   down.delete(9);
   pad.buttons = pad.buttons.map((button, i) => ({ pressed: down.has(i), value: down.has(i) ? 1 : 0 }));
   h.input.update({ dt: 1 / 60 });
   assert.equal(h.input.isDown('scoreboard'), false);
-  assert.deepEqual(h.actions, ['scoreboard:true', 'pause:true', 'interact:true', 'loadout:true', 'chat_all:true', 'scoreboard:false']);
+  assert.deepEqual(h.actions, ['scoreboard:true', 'pause:true', 'interact:true', 'loadout:true', 'chat_all:true', 'chat_team:true', 'scoreboard:false']);
 });
 
 test('pad interact and chat moved off button 16 onto Back chords; existing pad actions unchanged (CRITIQUE 10.2)', () => {
@@ -1432,6 +1432,63 @@ test('pad interact and chat moved off button 16 onto Back chords; existing pad a
   pad.buttons[3] = { pressed: true, value: 1 };
   h.input.update({ dt: 1 / 60 });
   assert.ok(h.actions.includes('loadout:true'), 'Back+Y still opens loadout');
+});
+
+test('pad team chat and voice ride Back chords (DS351): Back+D-pad down chat_team, held Back+D-pad left voice PTT; partners, button 16 and the old chords unchanged', () => {
+  const h = harness({ settings: { gamepadSensitivity: 1 } });
+  const pad = standardPad({ down: [16] });
+  h.win.navigator.getGamepads = () => [pad];
+  h.win.fire('gamepadconnected', { gamepad: { index: 0 } });
+  h.input.update({ dt: 1 / 60 });
+  assert.equal(h.input.getMode(), 'game');
+  assert.deepEqual(h.actions, [], 'button 16 (home) still drives nothing: no chat_team, no voice');
+  // Back+D-pad down: chat_team edge; the partner keeps TACTICAL and Back keeps the scoreboard.
+  pad.buttons[16] = { pressed: false, value: 0 };
+  pad.buttons[8] = { pressed: true, value: 1 };
+  pad.buttons[13] = { pressed: true, value: 1 };
+  h.input.update({ dt: 1 / 60 });
+  assert.ok(h.actions.includes('chat_team:true'), 'Back+D-pad down emits chat_team');
+  assert.ok(h.actions.includes('scoreboard:true'), 'Back still shows the scoreboard under the chord');
+  assert.ok(h.input.getButtons() & BUTTON.TACTICAL, 'partner keeps its own action: D-pad down is TACTICAL, co-fired here');
+  h.input.update({ dt: 1 / 60 });
+  assert.equal(h.actions.filter((a) => a === 'chat_team:true').length, 1, 'held: one press, not a stream');
+  // Voice: Back+D-pad left held is a push-to-talk level: voice:true once while held, voice:false on release.
+  pad.buttons[13] = { pressed: false, value: 0 };
+  pad.buttons[14] = { pressed: true, value: 1 };
+  h.input.update({ dt: 1 / 60 });
+  assert.ok(h.actions.includes('voice:true'), 'Back+D-pad left opens push-to-talk');
+  assert.equal(h.input.isDown('voice'), true, 'voice reads held while the chord is held');
+  assert.ok(h.actions.includes('spectateNext:true'), 'partner co-fires spectateNext once (its consumer ignores it while alive)');
+  h.input.update({ dt: 1 / 60 });
+  h.input.update({ dt: 1 / 60 });
+  assert.equal(h.actions.filter((a) => a === 'voice:true').length, 1, 'the held chord does not re-press push-to-talk');
+  assert.equal(h.actions.filter((a) => a === 'spectateNext:true').length, 1, 'nor repeat the partner action');
+  pad.buttons[14] = { pressed: false, value: 0 };
+  h.input.update({ dt: 1 / 60 });
+  assert.deepEqual(h.actions.filter((a) => a === 'voice:false'), ['voice:false'], 'releasing the chord releases push-to-talk');
+  assert.equal(h.input.isDown('voice'), false);
+  // Partners alone keep their own actions and fire neither chord action.
+  pad.buttons[8] = { pressed: false, value: 0 };
+  pad.buttons[13] = { pressed: true, value: 1 };
+  h.input.update({ dt: 1 / 60 });
+  assert.ok(h.input.getButtons() & BUTTON.TACTICAL, 'D-pad down alone: tactical');
+  assert.equal(h.actions.filter((a) => a === 'chat_team:true').length, 1, 'no new chat_team without Back');
+  pad.buttons[13] = { pressed: false, value: 0 };
+  pad.buttons[14] = { pressed: true, value: 1 };
+  h.input.update({ dt: 1 / 60 });
+  h.input.update({ dt: 1 / 60 });
+  assert.equal(h.actions.filter((a) => a === 'spectateNext:true').length, 2, 'D-pad left alone: spectateNext still fires');
+  assert.equal(h.actions.filter((a) => a === 'voice:true').length, 1, 'and no push-to-talk without Back');
+  // The DS323 chords are unchanged.
+  pad.buttons[14] = { pressed: false, value: 0 };
+  pad.buttons[8] = { pressed: true, value: 1 };
+  pad.buttons[10] = { pressed: true, value: 1 };
+  h.input.update({ dt: 1 / 60 });
+  assert.ok(h.actions.includes('interact:true'), 'Back+L3 interact unchanged');
+  pad.buttons[10] = { pressed: false, value: 0 };
+  pad.buttons[3] = { pressed: true, value: 1 };
+  h.input.update({ dt: 1 / 60 });
+  assert.ok(h.actions.includes('loadout:true'), 'Back+Y loadout unchanged');
 });
 
 test('gamepad D-pad left rides spectateNext like the key does (and releases cleanly)', () => {
