@@ -78,10 +78,14 @@ test('shadow casting: props under 0.75 m and flush props cast nothing, a barrel 
   // Kit glass: glazed units seated in wall openings cast nothing (the wall around them
   // casts); as one atlas mesh per prop, the glass would otherwise block the window light.
   for (const id of ['kit_window', 'kit_shopfront', 'kit_door_glass']) assert.equal(casters(id), 0, `${id} (kit glass) casts no shadow`);
+  // Kit rock skins: scanned faces seated proud of a rock face cast nothing (the face behind
+  // casts); at LOD0 bluestone's 156 skins alone were 178,800 shadow triangles (CONTRACT 9.4).
+  for (const id of ['kit_cliff_big', 'kit_cliff', 'kit_rockface', 'kit_rockface_small']) assert.equal(casters(id), 0, `${id} (kit rock skin) casts no shadow`);
   // Controls: a 0.9 m barrel and a wide sack pile (1.4 m across, 0.7 m tall) are real casters.
   assert.ok(casters('barrel') > 0, 'barrel (0.9 m) still casts');
   assert.ok(casters('sack_pile') > 0, 'sack_pile (1.4 m across) still casts');
   assert.ok(casters('kit_car') > 0, 'kit_car (a kit prop with a solid surface) still casts');
+  assert.ok(casters('kit_boulder') > 0, 'kit_boulder (colliding nature kit prop) still casts');
   env.dispose();
 });
 

@@ -105,9 +105,12 @@ export function createPropRegistry(env) {
       build: (kit) => {
         // Kit glass (windows, shopfronts, glazed doors) casts no shadow, as file-prop glass
         // does not: one atlas mesh per prop cannot separate pane from frame, and the wall
-        // around the opening casts anyway (CONTRACT 9.4 shadow table).
-        const glass = PROPS[id].surface === 'glass';
-        kit.mesh(kit.custom(pack.material, `kit:${pack.kit}:${pack.lod}`, glass ? { shadow: false } : {}), geometry, { uvShift: [0, 0] });
+        // around the opening casts anyway. Kit rock skins cast none either: a non-colliding
+        // nature kit prop is a scanned face seated proud of a rock face that casts behind it
+        // (bluestone's 156 skins were 178,800 of its LOD0 shadow triangles; CONTRACT 9.4).
+        const def = PROPS[id];
+        const noShadow = def.surface === 'glass' || (def.category === 'nature' && !def.collide);
+        kit.mesh(kit.custom(pack.material, `kit:${pack.kit}:${pack.lod}`, noShadow ? { shadow: false } : {}), geometry, { uvShift: [0, 0] });
       },
       meta: {},
       prepare: null,
