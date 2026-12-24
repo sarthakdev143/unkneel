@@ -23,6 +23,7 @@ import { createScreenFx } from './screenFx.js';
 import { createLook } from './look.js';
 import { createPreviewStage } from './previewStage.js';
 import { createFullscreen } from './fullscreen.js';
+import { createPassProbe } from './passProbe.js';
 import { applyShaderPatches, restoreShaderPatches } from './shaderPatches.js';
 import { VIEW_DEPTH_RANGE } from './postShaders.js';
 import { registerEngineCommands } from './commands.js';
@@ -238,7 +239,8 @@ export function createEngine() {
   const governor = createGovernor();
 
   const uniforms = { time: { value: 0 }, windDir: { value: new THREE.Vector2(1, 0) }, windStrength: { value: 0.3 } };
-  const stats = { drawCalls: 0, triangles: 0, shadowCalls: 0, shadowTriangles: 0, textures: 0, geometries: 0, programs: 0, pixelRatio: 1, lensCalls: 0, lensTriangles: 0 };
+  /** The pass probe and getStats' counts (passProbe.js); read live, so the getters track init/dispose. */
+  const passProbe = createPassProbe({ getRenderer: () => renderer, markWorld: () => gpuTimer?.mark('world') });
   /** The scope lens: armed by the camera rig each frame (setScopeLens), drawn by the next render only. */
   const lensArm = createLensArm();
   /** Behind an opaque shell screen the world is not drawn (setWorldVisible, worldGate.js). */
@@ -262,27 +264,7 @@ export function createEngine() {
   const bufferSize = new THREE.Vector2();
   const offs = [];
 
-  // Draws nothing (empty draw range). As the first object of the world's
-  // opaque list its onBeforeRender runs right after the shadow pass, which is
-  // the only place the two passes can be told apart in renderer.info.
-  const probe = new THREE.Mesh(new THREE.BufferGeometry(), new THREE.MeshBasicMaterial({ colorWrite: false, depthWrite: false, depthTest: false, fog: false }));
-  probe.geometry.setAttribute('position', new THREE.BufferAttribute(new Float32Array(9), 3));
-  probe.geometry.setDrawRange(0, -1);
-  probe.name = 'engine-pass-probe';
-  probe.frustumCulled = false;
-  probe.renderOrder = -1e9;
-  let probed = false;
-  let probeCalls = 0;
-  let probeTriangles = 0;
-  probe.onBeforeRender = () => {
-    if (probed || !renderer) return;
-    probed = true;
-    // The shadow pass is over: the rest of renderer.render(scene) is the world's colour pass.
-    gpuTimer?.mark('world');
-    probeCalls = renderer.info.render.calls;
-    probeTriangles = renderer.info.render.triangles;
-  };
-  scene.add(probe);
+  scene.add(passProbe.probe);
 
   function applyViewLight() {
     viewSun.intensity = sunBase * viewSunAmount;
@@ -304,7 +286,7 @@ export function createEngine() {
     renderer.getDrawingBufferSize(bufferSize);
     post?.setSize(bufferSize.x, bufferSize.y);
     post?.setSharpen(sharpenFor(pixelRatio / lastDpr));
-    stats.pixelRatio = pixelRatio;
+    passProbe.setPixelRatio(pixelRatio);
   }
 
   /**
@@ -1018,14 +1000,14 @@ export function createEngine() {
       if (!drawWorld) {
         // Covered by an opaque screen: no shadow map, world, first-person layer, lens or post.
         // The canvas keeps its last picture under the screen (it is not presented again).
-        stats.drawCalls = stats.triangles = stats.shadowCalls = stats.shadowTriangles = stats.lensCalls = stats.lensTriangles = 0;
+        passProbe.clearCounts();
         preview.render(ctx.dom.canvas, width, height, pixelRatio, frame ? frame.time : 0);
         return;
       }
       const info = renderer.info;
       info.reset();
       framesDrawn += 1;
-      probed = false;
+      passProbe.begin();
       gpuTimer?.beginFrame();
       gpuTimer?.mark('world');
       const shadowPass = renderer.shadowMap.needsUpdate;
@@ -1071,30 +1053,12 @@ export function createEngine() {
         gl.depthRange(0, 1);
       }
 
-      // The probe saw everything before the world's colour pass: the hole, then the shadow pass.
-      if (!probed) {
-        probeCalls = maskCalls;
-        probeTriangles = maskTriangles;
-      }
-      if (shadowPass) {
-        stats.shadowCalls = probeCalls - maskCalls;
-        stats.shadowTriangles = probeTriangles - maskTriangles;
-      } else if (shadowHeld) {
-        // Held back by the scope lens: no shadow pass was drawn this frame, and the stats say so.
-        stats.shadowCalls = 0;
-        stats.shadowTriangles = 0;
-      }
-      stats.drawCalls = info.render.calls - probeCalls;
-      stats.triangles = info.render.triangles - probeTriangles;
+      passProbe.account({ calls: info.render.calls, triangles: info.render.triangles, maskCalls, maskTriangles, shadowPass, shadowHeld });
 
       // After the first-person layer, so the lens covers the rifle; before the post chain, so it is graded with the rest.
-      stats.lensCalls = 0;
-      stats.lensTriangles = 0;
       if (scoped) {
         gpuTimer?.mark('lens');
-        const drawn = lensPass.render(scene, camera, lens, lensView);
-        stats.lensCalls = drawn.calls;
-        stats.lensTriangles = drawn.triangles;
+        passProbe.setLens(lensPass.render(scene, camera, lens, lensView));
         lensPass.composite(post.sceneTarget, lens, lensView);
       }
 
@@ -1105,10 +1069,7 @@ export function createEngine() {
       preview.render(ctx.dom.canvas, width, height, pixelRatio, frame ? frame.time : 0);
       gpuTimer?.endFrame();
 
-      stats.textures = info.memory.textures;
-      stats.geometries = info.memory.geometries;
-      stats.programs = info.programs ? info.programs.length : 0;
-      stats.pixelRatio = pixelRatio;
+      passProbe.finish(info, pixelRatio);
     },
 
     /**
@@ -1145,7 +1106,7 @@ export function createEngine() {
       return done;
     },
 
-    getStats: () => stats,
+    getStats: () => passProbe.stats,
     getMaxAnisotropy: () => (renderer ? renderer.capabilities.getMaxAnisotropy() : 1),
 
     /** World point -> CSS pixels of the canvas. `behind` is true for points behind the eye plane. */
@@ -1208,10 +1169,9 @@ export function createEngine() {
       scene.environment = null;
       viewScene.environment = null;
       lights.dispose();
-      scene.remove(sun, sun.target, probe);
+      scene.remove(sun, sun.target, passProbe.probe);
       shadowRig.dispose();
-      probe.geometry.dispose();
-      probe.material.dispose();
+      passProbe.dispose();
       viewScene.remove(viewSun, viewSun.target);
       viewSun.dispose();
       restoreShaderPatches();
