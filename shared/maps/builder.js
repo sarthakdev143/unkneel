@@ -11,7 +11,7 @@ import { SOLID, DECAL_KINDS } from '../constants.js';
 import { DEG2RAD, wrapAngle, hash2 } from '../math.js';
 import { isSurfaceId, resolveTint, surfaceIndex } from '../materials.js';
 import { PROPS, propWorldBoxes, propSightBoxes, yawToQuarter } from '../props.js';
-import { buildWall, buildRoom, buildBuilding, buildSteps, r3 } from './shapes.js';
+import { buildWall, buildRoom, buildBuilding, buildSteps, r3, CLIPPED_OPENING_FRAME } from './shapes.js';
 import { validateMap, computeMapHash, SOLID_KINDS } from './validate.js';
 
 export { validateMap, computeMapHash };
@@ -379,9 +379,10 @@ export class MapBuilder {
   /**
    * Register a hand-carved hole (a carve() void + clip, never a wall opening) in MapDef.openings,
    * so the client trim draws the same frame and bars round it that wall windows get. `at` is the
-   * hole centre [x, y, z]; axis is the axis the wall runs along.
+   * hole centre [x, y, z]; axis is the axis the wall runs along. Default frame: 'city_concrete',
+   * or CLIPPED_OPENING_FRAME when clip (as wall()); an explicit frame always wins.
    */
-  opening({ at, axis, width, sill, head, thickness, surface, frame = 'city_concrete', clip = false, kind = 'window' }) {
+  opening({ at, axis, width, sill, head, thickness, surface, frame, clip = false, kind = 'window' }) {
     this._openings.push({
       kind,
       axis,
@@ -392,7 +393,7 @@ export class MapBuilder {
       height: r3(head - sill),
       thickness,
       surface,
-      frame,
+      frame: frame !== undefined ? frame : clip ? CLIPPED_OPENING_FRAME : 'city_concrete',
       clip: !!clip,
     });
     return this;
@@ -513,7 +514,7 @@ export class MapBuilder {
    * @param {number} [opts.pen] fixed penetration cost override
    * @param {Array<{at:number, width:number, sill?:number, head?:number, kind?:'door'|'window', frame?:string, clip?:boolean}>} [opts.openings]
    *   at = distance from `from` to the CENTRE of the opening; sill / head = bottom / top of the hole above the wall base
-   *   (defaults: door sill 0 head 2.1; window head = sill + 1.1); frame = frame surface id ('' for none, default 'wood_planks');
+   *   (defaults: door sill 0 head 2.1; window head = sill + 1.1); frame = frame surface id ('' for none, default 'wood_planks', or 'metal_plate' for a clip opening's barred grille);
    *   clip: fill the hole with a player clip (shots pass, players do not)
    * @param {number} [opts.topClip] a player clip this tall over the whole top of the wall (nobody walks along it)
    */

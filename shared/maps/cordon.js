@@ -381,7 +381,8 @@ function facade(b, { axis, face, dir, a0, a1, top, holes = [], windows = [], fro
     if (kind === 'door' || kind === 'glass' || kind === 'shop') {
       const c = face - dir * 0.15;
       const at3 = axis === 'z' ? [a, sill + h / 2, c] : [c, sill + h / 2, a];
-      b.opening({ at: at3, axis, width: w, sill, head: sill + h, thickness: 0.3, surface: CONC, kind: kind === 'shop' ? 'window' : 'door', clip: kind === 'shop' });
+      // frame: CONC explicitly: Cordon's photo-surface rule overrides the builder's clip default (metal_plate).
+      b.opening({ at: at3, axis, width: w, sill, head: sill + h, thickness: 0.3, surface: CONC, frame: CONC, kind: kind === 'shop' ? 'window' : 'door', clip: kind === 'shop' });
     }
   }
   // Downpipes: three metres of pipe at a time from the ground, the hopper under the coping.
@@ -494,9 +495,10 @@ function centre(b) {
   b.clip([-6, 0.9, -12.3], [-3, 2.2, -12]);
   b.clip([3, 0.9, -12.3], [6, 2.2, -12]);
   // Registered openings, so the trim bars these panes like every other clipped window (CRITIQUE 3.3).
-  b.opening({ at: [-6, 1.225, -22.85], axis: 'x', width: 1.0, sill: 0.45, head: 2.0, thickness: 0.3, surface: CONC, clip: true });
-  b.opening({ at: [-4.5, 1.55, -12.15], axis: 'x', width: 3.0, sill: 0.9, head: 2.2, thickness: 0.3, surface: CONC, clip: true });
-  b.opening({ at: [4.5, 1.55, -12.15], axis: 'x', width: 3.0, sill: 0.9, head: 2.2, thickness: 0.3, surface: CONC, clip: true });
+  // frame: CONC explicitly (the photo-surface rule above), not the builder's clip default.
+  b.opening({ at: [-6, 1.225, -22.85], axis: 'x', width: 1.0, sill: 0.45, head: 2.0, thickness: 0.3, surface: CONC, frame: CONC, clip: true });
+  b.opening({ at: [-4.5, 1.55, -12.15], axis: 'x', width: 3.0, sill: 0.9, head: 2.2, thickness: 0.3, surface: CONC, frame: CONC, clip: true });
+  b.opening({ at: [4.5, 1.55, -12.15], axis: 'x', width: 3.0, sill: 0.9, head: 2.2, thickness: 0.3, surface: CONC, frame: CONC, clip: true });
   // The counter (0.95 m): a kneeling player behind it shoots over it with the head showing.
   b.box([-4, 0, -16.6], [4, 0.87, -16], BRICK, { kind: 'block' });
   b.box([-4.05, 0.87, -16.65], [4.05, 0.95, -15.95], CONC, { kind: 'block' });

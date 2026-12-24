@@ -10,6 +10,9 @@ import { resolveTint } from '../materials.js';
 const DIRS = ['+x', '-x', '+z', '-z'];
 const EPS = 1e-6;
 
+/** Builder-default frame for a clipped opening (worldTrim draws its bars in the frame surface): the barred metal grille, distinct from a plain opening's frame. An explicit frame always wins. */
+export const CLIPPED_OPENING_FRAME = 'metal_plate';
+
 /** Kill float noise such as 2.9999999996 so maps hash identically everywhere. */
 export function r3(v) {
   return Math.round(v * 10000) / 10000;
@@ -77,7 +80,7 @@ export function buildWall(b, from, to, opts) {
       height: r3(head - sill),
       thickness,
       surface,
-      frame: o.frame !== undefined ? o.frame : 'wood_planks',
+      frame: o.frame !== undefined ? o.frame : o.clip ? CLIPPED_OPENING_FRAME : 'wood_planks',
       clip: !!o.clip,
     });
   }
