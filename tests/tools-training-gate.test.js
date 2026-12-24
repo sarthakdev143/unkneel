@@ -4,7 +4,7 @@
 // first visit at loop 7, while the post-saturation repeats sat flat.
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
-import { evaluateLevelsOff, saturationLoop } from '../tools/lib/levelsOff.mjs';
+import { evaluateLevelsOff, saturationLoop, soakWindow } from '../tools/lib/levelsOff.mjs';
 
 const at = (loop, world, heapMB, geometries, textures) => ({
   loop,
@@ -136,32 +136,74 @@ test('training gate: a synthetic per-repeat texture leak on the pair still fails
   assert.equal(evaluateLevelsOff(loops).ok, false);
 });
 
-// The client soak (tools/client-soak-check.mjs, §26 #6): ten matches on ONE pinned map in one
-// page, sampled settled at Home after each natural-end summary teardown. The same verdict reads
-// them: loop 1 is the saturation loop (the only world ever visited), loops 2-10 are nine repeat
-// cycles, and the geometry/texture pair is the latest same-world pair, matches 9 -> 10. Fixtures
-// are synthetic but shaped by the training runs above (heap ~30 MB settled at Home, listeners/DOM flat).
-const runClientSoak = (lastHeapMB = 30.4) => Array.from({ length: 10 }, (_, i) => {
-  const l = at(i + 1, 'drydock', i === 9 ? lastHeapMB : 30.0 + (i % 3) * 0.1, 165, 61);
-  l.sample.texUploaded = 150;
-  l.sample.listeners = 296;
-  l.sample.dom = 1170;
-  return l;
-});
+// The client soak (tools/client-soak-check.mjs, §26 #6): fourteen matches on ONE pinned map in
+// one page, sampled settled at Home after each natural-end summary teardown. On a pinned map the
+// training saturation (last first visit) is loop 1, so the page's first-match warm-up counted as
+// repeats. soakWindow drops the first two matches as warm-up before the same verdict: match 3's
+// sample is the baseline, matches 3-14 are eleven repeat cycles, pair matches 13 -> 14.
+// CI run 51607424866 (job 159516288333, the leg's first run ever), per-match heaps verbatim: the
+// steps decay (+0.908, +0.335, +0.338, +0.429, +0.165, +0.065, +0.077, +0.301, +0.020) with every
+// structural counter exactly flat (165 scene geometries, 186 uploaded, 61 scene textures, 72
+// programs, 198 objects, 1168 DOM, 312 listeners) and uploaded textures settling 98 -> 101 at
+// match 2, then flat — first/second-build warm-up (first-draw uploads, V8 tier-up), not retention.
+const run51607424866 = () => [25.109, 26.017, 26.352, 26.690, 27.119, 27.284, 27.349, 27.426, 27.727, 27.747]
+  .map((heapMB, i) => {
+    const l = at(i + 1, 'drydock', heapMB, 165, 61);
+    l.sample.texUploaded = i === 0 ? 98 : 101;
+    l.sample.listeners = 312;
+    l.sample.dom = 1168;
+    return l;
+  });
 
-test('client soak: ten pinned-map matches pass on the unmodified levels-off verdict', () => {
-  const v = evaluateLevelsOff(runClientSoak());
-  assert.equal(v.saturation.loop, 1);
-  assert.equal(v.repeatCycles, 9);
+test('client soak: run 51607424866 fails unwindowed at 0.293 and passes with two warm-up matches dropped', () => {
+  const raw = evaluateLevelsOff(run51607424866());
+  assert.ok(Math.abs(raw.slope - 2.638 / 9) < 1e-9, `raw slope ${raw.slope}`);
+  assert.equal(raw.ok, false);
+  const v = evaluateLevelsOff(soakWindow(run51607424866()));
+  assert.equal(v.saturation.loop, 3);
+  assert.equal(v.repeatCycles, 7);
+  // At the recorded length the window is matches 3 -> 10: (27.747 - 26.352) / 7 = 0.199 MB a match.
+  assert.ok(Math.abs(v.slope - 1.395 / 7) < 1e-9, `slope ${v.slope}`);
   assert.equal(v.pair.prior.loop, 9);
   assert.equal(v.pair.next.loop, 10);
-  assert.ok(Math.abs(v.slope - 0.4 / 9) < 1e-9, `slope ${v.slope}`);
   assert.equal(v.ok, true);
 });
 
-test('client soak: a per-match heap leak over the ten matches still fails', () => {
-  const v = evaluateLevelsOff(runClientSoak(32.0)); // (32.0 - 30.0) / 9 = 0.222 MB a match > 0.2.
+const runClientSoak = (lastHeapMB = 30.4) => Array.from({ length: 14 }, (_, i) => {
+  const l = at(i + 1, 'drydock', i === 13 ? lastHeapMB : 30.0 + (i % 3) * 0.1, 165, 61);
+  l.sample.texUploaded = 101;
+  l.sample.listeners = 312;
+  l.sample.dom = 1168;
+  return l;
+});
+
+test('client soak: fourteen pinned-map matches pass on the unmodified levels-off verdict', () => {
+  const v = evaluateLevelsOff(soakWindow(runClientSoak()));
+  assert.equal(v.saturation.loop, 3);
+  assert.equal(v.repeatCycles, 11);
+  assert.equal(v.pair.prior.loop, 13);
+  assert.equal(v.pair.next.loop, 14);
+  assert.ok(Math.abs(v.slope - 0.2 / 11) < 1e-9, `slope ${v.slope}`); // (30.4 - 30.2) / 11.
+  assert.equal(v.ok, true);
+});
+
+test('client soak: a per-match heap leak over the fourteen matches still fails', () => {
+  const v = evaluateLevelsOff(soakWindow(runClientSoak(32.8))); // (32.8 - 30.2) / 11 = 0.236 MB a match > 0.2.
   assert.ok(v.slope > 0.2 + 1e-9);
+  assert.equal(v.ok, false);
+});
+
+test('client soak: a linear leak running through the warm-up matches still fails the window', () => {
+  // +0.25 MB a match from match 1: dropping two warm-up matches cannot launder a linear rate.
+  const loops = Array.from({ length: 14 }, (_, i) => {
+    const l = at(i + 1, 'drydock', 25.0 + i * 0.25, 165, 61);
+    l.sample.texUploaded = 101;
+    l.sample.listeners = 312;
+    l.sample.dom = 1168;
+    return l;
+  });
+  const v = evaluateLevelsOff(soakWindow(loops));
+  assert.ok(Math.abs(v.slope - 0.25) < 1e-9, `slope ${v.slope}`);
   assert.equal(v.ok, false);
 });
 

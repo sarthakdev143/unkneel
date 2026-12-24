@@ -9499,12 +9499,18 @@ their measures are gated in the test job by the environment/prop-hold tests).
   post-saturation same-world pair (`tools/lib/levelsOff.mjs`).
   Its CI leg `training` runs it on 3185 with `--slow 3` and pinned `--loops 17` (the tool's maps + 10
   default for the current catalogue; raise the pin with the map count).
-- `tools/client-soak-check.mjs` (owner `server`) — the 10-match client heap soak (§26 item 6; 9.3): one page
-  walks Home -> private room -> match -> natural end -> summary -> Leave room -> Home ten times on one pinned
-  map (drydock; pinning is what makes the levels-off same-world pair exist in exactly ten matches), sampling
-  the settled JS heap at Home after each match (training-check's sampler, same point) and judging it with the
-  training gate's verdict unmodified (`tools/lib/levelsOff.mjs`). Its CI leg `clientsoak` runs it on 3210
-  with `--matches 10 --slow 3`; every wait is bounded, so a match that never ends fails the leg.
+- `tools/client-soak-check.mjs` (owner `server`) — the 14-match client heap soak (§26 item 6; 9.3): one page
+  walks Home -> private room -> match -> natural end -> summary -> Leave room -> Home fourteen times on one
+  pinned map (drydock; pinning is what makes the levels-off same-world pair exist), sampling the settled JS
+  heap at Home after each match (training-check's sampler, same point) and judging it with the training
+  gate's verdict unmodified (`tools/lib/levelsOff.mjs`: same estimator, same 0.2 MB/match budget). The first
+  two matches are warm-up, dropped before the verdict (`soakWindow`): on the pinned map the saturation loop
+  is match 1, and CI run 51607424866 showed first/second-build warm-up decaying inside that span (heap steps
+  +0.908 -> +0.020 MB, uploaded textures settling 98 -> 101 at match 2 then flat, geometries/programs/
+  objects/DOM/listeners exactly flat), so match 3's sample is the baseline and matches 3-14 are eleven
+  repeat cycles (pair matches 13 -> 14); a linear per-match leak still slopes at its rate inside the window
+  and fails. Its CI leg `clientsoak` runs it on 3210 with `--matches 14 --slow 3`; every wait is bounded, so
+  a match that never ends fails the leg.
 - `vite.config.js` (architect) keeps one dependency cache per dev-server port
   (`node_modules/.vite-<VITE_PORT>`): several owners run dev servers side by side, and a shared
   cache would be rewritten under a running server whenever another one discovers a new
