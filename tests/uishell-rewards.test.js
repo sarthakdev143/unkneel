@@ -4,7 +4,7 @@
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
 import { TIMING, SKIP_GRACE_MS, buildTimeline, sampleTimeline, soundsBetween, rewardsState, createAgainButton, createPlayAgainSender, againWords, factorNote, createSkipGate, sequenceFrame } from '../client/src/ui/shell/rewardTimeline.js';
-import { makeProgress } from '../client/src/ui/shell/dev/fixtures.js';
+import { makeProgress } from '../client/dev/shellFixtures.js';
 import { levelInfo } from '../shared/progression.js';
 
 const steps = (tl, kind) => tl.steps.filter((s) => s.kind === kind);

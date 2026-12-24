@@ -10,7 +10,7 @@ import { installDom, textOf } from './support/v3dom.js';
 import { createEventBus, EV } from '../shared/events.js';
 import { MAP_IDS, getMapMeta } from '../shared/maps/index.js';
 import { UNLOCK_BY_ID } from '../shared/progression.js';
-import { makeProgress } from '../client/src/ui/shell/dev/fixtures.js';
+import { makeProgress } from '../client/dev/shellFixtures.js';
 
 const opts = canStubCss ? {} : { skip: 'node:module registerHooks is not available in this Node version' };
 
@@ -207,7 +207,7 @@ test('B4: no access line by the name; Home carries no money (the optional suppor
   const panelDom = installDom();
   try {
     const { createProfilePanel } = await import('../client/src/ui/shell/panelProfile.js');
-    const { makeProfile } = await import('../client/src/ui/shell/dev/fixtures.js');
+    const { makeProfile } = await import('../client/dev/shellFixtures.js');
     const { SUPPORT_LINK, SUPPORT_NOTE } = await import('../client/src/ui/shell/copy.js');
     const config = { google: 'g', support: 'https://buymeacoffee.com/x' };
     const panel = createProfilePanel({
@@ -240,7 +240,7 @@ test('B5: the loadout has one way out, ‹ HOME, and the kit in use is lit', opt
   const dom = installDom();
   try {
     const { createLoadoutPanel } = await import('../client/src/ui/shell/panelLoadout.js');
-    const { makeProfile } = await import('../client/src/ui/shell/dev/fixtures.js');
+    const { makeProfile } = await import('../client/dev/shellFixtures.js');
     const loadout = { primary: 'kr7', secondary: 'p9', tactical: 'flash' };
     const ctx = {
       events: createEventBus(),

@@ -25,7 +25,7 @@ const mod = canStubCss
   ? {
       post: await import('../client/src/ui/shell/screenPostmatch.js'),
       menu: await import('../client/src/ui/shell/screenMenu.js'),
-      fixtures: await import('../client/src/ui/shell/dev/fixtures.js'),
+      fixtures: await import('../client/dev/shellFixtures.js'),
       line: await import('../client/src/ui/shell/updateLine.js'),
     }
   : null;

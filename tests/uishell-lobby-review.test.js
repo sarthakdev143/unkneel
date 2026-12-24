@@ -14,7 +14,7 @@ import { installDom, textOf } from './support/v3dom.js';
 const opts = canStubCss ? {} : { skip: 'node:module registerHooks is not available in this Node version' };
 const { createLobbyScreen } = canStubCss ? await import('../client/src/ui/shell/screenLobby.js') : { createLobbyScreen: null };
 const { createRoster } = canStubCss ? await import('../client/src/ui/shell/lobbyRoster.js') : { createRoster: null };
-const { createFixture } = canStubCss ? await import('../client/src/ui/shell/dev/fixtures.js') : { createFixture: null };
+const { createFixture } = canStubCss ? await import('../client/dev/shellFixtures.js') : { createFixture: null };
 
 /** Runs a test body on a fresh v3dom; restores the globals even when it throws or awaits. */
 function withDom(run) {

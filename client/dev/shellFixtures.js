@@ -2,12 +2,12 @@
 // with believable room, match and result data, so every shell screen and
 // panel can be shown and exercised in the asset viewer without a server.
 
-import { EV } from '../../../../../shared/events.js';
-import { TEAM, PHASE, isTeamMode, isRoundMode, DEFAULT_SCORE_LIMIT } from '../../../../../shared/constants.js';
-import { applyRoomSettings } from '../../../../../shared/protocol.js';
-import { sanitizeLoadout, botLoadout } from '../../../../../shared/loadouts.js';
-import { bindingConflicts } from '../../../core/bindings.js';
-import { LEVEL_MAX, UNLOCKS, levelInfo, totalXpFor, xpToNext, loadoutSlotsFor, unlocksBetween } from '../../../../../shared/progression.js';
+import { EV } from '../../shared/events.js';
+import { TEAM, PHASE, isTeamMode, isRoundMode, DEFAULT_SCORE_LIMIT } from '../../shared/constants.js';
+import { applyRoomSettings } from '../../shared/protocol.js';
+import { sanitizeLoadout, botLoadout } from '../../shared/loadouts.js';
+import { bindingConflicts } from '../src/core/bindings.js';
+import { LEVEL_MAX, UNLOCKS, levelInfo, totalXpFor, xpToNext, loadoutSlotsFor, unlocksBetween } from '../../shared/progression.js';
 
 const MAPS = [
   { id: 'drydock', name: 'Drydock', blurb: 'Container port at golden hour. A long quay sight line, an open crossing between the stacks and a warehouse interior.' },

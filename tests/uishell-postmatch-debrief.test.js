@@ -18,7 +18,7 @@ const mod = canStubCss
       post: await import('../client/src/ui/shell/screenPostmatch.js'),
       keys: await import('../client/src/ui/shell/keys.js'),
       timeline: await import('../client/src/ui/shell/rewardTimeline.js'),
-      fixtures: await import('../client/src/ui/shell/dev/fixtures.js'),
+      fixtures: await import('../client/dev/shellFixtures.js'),
       progression: await import('../shared/progression.js'),
       model: await import('../client/src/ui/shell/model.js'),
     }

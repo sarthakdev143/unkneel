@@ -6,7 +6,7 @@ import assert from 'node:assert/strict';
 import { createFakeDom } from './support/fakeDom.js';
 import { createEventBus, EV } from '../shared/events.js';
 import { TEAM } from '../shared/constants.js';
-import { makeProgress } from '../client/src/ui/shell/dev/fixtures.js';
+import { makeProgress } from '../client/dev/shellFixtures.js';
 import { buildTimeline } from '../client/src/ui/shell/rewardTimeline.js';
 
 const screenModule = canStubCss ? await import('../client/src/ui/shell/screenPostmatch.js') : null;
