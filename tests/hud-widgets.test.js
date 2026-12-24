@@ -24,14 +24,34 @@ import { hudSizeScale, HUD_TOUCH_MIN_SCALE } from '../shared/hudSize.js';
 import { CONTROLS_LIVE_MS } from '../client/src/ui/hud/controlsCard.js';
 import { PING_HIGH, PING_BAD, PING_SHOW_MS, PING_CLEAR_MS } from '../client/src/ui/hud/netstat.js';
 import { createSessionKind } from '../client/src/core/sessionKind.js';
+import { parseSheet, computed } from './support/cssCascade.js';
 
-// The sheet() reads in this file are kept pins: Node has no CSS/layout engine (the sheets stub
-// empty, the fake DOM computes no style), so sizes, floors and cascade order can only be read
-// from the declarations; every widget's behaviour is driven above through the harness.
+// Declaration pins that a real element's cascaded value can judge are driven through the harness
+// element + cssCascade (the uishell-loading-screens pattern): the element must be built, in the
+// right ancestors and state, for the value to read. What remains as a sheet pin is what no Node
+// seam can judge: pseudo-element copy, @media and :root[data-input] rules (the cascade helper
+// never matches those), layout/type censuses over every sheet, sheet-wide absences, import order,
+// and the exhaustive pulse() call-site lint — each says so where it stands.
 // index.js imports its style sheets; under Node they are empty modules.
 const opts = canStubCss ? {} : { skip: 'node:module registerHooks is not available in this Node version' };
 const { createHud, hudScaleFor } = canStubCss ? await import('../client/src/ui/hud/index.js') : { createHud: null, hudScaleFor: null };
 const mapDef = await loadMap('testrange');
+
+/** Parsed rules of HUD sheets in load order (the cascade seam above). */
+const hudSheetRules = (...names) => names.flatMap((name) => parseSheet(readFileSync(new URL(`../client/src/ui/hud/${name}`, import.meta.url), 'utf8')));
+
+/** Ancestor chain (hud root first) of a fake-DOM node, as cssCascade nodes. */
+function chainOf(el) {
+  const chain = [];
+  for (let n = el; n; n = n.parentElement) {
+    chain.unshift({ tag: n.tagName, classes: (n._class || n.className || '').split(/\s+/).filter(Boolean) });
+    if (n.classList?.contains('hud-root')) break;
+  }
+  return chain;
+}
+
+/** The cascaded value of `prop` on a harness element, from the real sheets. */
+const cssOn = (rules, el, prop) => computed(rules, chainOf(el), prop);
 
 test('the HUD keeps its drawn size in a laptop browser window and shrinks in smaller ones', opts, () => {
   assert.equal(hudScaleFor(1366, 768), 1);
@@ -629,12 +649,22 @@ test('crosshair and hit-marker colours follow their settings, with no per-frame 
   h.ok();
 });
 
-test('.bl-xhair never declares its scale units: the owner sets them, and every use has a fallback', () => {
-  const css = readFileSync(new URL('../client/src/ui/styles/components.css', import.meta.url), 'utf8');
-  assert.equal(/--xh-(px|line)\s*:/.test(css.replace(/\/\*[\s\S]*?\*\//g, '')), false, 'components.css loads after the HUD sheet and would override its --xh-px / --xh-line');
-  const uses = css.match(/var\(--xh-(px|line)[^)]*\)/g) || [];
-  assert.ok(uses.length >= 5);
+test('.bl-xhair never declares its scale units: the owner sets them, and every use has a fallback', opts, () => {
+  // Behavioural (DS339): the crosshair element the HUD built takes its units from the HUD sheet
+  // even with components.css cascaded after it — a declaration there would override and read here.
+  const h = harness();
+  const cross = h.el('hud-cross');
+  assert.ok(cross, 'the crosshair element is built');
+  const components = parseSheet(readFileSync(new URL('../client/src/ui/styles/components.css', import.meta.url), 'utf8'));
+  const rules = [...hudSheetRules('hudCombat.css'), ...components];
+  assert.equal(cssOn(rules, cross, '--xh-px'), 'var(--hud-px0)', 'components.css loads after the HUD sheet and must not override the owner-set --xh-px');
+  assert.equal(cssOn(rules, cross, '--xh-line'), 'var(--hud-line)', 'nor --xh-line');
+  // Every use in components.css carries its fallback (a declaration-shape truth the cascade
+  // cannot judge: an unset unit would otherwise compute to nothing). Read off the parsed decls.
+  const uses = components.flatMap((r) => [...r.decls.values()].flatMap((d) => d.value.match(/var\(--xh-(px|line)[^)]*\)/g) || []));
+  assert.ok(uses.length >= 5, `uses: ${uses.join(', ')}`);
   for (const use of uses) assert.match(use, /^var\(--xh-(px, 1px|line, 2px)\)$/, use);
+  h.ok();
 });
 
 test('hitmarker tells a hit, a headshot and a kill apart', opts, () => {
@@ -1443,8 +1473,7 @@ test('the spawn swap prompt: the key, the words and the seconds left, right over
   assert.equal(line().parentElement, h.el('hud-weapon'), 'in the weapon corner');
   const kids = [...line().parentElement.children];
   assert.ok(kids.indexOf(line()) === 0 && kids.indexOf(h.el('hud-weapon__cards')) === 2, 'at the head of the corner, over the selector cards');
-  const sheet = hudCss('hudVitals.css');
-  assert.match(sheet, /\.hud-weapon__warn,\s*\.hud-weapon__swap\s*\{\s*background:\s*rgba\(8, 10, 12, 0\.78\)/, 'on the corner\'s chip of shade (4.5:1 over any world)');
+  assert.equal(cssOn(hudSheetRules('hudVitals.css'), line(), 'background'), 'rgba(8, 10, 12, 0.78)', 'on the corner\'s chip of shade (4.5:1 over any world)');
   h.game.swap = 3200;
   h.frames(1);
   assert.equal(h.text('hud-weapon__swapn'), '4');
@@ -2295,8 +2324,7 @@ test('ping (firstmin-1): hidden by default; only a sustained high ping shows its
   ping = 200;
   h.frames(ms(300));
   assert.ok(stat().classList.contains('is-warn'));
-  const css = hudCss('hud.css') + hudCss('hudStatus.css') + hudCss('hudVitals.css');
-  assert.match(css, /\.hud-net__stat\.is-warn[^{]*\{[^}]*var\(--hud-accent\)/, 'the warning is the brass accent');
+  assert.equal(cssOn(hudSheetRules('hud.css', 'hudStatus.css', 'hudVitals.css'), h.el('hud-net__num'), 'color'), 'var(--hud-accent)', 'the warning is the brass accent');
   h.ok();
 });
 
@@ -2562,20 +2590,16 @@ test('CLICK TO PLAY stands alone (firstrun-2): no hint line under the crosshair 
 });
 
 
-test('the header keeps its columns in every mode: no mode shrinks the sides', () => {
-  const css = readFileSync(new URL('../client/src/ui/hud/hud.css', import.meta.url), 'utf8');
-  const body = (selector) => {
-    const escaped = selector.replace(/[.*+?^${}()|[\]\\]/g, '\\$&');
-    const m = css.match(new RegExp(`(?:^|\\n)${escaped}\\s*\\{([^}]*)\\}`));
-    assert.ok(m, `${selector} has a rule`);
-    return m[1];
-  };
-  const score = body('.hud-score');
-  assert.match(score, /grid-template-columns:\s*1fr auto 1fr/, 'the columns from main');
-  assert.doesNotMatch(score, /minmax\(\s*0\s*,\s*1fr\s*\)/, 'the base header must not let the sides shrink to nothing');
-  const clock = body('.hud-score__clock');
-  assert.doesNotMatch(clock, /width:\s*max-content/, 'the clock width from main is unchanged');
-  assert.doesNotMatch(css, /is-gungame/, 'no mode takes the columns');
+test('the header keeps its columns in every mode: no mode shrinks the sides', opts, () => {
+  const h = harness();
+  const rules = hudSheetRules('hud.css');
+  const cols = cssOn(rules, h.el('hud-score'), 'grid-template-columns');
+  assert.equal(cols, '1fr auto 1fr', 'the columns from main');
+  assert.doesNotMatch(cols, /minmax\(\s*0\s*,\s*1fr\s*\)/, 'the base header must not let the sides shrink to nothing');
+  assert.notEqual(cssOn(rules, h.el('hud-score__clock'), 'width'), 'max-content', 'the clock width from main is unchanged');
+  // Kept as a parsed census: no selector in the sheet may key a mode variant off the columns.
+  assert.equal(rules.some((r) => r.selectors.some((s) => s.includes('is-gungame'))), false, 'no mode takes the columns');
+  h.ok();
 });
 
 /** Walk up from the first node of `cls` and say whether an ancestor has `ancestor`. */
@@ -2681,12 +2705,20 @@ test('the weapon corner reads over any world (firstrun-2, polish 7): its lines s
   }
 });
 
-test('NO AMMO uses the HUD\'s warning colour, the brass', () => {
-  const css = readFileSync(new URL('../client/src/ui/hud/hudCombat.css', import.meta.url), 'utf8');
-  const rule = css.match(/\.hud-hint--empty \.hud-hint__text \{[^}]*\}/);
-  assert.ok(rule, 'the no-ammo words have a colour rule');
-  assert.match(rule[0], /var\(--hud-accent\)/);
-  assert.doesNotMatch(rule[0], /var\(--hud-foe-hit\)|var\(--bl-color-danger\)/);
+test('NO AMMO uses the HUD\'s warning colour, the brass', opts, () => {
+  const h = harness();
+  const s = h.game.state;
+  s.ammo[0] = 0;
+  s.reserve[0] = 0;
+  h.frames(1);
+  assert.ok(h.has('hud-hint--empty', 'is-active'), 'the empty hint is up');
+  const words = h.el('hud-hint--empty').querySelectorAll('.hud-hint__text')[0];
+  assert.ok(words, 'the no-ammo words are built');
+  const color = cssOn(hudSheetRules('hudCombat.css'), words, 'color');
+  assert.equal(color, 'var(--hud-accent)');
+  assert.notEqual(color, 'var(--hud-foe-hit)');
+  assert.notEqual(color, 'var(--bl-color-danger)');
+  h.ok();
 });
 
 test('the compass tape: bright ticks with a 1px edge, its ink and face read from the style sheets; the zone label carries the edge', () => {
@@ -2718,29 +2750,30 @@ test('the compass tape: bright ticks with a 1px edge, its ink and face read from
   const calls2 = strip._ctx._calls;
   assert.ok(calls2.filter((c) => c[0] === 'fillStyle').some((c) => c[2] === 'rgb(7, 7, 7)'), 'the ink comes from the --hud-text token');
   assert.ok(calls2.filter((c) => c[0] === 'font').some((c) => String(c[2]).includes('sentinel-face')), 'the face is the --bl-font-display token: a font swap is one line');
-  const css = readFileSync(new URL('../client/src/ui/hud/hud.css', import.meta.url), 'utf8');
-  const zone = css.match(/\.hud-map__zone \{[^}]*\}/);
-  assert.ok(zone, '.hud-map__zone has a rule');
-  assert.match(zone[0], /text-shadow:\s*var\(--hud-shadow\)/, 'the tight edge holds the callout on a bright sky');
-  assert.match(zone[0], /color:\s*var\(--hud-text-2\)/);
+  const zoneEl = h.el('hud-map__zone');
+  assert.ok(zoneEl, 'the zone label is built');
+  assert.equal(cssOn(hudSheetRules('hud.css'), zoneEl, 'text-shadow'), 'var(--hud-shadow)', 'the tight edge holds the callout on a bright sky');
+  assert.equal(cssOn(hudSheetRules('hud.css'), zoneEl, 'color'), 'var(--hud-text-2)');
 });
 
-test('the minimap is a small dark translucent square with a hairline rim, its colours and face from the style sheets', () => {
-  const css = readFileSync(new URL('../client/src/ui/hud/hud.css', import.meta.url), 'utf8');
-  const dial = css.match(/\.hud-map__dial \{[^}]*\}/);
-  assert.ok(dial, '.hud-map__dial has a rule');
-  const bg = dial[0].match(/background:\s*rgba\(\s*(\d+)\s*,\s*(\d+)\s*,\s*(\d+)\s*,\s*([0-9.]+)\s*\)/);
-  assert.ok(bg, dial[0]);
+test('the minimap is a small dark translucent square with a hairline rim, its colours and face from the style sheets', opts, () => {
+  const h = harness();
+  const rules = hudSheetRules('hud.css');
+  const dialEl = h.el('hud-map__dial');
+  assert.ok(dialEl, 'the dial is built');
+  const bgValue = cssOn(rules, dialEl, 'background');
+  const bg = bgValue.match(/rgba\(\s*(\d+)\s*,\s*(\d+)\s*,\s*(\d+)\s*,\s*([0-9.]+)\s*\)/);
+  assert.ok(bg, bgValue);
   assert.ok(Number(bg[1]) <= 12 && Number(bg[2]) <= 14 && Number(bg[3]) <= 16, 'the square is dark');
   assert.ok(Number(bg[4]) >= 0.7 && Number(bg[4]) < 1, `translucent and dark enough to stay put, got ${bg[4]}`);
-  assert.match(dial[0], /border-radius:\s*0/, 'a square, not a disc');
-  assert.match(dial[0], /box-shadow:\s*inset 0 0 0 1px/, 'a hairline rim');
-  assert.doesNotMatch(dial[0], /backdrop-filter|filter:/, 'no glass, and no filter on a canvas that redraws');
-  assert.match(css, /\.hud-map \{[^}]*width:\s*calc\(var\(--hud-px\) \* 140\)/);
+  assert.equal(cssOn(rules, dialEl, 'border-radius'), '0', 'a square, not a disc');
+  assert.match(cssOn(rules, dialEl, 'box-shadow'), /inset 0 0 0 1px/, 'a hairline rim');
+  assert.equal(cssOn(rules, dialEl, 'backdrop-filter'), '', 'no glass on the dial');
+  assert.equal(cssOn(rules, dialEl, 'filter'), '', 'no filter on a canvas that redraws');
+  assert.equal(cssOn(rules, h.el('hud-map'), 'width'), 'calc(var(--hud-px) * 140)');
   // Behaviour, not literals (Tier 6.1): the canvas is drawn at the sheet size × scale, an
   // enemy at 15 m sits at half the dial radius and one at 30 m on its rim (the range through
   // ppm), the foot is read off the drawn circle, and the foe ink comes from its token.
-  const h = harness();
   const canvas = h.el('hud-map__canvas');
   assert.equal(canvas.width, Math.round(140 * hudScaleFor(1280, 720)), 'the canvas is drawn at the size the sheet gives it');
   h.game.sweep = true;
@@ -2761,7 +2794,7 @@ test('the minimap is a small dark translucent square with a hairline rim, its co
   assert.ok(near(cy - radius + 2 * unit), '30 m clamps to the rim inset (edge = radius - 6u, far diamond 4u)');
   const foot = Math.round((canvas.width - 2 * cy) / unit);
   assert.ok(foot > 0, 'a foot height');
-  assert.match(css, new RegExp(`\\.hud-map__label \\{[^}]*height:\\s*calc\\(var\\(--hud-px\\) \\* ${foot}\\)`), 'the label is exactly the foot');
+  assert.equal(cssOn(rules, h.el('hud-map__label'), 'height'), `calc(var(--hud-px) * ${foot})`, 'the label is exactly the foot');
   const fills = calls.filter((c) => c[0] === 'fillStyle').map((c) => c[2]);
   assert.ok(!fills.some((v) => String(v).includes('#4fe0bf')), 'no teal anywhere on the dial');
   h.root.style.setProperty('--hud-foe-hit', 'rgb(9, 9, 9)');
@@ -2860,15 +2893,16 @@ test('HUD size: --hud-size on the root from the setting (Medium when unset); the
 });
 
 test('the HUD steps back while a panel is open over the match (the pause shows the match, not the HUD)', opts, () => {
-  const behind = hudCss('hud.css').match(/\.hud-root\.is-hidden,\s*\.hud-root\.is-behind\s*\{([^}]*)\}/);
-  assert.ok(behind, 'is-behind fades out like is-hidden');
-  assert.match(behind[1], /opacity:\s*0/);
-  assert.match(behind[1], /visibility:\s*hidden/);
-  assert.match(hudCss('hud.css'), /\.hud-root\.is-behind \.hud-resume,/, 'and takes no clicks');
   const h = harness();
+  const rules = hudSheetRules('hud.css');
   assert.equal(h.root.classList.contains('is-behind'), false);
   h.emit(EV.UI_PANEL_CHANGED, { panel: 'pause', blocking: true });
   assert.equal(h.root.classList.contains('is-behind'), true, 'pause: the HUD fades out');
+  assert.equal(cssOn(rules, h.root, 'opacity'), '0', 'is-behind fades out like is-hidden');
+  assert.equal(cssOn(rules, h.root, 'visibility'), 'hidden');
+  const resume = h.el('hud-resume');
+  assert.ok(resume, 'the resume prompt is built');
+  assert.equal(cssOn(rules, resume, 'pointer-events'), 'none', 'and takes no clicks');
   h.emit(EV.UI_PANEL_CHANGED, { panel: 'settings', blocking: true });
   assert.equal(h.root.classList.contains('is-behind'), true, 'settings opened from pause: still out');
   h.emit(EV.UI_PANEL_CHANGED, { panel: null, blocking: false });
@@ -2921,21 +2955,26 @@ test('A4: in the pre-round the prompt sits under the countdown block, in the sam
   h.game.timeLeft = 4200;
   h.frames(1);
   assert.ok(h.has('hud-resume', 'is-on') && h.has('hud-resume', 'is-pre'));
+  // The geometry, read off the built block's cascaded lengths while it still stands in pre-round.
+  const rules = hudSheetRules('hudStatus.css');
+  const px = (el, prop, re) => {
+    const v = cssOn(rules, el, prop);
+    const m = v.match(re);
+    assert.ok(m, `${el._class}: ${prop} is a length in --hud-px, got ${v}`);
+    return Number(m[1]);
+  };
+  const blockEnd = px(h.el('hud-pre__lower'), 'top', /calc\(50% \+ var\(--hud-px\) \* (\d+)\)/)
+    + px(h.el('hud-pre__count'), 'height', /calc\(var\(--hud-px\) \* (\d+)\)/)
+    + px(h.el('hud-pre__hint'), 'height', /calc\(var\(--hud-px\) \* (\d+)\)/)
+    + px(h.el('hud-pre__hint'), 'margin-top', /calc\(var\(--hud-px\) \* (\d+)\)/);
+  const preMargin = px(h.el('hud-resume__box'), 'margin-top', /calc\(var\(--hud-px\) \* (\d+)\)/);
+  // The box is centred with its margin: its top sits at 50% + margin / 2 - (its height / 2).
+  const boxHalf = 26;
+  assert.ok(preMargin / 2 - boxHalf >= blockEnd + 8, `the box top (${preMargin / 2 - boxHalf}) clears the block's end (${blockEnd})`);
   h.game.phase = PHASE.LIVE;
   h.env.appState = 'live';
   h.frames(1);
   assert.ok(!h.has('hud-resume', 'is-pre'), 'live: back to its usual place');
-  const css = hudCss('hudStatus.css');
-  const lower = css.match(/\.hud-pre__lower\s*\{[^}]*top:\s*calc\(50% \+ var\(--hud-px\) \* (\d+)\)/);
-  const count = css.match(/\.hud-pre__count\s*\{[^}]*height:\s*calc\(var\(--hud-px\) \* (\d+)\)/);
-  const hint = css.match(/\.hud-pre__hint\s*\{[^}]*height:\s*calc\(var\(--hud-px\) \* (\d+)\);[^}]*margin-top:\s*calc\(var\(--hud-px\) \* (\d+)\)/);
-  assert.ok(lower && count && hint, 'the countdown block is laid out in --hud-px');
-  const blockEnd = Number(lower[1]) + Number(count[1]) + Number(hint[1]) + Number(hint[2]);
-  const pre = css.match(/\.hud-resume\.is-pre \.hud-resume__box\s*\{[^}]*margin-top:\s*calc\(var\(--hud-px\) \* (\d+)\)/);
-  assert.ok(pre, 'the pre-round offset is in --hud-px, like the block it clears');
-  // The box is centred with its margin: its top sits at 50% + margin / 2 - (its height / 2).
-  const boxHalf = 26;
-  assert.ok(Number(pre[1]) / 2 - boxHalf >= blockEnd + 8, `the box top (${Number(pre[1]) / 2 - boxHalf}) clears the block's end (${blockEnd})`);
   h.ok();
 });
 
