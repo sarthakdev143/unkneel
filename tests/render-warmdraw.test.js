@@ -8,7 +8,7 @@ import { test } from 'node:test';
 import assert from 'node:assert/strict';
 import { readFileSync } from 'node:fs';
 import * as THREE from 'three';
-import { drawAhead, uploadStandIn } from '../client/src/render/warmDraw.js';
+import { createWarmDraw, drawAhead, uploadStandIn } from '../client/src/render/warmDraw.js';
 
 /** three's rules for buffers, recorded: what is on the GPU, and what each direct draw found missing. */
 function recordingRenderer() {
@@ -130,13 +130,60 @@ test('the upload stand-in is projected wherever the camera looks, whatever its l
   assert.equal(standIn.castShadow, false);
 });
 
-// Kept as a source pin: drawAhead's behaviour is covered by the four tests above, but the engine's only
-// caller is warmDraw, a private closure over the WebGLRenderer and post-chain warm targets createEngine()
-// builds inside init(). There is no headless path into it. Seam needed for a behavioural version: a
-// renderer (or render-target) factory on engine.init, or an exported warmDraw(renderer, ...) that can be
-// driven on recordingRenderer(). The pin guards both drawAhead being used and no direct draw bypassing it.
-test('the engine draws ahead only through drawAhead (no direct draw that skips the upload)', () => {
+test('createWarmDraw (the engine\'s warm draw): guards, tiny-target memo, target/shadow restore, dispose', () => {
+  const { body, lightScene, cam } = warmCase();
+  const r = recordingRenderer();
+  let current = null;
+  r.shadowMap = { needsUpdate: true };
+  r.setRenderTarget = (t) => { current = t; };
+  r.getRenderTarget = () => current;
+  const sceneTarget = new THREE.WebGLRenderTarget(64, 64, { type: THREE.HalfFloatType, colorSpace: THREE.SRGBColorSpace });
+  let lost = false;
+  let live = r;
+  const warmer = createWarmDraw({ getRenderer: () => live, getSceneTarget: () => sceneTarget, isContextLost: () => lost });
+
+  // The guards draw nothing: no renderer, a lost context, no geometry, no material.
+  live = null;
+  warmer.draw(body, body.material, lightScene, cam, 'scene');
+  live = r;
+  lost = true;
+  warmer.draw(body, body.material, lightScene, cam, 'scene');
+  lost = false;
+  warmer.draw({}, body.material, lightScene, cam, 'scene');
+  warmer.draw(body, null, lightScene, cam, 'scene');
+  assert.equal(r.direct.length, 0, 'nothing drawn behind a guard');
+
+  // A warm draw goes through drawAhead (buffers up, drawn directly once), into the tiny scene
+  // target, and leaves the previous target and the shadow flag as they were.
+  current = sceneTarget;
+  warmer.draw(body, body.material, lightScene, cam, 'scene');
+  assert.equal(r.direct.length, 1, 'drawn once, directly');
+  assert.deepEqual(r.direct[0].missing, [], 'every vertex buffer up before the direct draw');
+  assert.equal(current, sceneTarget, 'the previous render target restored');
+  assert.equal(r.shadowMap.needsUpdate, true, 'the shadow-due flag restored');
+
+  // The tiny targets are made once, in the scene target's format, and freed by dispose.
+  const scene = warmer.target('scene');
+  assert.equal(scene, warmer.target('scene'), 'the scene target is memoised');
+  assert.notEqual(scene, warmer.target('shadow'), 'the shadow target is its own');
+  assert.deepEqual([scene.texture.type, scene.texture.colorSpace, scene.depthBuffer], [THREE.HalfFloatType, THREE.SRGBColorSpace, true], 'the scene format, with depth');
+  assert.equal(warmer.target('shadow').depthTexture.format, THREE.DepthFormat, 'the shadow target carries a depth texture');
+  let freed = 0;
+  scene.addEventListener('dispose', () => (freed += 1));
+  warmer.target('shadow').addEventListener('dispose', () => (freed += 1));
+  warmer.dispose();
+  assert.equal(freed, 2, 'dispose frees both tiny targets');
+  assert.notEqual(warmer.target('scene'), scene, 'a target asked for after dispose is made again');
+  warmer.dispose();
+});
+
+// Kept as a source pin: createWarmDraw's behaviour is covered above, but that the engine's warm
+// draws go through it (and never draw directly, skipping the upload) is only visible in its source.
+test('the engine draws ahead only through createWarmDraw/drawAhead (no direct draw that skips the upload)', () => {
   const source = readFileSync(new URL('../client/src/render/index.js', import.meta.url), 'utf8');
   assert.equal(/renderBufferDirect/.test(source), false);
-  assert.ok(/drawAhead\(/.test(source));
+  assert.ok(/warmer\.draw\(/.test(source), 'the engine warms through warmer.draw');
+  assert.ok(/warmer\.target\(/.test(source), 'and takes its tiny target from warmer.target');
+  const warm = readFileSync(new URL('../client/src/render/warmDraw.js', import.meta.url), 'utf8');
+  assert.ok(/drawAhead\(renderer, o, material, lightScene, cam\)/.test(warm), 'createWarmDraw delegates to drawAhead');
 });
