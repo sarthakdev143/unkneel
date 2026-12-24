@@ -15,18 +15,12 @@ const EQUIPMENT = ['frag', 'flash', 'smoke', 'knife', 'shell_12g', 'speedloader_
 const DIR = new URL('../client/src/models/weapons/', import.meta.url);
 const MOTION = { mag: ['drop'], bolt: ['travel'], slide: ['travel'], pump: ['travel'], cylinder: ['swing'], hammer: ['cock'], trigger: ['pull'] };
 
-let mod = null;
-let skip = false;
-try {
-  mod = await import('../client/src/models/weapons/index.js');
-} catch (err) {
-  skip = `weapon model builders do not import under Node: ${err && err.message}`;
-}
-const models = mod ? mod.createWeaponModels() : null;
+// No catch-to-skip: CI runs `npm ci` before this suite, so a weapons import
+// failure is real breakage and must fail the suite, not skip it green.
+const mod = await import('../client/src/models/weapons/index.js');
+const models = mod.createWeaponModels();
 const errors = [];
-if (models) {
-  await models.init({ materials: null, debug: { reportError: (source, err) => errors.push(`${source}: ${err && err.message}`) } });
-}
+await models.init({ materials: null, debug: { reportError: (source, err) => errors.push(`${source}: ${err && err.message}`) } });
 
 const finite = (v) => typeof v === 'number' && Number.isFinite(v);
 const triple = (a) => Array.isArray(a) && a.length === 3 && a.every(finite);
@@ -64,7 +58,7 @@ function measure(object) {
   return { triangles, meshes, min, max };
 }
 
-test('the registry loads without reporting an error', { skip }, () => {
+test('the registry loads without reporting an error', () => {
   assert.deepEqual(errors, []);
   assert.deepEqual(models.listModels(), [...WEAPON_IDS, ...EQUIPMENT]);
 });
@@ -75,7 +69,7 @@ test('the registry loads without reporting an error', { skip }, () => {
 for (const id of WEAPON_IDS) {
   const def = WEAPONS[id];
   if (def.scopeOverlay || (def.optic !== 'scope3x' && def.optic !== 'scope4x')) continue;
-  test(`weapon ${id}: the scope the eye looks down is see-through glass`, { skip }, () => {
+  test(`weapon ${id}: the scope the eye looks down is see-through glass`, () => {
     const model = models.buildWeaponModel(id, { lod: 0 });
     model.updateMatrixWorld(true);
     // The lens faces of one finish are merged into one mesh, so the glass is judged by its material.
@@ -97,7 +91,7 @@ for (const id of WEAPON_IDS) {
 for (const id of WEAPON_IDS) {
   const def = WEAPONS[id];
   if (def.scopeOverlay || (def.optic !== 'scope3x' && def.optic !== 'scope4x')) continue;
-  test(`weapon ${id}: nothing opaque closes the scope the eye looks down`, { skip }, () => {
+  test(`weapon ${id}: nothing opaque closes the scope the eye looks down`, () => {
     const model = models.buildWeaponModel(id, { lod: 0 });
     model.updateMatrixWorld(true);
     // The eye sits at the sight anchor, 8 cm behind the eyepiece; the bore runs along the model's -Z.
@@ -113,7 +107,7 @@ for (const id of WEAPON_IDS) {
 
 for (const id of WEAPON_IDS) {
   for (const lod of [0, 1]) {
-    test(`weapon ${id} lod ${lod}: anchors, parts, budgets, length`, { skip }, () => {
+    test(`weapon ${id} lod ${lod}: anchors, parts, budgets, length`, () => {
       const def = WEAPONS[id];
       const model = models.buildWeaponModel(id, { lod });
       const u = model.userData;
@@ -159,7 +153,7 @@ for (const id of WEAPON_IDS) {
     });
   }
 
-  test(`weapon ${id}: instances share geometry and materials, not nodes`, { skip }, () => {
+  test(`weapon ${id}: instances share geometry and materials, not nodes`, () => {
     const a = models.buildWeaponModel(id);
     const b = models.buildWeaponModel(id);
     assert.notEqual(a, b);
@@ -181,7 +175,7 @@ for (const id of WEAPON_IDS) {
   });
 }
 
-test('lod 1 reload split: a magazine gun carries a hidden copy of itself with the magazine as a mesh of its own, one more draw call, the same triangles in the same place', { skip }, () => {
+test('lod 1 reload split: a magazine gun carries a hidden copy of itself with the magazine as a mesh of its own, one more draw call, the same triangles in the same place', () => {
   const tris = (list) => list.reduce((n, o) => n + o.geometry.index.count / 3, 0);
   const box = (list) => {
     const b = new THREE.Box3();
@@ -237,7 +231,7 @@ test('lod 1 reload split: a magazine gun carries a hidden copy of itself with th
   }
 });
 
-test('reload split: the loose magazine keeps its vertices in weapon space (its mesh is offset instead), so a camo and the finish detail on it do not shift when a soldier swaps the split in', { skip }, () => {
+test('reload split: the loose magazine keeps its vertices in weapon space (its mesh is offset instead), so a camo and the finish detail on it do not shift when a soldier swaps the split in', () => {
   const v = new THREE.Vector3();
   const w = new THREE.Vector3();
   for (const id of WEAPON_IDS.filter((x) => WEAPONS[x].parts.includes('mag'))) {
@@ -257,7 +251,7 @@ test('reload split: the loose magazine keeps its vertices in weapon space (its m
   }
 });
 
-test('bulwark: a model-only cover on the hinge pin that opens by userData.open', { skip }, () => {
+test('bulwark: a model-only cover on the hinge pin that opens by userData.open', () => {
   const hinge = [0, 0.0725 + 0.0052, -0.3508];
   for (const lod of [0, 1]) {
     const model = models.buildWeaponModel('bulwark', { lod });
@@ -278,7 +272,7 @@ test('bulwark: a model-only cover on the hinge pin that opens by userData.open',
 
 for (const id of EQUIPMENT) {
   for (const lod of [0, 1]) {
-    test(`equipment ${id} lod ${lod}`, { skip }, () => {
+    test(`equipment ${id} lod ${lod}`, () => {
       const model = models.buildEquipmentModel(id, { lod });
       assert.equal(model.userData.equipmentId, id);
       assert.equal(model.userData.lod, lod);
@@ -293,7 +287,7 @@ for (const id of EQUIPMENT) {
   }
 }
 
-test('a model file that is absent, broken or throwing falls back to a stand-in', { skip }, async () => {
+test('a model file that is absent, broken or throwing falls back to a stand-in', async () => {
   const reported = [];
   const custom = mod.createWeaponModels({
     loaders: {
@@ -326,7 +320,7 @@ test('a model file that is absent, broken or throwing falls back to a stand-in',
   custom.dispose();
 });
 
-test('the models this owner ships are real files, not stand-ins', { skip }, () => {
+test('the models this owner ships are real files, not stand-ins', () => {
   for (const id of ['kr7', 'vesper', 'p9']) {
     assert.ok(existsSync(fileURLToPath(new URL(`${id}.js`, DIR))), `${id}.js exists`);
     assert.equal(models.statsFor(id, 0).standin, false, `${id} lod 0 is a stand-in`);
@@ -334,7 +328,7 @@ test('the models this owner ships are real files, not stand-ins', { skip }, () =
   }
 });
 
-test('magazine wells are real openings once the magazine is out', { skip }, async () => {
+test('magazine wells are real openings once the magazine is out', async () => {
   const THREE = await import('three');
   // [id, a point below the well mouth, the direction up the well, the least depth of the opening]
   const cases = [
@@ -356,7 +350,7 @@ test('magazine wells are real openings once the magazine is out', { skip }, asyn
   }
 });
 
-test('optics carry a shader reticle at lod 0 and a plain node at lod 1', { skip }, () => {
+test('optics carry a shader reticle at lod 0 and a plain node at lod 1', () => {
   for (const id of ['kr7', 'vesper']) {
     const near = models.buildWeaponModel(id, { lod: 0 }).getObjectByName('reticle');
     assert.ok(near.isMesh && near.material.isShaderMaterial && near.material.depthWrite === false);
@@ -367,7 +361,7 @@ test('optics carry a shader reticle at lod 0 and a plain node at lod 1', { skip 
   }
 });
 
-test('builds stay inside the time budget once warm', { skip }, () => {
+test('builds stay inside the time budget once warm', () => {
   // Median of five batches, as in bots-nav/environment-budget: one batch can be stalled by a
   // loaded machine (the longbow once read 3.60 ms under full-suite load against an idle
   // 0.30 ms), and the budget should measure the build, not the machine's mood (Tier 6.3).
@@ -392,7 +386,7 @@ const meshesOf = (o) => {
   return out;
 };
 
-test('camo (local finishes): a crimson KR-7 swaps only its coated (alloy) and polymer materials, to flat ones of the camo mean; two crimson builds share them; stock and unknown camos are the default build; LOD 1 takes it too', { skip }, () => {
+test('camo (local finishes): a crimson KR-7 swaps only its coated (alloy) and polymer materials, to flat ones of the camo mean; two crimson builds share them; stock and unknown camos are the default build; LOD 1 takes it too', () => {
   const base = meshesOf(models.buildWeaponModel('kr7'));
   const red = meshesOf(models.buildWeaponModel('kr7', { camo: 'crimson' }));
   const red2 = meshesOf(models.buildWeaponModel('kr7', { camo: 'crimson' }));
@@ -420,7 +414,7 @@ test('camo (local finishes): a crimson KR-7 swaps only its coated (alloy) and po
   assert.ok(whole.length <= 2 && far.every((m) => m.material.color.getHex() === CAMO_TINTS.crimson), 'third person: the whole two-call gun, and its reload split');
 });
 
-test('camo (materials module): a stock gun is exactly the plain finishes, with no camo code (zero cost over main); a camo swaps its coat and polymer for that camo\'s materials, on one program per pattern kind; draw calls are equal; steel is untouched', { skip }, async () => {
+test('camo (materials module): a stock gun is exactly the plain finishes, with no camo code (zero cost over main); a camo swaps its coat and polymer for that camo\'s materials, on one program per pattern kind; draw calls are equal; steel is untouched', async () => {
   const materials = createMaterials({ textureSize: 64, loaders: {} });
   await materials.init({ debug: { reportError() {}, registerCommand() {} } });
   const real = mod.createWeaponModels({ prewarm: false });
@@ -456,7 +450,7 @@ test('camo (materials module): a stock gun is exactly the plain finishes, with n
   materials.dispose();
 });
 
-test('camo cache (B8): a camo builds no geometry: the stock template with its two finishes swapped, made once per (weapon, lod, camo), sharing the stock geometry; dispose frees it once', { skip }, async () => {
+test('camo cache (B8): a camo builds no geometry: the stock template with its two finishes swapped, made once per (weapon, lod, camo), sharing the stock geometry; dispose frees it once', async () => {
   const meshes = (o) => {
     const out = [];
     o.traverse((n) => n.isMesh && out.push(n));
