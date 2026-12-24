@@ -11,7 +11,7 @@ import assert from 'node:assert/strict';
 import { readFileSync } from 'node:fs';
 import { EV, createEventBus } from '../shared/events.js';
 import { installDom, textOf } from './support/v3dom.js';
-import { parseSheet } from './support/cssCascade.js';
+import { parseSheet, computed } from './support/cssCascade.js';
 import * as onb from '../client/src/ui/onboarding.js';
 import { makeProgress } from '../client/dev/shellFixtures.js';
 import { matchTerms, matchChips, reasonLabel } from '../client/src/ui/shell/model.js';
@@ -30,6 +30,24 @@ function decls(rules, selector) {
   const hits = rules.filter((x) => x.selectors.includes(selector));
   return hits.length ? Object.assign({}, ...hits.map((r) => Object.fromEntries([...r.decls].map(([k, v]) => [k, v.value])))) : null;
 }
+
+// Declaration pins that a built element's cascaded value can judge are driven through the real
+// shell elements + cssCascade (the DS339 hud-widgets / DS376 phone pattern): the element must stand
+// in its real ancestors and state for the value to read. What stays a pin says so where it stands:
+// :active/:disabled rules (the cascade helper never matches pseudo-classes), the absence of an
+// is-leaving rule, and the @media (prefers-reduced-motion) conditions (the helper leaves @media out).
+/** Ancestor chain (root first) of a harness node, as cssCascade nodes (data-* attrs included). */
+function chainOf(el) {
+  const chain = [];
+  for (let n = el; n; n = n.parentElement) {
+    const attrs = {};
+    for (const [k, v] of Object.entries(n.dataset || {})) attrs[`data-${k.replace(/[A-Z]/g, (c) => `-${c.toLowerCase()}`)}`] = v;
+    chain.unshift({ tag: n.tagName, classes: (n.className || '').split(/\s+/).filter(Boolean), attrs });
+  }
+  return chain;
+}
+/** The cascaded value of `prop` on a harness element, from the real sheets. */
+const cssOn = (rules, el, prop) => computed(rules, chainOf(el), prop);
 
 /** A Classic result with the local player (1) outnumbered and out of kills. */
 const matchResult = (over = {}) => ({
@@ -211,8 +229,10 @@ test('PLAY AGAIN says confirm once and keeps its colour while its request is on 
     assert.deepEqual(clicks(sounds).filter((s) => s === 'confirm'), ['confirm'], 'its confirm, once');
     assert.deepEqual(errors, []);
   });
-  const brand = raw('shell/brand.css');
-  assert.match(brand, /\.sh-fill:disabled:not\(\.is-busy\)\s*\{\s*filter:/, 'the grey is for a waiting button only');
+  // Kept as a pin: the grey rule is :disabled:not(.is-busy), and cssCascade never matches
+  // pseudo-classes, so no cascaded read on the real (disabled, is-busy) PLAY AGAIN button above
+  // can judge it (DS376 keeps the same :disabled rules as pins).
+  assert.match(decls(sheet('shell/brand.css'), '.sh-fill:disabled:not(.is-busy)')?.filter, /saturate\(0\.35\) brightness\(0\.72\)/, 'the grey is for a waiting button only');
 });
 
 test('the first Debrief: the hits landed are the kills (the rise\'s drop is gone with the mode)', opts, () => {
@@ -255,19 +275,48 @@ test('one word for the score: the lobby, the loading screen and the report say t
   assert.equal(reasonLabel('time', 'tdm'), 'Time expired');
 });
 
-test('motion: a pressed tile sits 1 u lower with a transform transition, like PLAY; the loading screen fades in (never out); the Debrief\'s ground fades in', () => {
+test('motion: a pressed tile sits 1 u lower with a transform transition, like PLAY; the loading screen fades in (never out); the Debrief\'s ground fades in', opts, () => {
   const brand = sheet('shell/brand.css');
+  // Kept as pins: the press itself is :active:not(:disabled), and cssCascade never matches
+  // pseudo-classes, so no cascaded read on a built tile/PLAY can judge the 1 u drop.
   assert.equal(decls(brand, '.sh-tile:active:not(:disabled)')?.transform, 'translateY(calc(1 * var(--u)))', 'the tile press');
   assert.equal(decls(brand, '.sh-fill:active:not(:disabled)')?.transform, 'translateY(calc(1 * var(--u)))', 'PLAY\'s, the same');
-  assert.match(decls(brand, '.sh-tile').transition, /\btransform 160ms\b/);
-  const loading = sheet('shell/loading.css');
-  assert.equal(decls(loading, '.sh-loading.is-entering')?.opacity, '0', 'it comes in from clear');
-  assert.match(decls(loading, '.sh-loading').transition, /^opacity 180ms\b/, 'over 180 ms');
-  assert.equal(loading.some((r) => r.selectors.some((s) => /is-leaving/.test(s))), false, 'and never fades out');
-  assert.match(raw('shell/loading.css'), /prefers-reduced-motion: reduce\)\s*\{[^}]*\.sh-loading\s*\{\s*transition-duration:\s*0s/, 'none under reduced motion');
-  const post = sheet('shell/postmatch.css');
-  assert.equal(decls(post, '.sh-post.is-entering .sh-post__plate')?.opacity, '0');
-  assert.match(decls(post, '.sh-post__plate').transition, /^opacity 250ms\b/);
+  withShell({}, ({ dom, shellLayer, go }) => {
+    const tile = shellLayer.querySelector('[data-id="challenges"]');
+    assert.ok(tile?.classList.contains('sh-tile'), 'a built tile stands in the shell');
+    assert.match(cssOn(brand, tile, 'transition'), /\btransform 160ms\b/, 'the tile\'s press moves by transform');
+    const play = shellLayer.querySelector('[data-id="play"]');
+    assert.ok(play?.classList.contains('sh-fill'), 'PLAY is built');
+    assert.match(cssOn(brand, play, 'transition'), /\btransform 160ms\b/, 'PLAY\'s, the same');
+    go('loading');
+    dom.flush();
+    const loadingEl = shellLayer.querySelector('.sh-loading');
+    assert.ok(loadingEl, 'the loading screen is built');
+    const loading = sheet('shell/loading.css');
+    assert.match(cssOn(loading, loadingEl, 'transition'), /^opacity 180ms\b/, 'over 180 ms');
+    assert.equal(cssOn(loading, loadingEl, 'opacity'), '1', 'settled: no entering opacity (the cascade check sees the state below)');
+    // mount() (shell/index.js) puts is-entering on the view, commits, then releases it: judge that state.
+    loadingEl.classList.add('is-entering');
+    assert.equal(cssOn(loading, loadingEl, 'opacity'), '0', 'it comes in from clear');
+    loadingEl.classList.remove('is-entering');
+    // Kept as a pin: "never fades out" is the absence of any is-leaving rule in loading.css; a
+    // cascaded read can only judge rules that exist.
+    assert.equal(loading.some((r) => r.selectors.some((s) => /is-leaving/.test(s))), false, 'and never fades out');
+    // Kept as a pin: @media (prefers-reduced-motion) is a condition, and the cascade helper
+    // leaves @media blocks out, so no cascaded read can judge when it holds.
+    assert.match(raw('shell/loading.css'), /prefers-reduced-motion: reduce\)\s*\{[^}]*\.sh-loading\s*\{\s*transition-duration:\s*0s/, 'none under reduced motion');
+  });
+  withShell({ state: 'postmatch' }, ({ shellLayer }) => {
+    const postEl = shellLayer.querySelector('.sh-post');
+    const plate = shellLayer.querySelector('.sh-post__plate');
+    assert.ok(postEl && plate, 'the Debrief and its ground are built');
+    const post = sheet('shell/postmatch.css');
+    assert.match(cssOn(post, plate, 'transition'), /^opacity 250ms\b/);
+    assert.equal(cssOn(post, plate, 'opacity'), '1', 'settled: no entering opacity (the cascade check sees the state below)');
+    postEl.classList.add('is-entering');
+    assert.equal(cssOn(post, plate, 'opacity'), '0', 'its ground comes in from clear');
+  });
+  // Kept as a pin: @media (prefers-reduced-motion), as for the loading screen above.
   assert.match(raw('shell/postmatch.css'), /prefers-reduced-motion: reduce\)\s*\{[\s\S]*\.sh-post__plate\s*\{\s*transition-duration:\s*0s/, 'none under reduced motion');
 });
 
