@@ -59,8 +59,11 @@ const GONE_MS = SOFTWARE ? 8000 * SLOW : 8000;
 const LOOK_MS = SOFTWARE ? 6000 * SLOW : 6000;
 const HOLD_MS = SOFTWARE ? 20000 * SLOW : 8000;
 // Step 6's sprint attempts: one budget for the whole alive/state-aware walk (replaces the blind hold
-// plus the guideDid after it, which were two HOLD_MS waits).
-const SPRINT_MS = HOLD_MS * 2;
+// plus the guideDid after it, which were two HOLD_MS waits). The walk probes up to 8 headings, each
+// capped at 24 frames (sprintToRecord): at ~1 fps SwiftShader a full probe list is ~190 frames before
+// any qualifying run, so the budget must fit the list plus the guide's own 11-frame requirement —
+// run 51618213212 spent all 120 s on heading 0 (1 hold, best streak 9 < 11, never steered).
+const SPRINT_MS = HOLD_MS * 6;
 // Step 5's spend (hold FIRE to the Guide's 60 % line, hold there until its prompt is up; see
 // spendForReload): a software renderer spends a frame or two per second of wall time, and the
 // prompt slot and a death or two can sit between the line and the prompt, so the cap is generous.
