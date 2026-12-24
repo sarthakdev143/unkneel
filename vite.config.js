@@ -70,6 +70,28 @@ function isMapFile(id) {
 }
 
 /**
+ * Equipment models get a chunk of their own; the guns stay grouped. A constant group name
+ * merges every captured module into one chunk (Rolldown `entriesAware: false` default), while
+ * each name a dynamic `name()` returns is a separate group, so this function is pure in
+ * moduleId (capture runs `test` for every candidate before any `name()` call). Only the six
+ * equipment models (frag, flash, smoke, knife, shell_12g, speedloader_44) name their own chunk:
+ * their load timing differs (grenade/knife viewmodels), whereas weaponModels init load()s every
+ * gun at boot and bootPreloads legitimately preloads the group. CRITIQUE 17.11's static chain
+ * (flash/smoke importing frag's fuze) stays fixed by the fuze leaf regardless of chunking.
+ * Portal file cap (tests/build-size.test.js PORTAL_MAX_FILES=1500): the last measured temp
+ * build was 1,492 files (DS299, 2026-12-24); this split makes 1 grouped chunk into the group
+ * plus 6 equipment chunks (+6 files) = 1,498, headroom 2. Splitting the guns too would break it.
+ */
+const WEAPON_EQUIPMENT = new Set(['frag', 'flash', 'smoke', 'knife', 'shell_12g', 'speedloader_44']);
+function weaponModelChunkName(id) {
+  const n = id.replaceAll('\\', '/').split(/[?#]/)[0];
+  const rest = /client\/src\/models\/weapons\/(.+)$/.exec(n)?.[1];
+  if (!rest) return null;
+  const m = /^([\w-]+)\.js$/.exec(rest);
+  return m && WEAPON_EQUIPMENT.has(m[1]) ? m[1] : 'weapon-models';
+}
+
+/**
  * modulepreload the large chunks boot imports (the entry's own import()s: app.js), and the large chunks
  * those import (three, with render), plus the world assets' codec (CONTRACT 9.7). A chunk only a
  * subsystem imports later (Training's offline authority, game/offline.js) is left to load when it is
@@ -265,7 +287,7 @@ export default defineConfig({
             { name: 'three', test: /node_modules[\\/]three[\\/]/, priority: 30, includeDependenciesRecursively: false },
             { name: 'shared', test: (id) => /[\\/]shared[\\/]/.test(id) && !isMapFile(id), priority: 20, includeDependenciesRecursively: false },
             { name: 'materials', test: inFolder('/client/src/materials/', '/client/src/materials/dev/', '/client/src/materials/genClient.js'), priority: 10, includeDependenciesRecursively: false },
-            { name: 'weapon-models', test: inFolder('/client/src/models/weapons/'), priority: 10, includeDependenciesRecursively: false },
+            { name: weaponModelChunkName, test: inFolder('/client/src/models/weapons/'), priority: 10, includeDependenciesRecursively: false },
             // The world assets' container is loaded with the files, and the mesher (with its sample table) only
             // when the build-time assets cannot be used (CONTRACT 9.7): neither is in the boot chunk.
             // Kit packs (kits/pack.js, its codec, one file list per kit): lazy chunks a build with kit props asks for.
