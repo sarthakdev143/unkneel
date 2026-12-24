@@ -122,8 +122,9 @@ jobs:
           # The scope of a rifle you can see through (9.6): the viewmodel preview at full ADS, seen through
           # the shooter's eyes, and the middle of the picture against the same view without the rig: what
           # shows through a scope must be the world that is there. The Meridian's 4x was a black disc.
-          # All three scoped guns gate (DS313): meridian, warden (model scopes) and longbow (HUD overlay,
-          # measured in the viewer's hud:scope scene against the same view without the overlay).
+          # All three scoped guns gate (DS313): meridian, warden (model scopes, measured down the bore
+          # against the hip world) and longbow (HUD overlay, measured through the viewer stage's real GL
+          # lens against the same view rendered at the pinned scopeFov with lens and overlay off).
           - check: scope
             group: scope
             run: node tools/scope-check.mjs --out ci-out/scope --must-see meridian,warden,longbow --slow 3

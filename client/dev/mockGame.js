@@ -227,7 +227,7 @@ export function createMockGame(ctx, opts = {}) {
     view.z = cur.z + lerp(leanA.z, leanB.z, a);
     view.yaw = spawn.yaw;
     view.pitch = pitch;
-    view.fov = def ? adsFov(verticalFov(ctx.settings.get('fov')), def, ads) : verticalFov(ctx.settings.get('fov'));
+    view.fov = fovPin ?? (def ? adsFov(verticalFov(ctx.settings.get('fov')), def, ads) : verticalFov(ctx.settings.get('fov')));
     view.scopeFov = view.fov;
     view.speed = Math.hypot(cur.vx, cur.vz);
     view.adsProgress = ads;
@@ -248,7 +248,20 @@ export function createMockGame(ctx, opts = {}) {
 
   /** A slot the scene pins (the knife for hud:knife), over the script's own; -1 = the script decides. */
   let heldSlot = -1;
+  /** A pinned view FOV (degrees) over the view's own, or null: the scope check's zoomed reference. */
+  let fovPin = null;
   const dev = {
+    /** Whether a preview may arm the stage's scope lens (the hud:scope pin); tools hold it off for a reference frame. */
+    lens: true,
+    /** The FOV a scene pinned for the lens (hud:scope's scopeFov), for tools that reference against it. */
+    scopeFov: 0,
+    setLens(on) {
+      dev.lens = on !== false;
+    },
+    setFovPin(deg) {
+      const v = Number(deg);
+      fovPin = Number.isFinite(v) && v > 0 && v < 180 ? v : null;
+    },
     holdSlot(slot) {
       heldSlot = slot;
       if (slot >= 0) {
