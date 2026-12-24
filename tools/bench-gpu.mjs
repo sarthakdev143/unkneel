@@ -32,7 +32,8 @@
 // layer, lens, post, other; it misses the browser's compositing, so rank fixes by the frame
 // interval and use these for the split between passes), engine.render's CPU time (it includes
 // any wait on the GPU command queue), draw calls, triangles and the pixel ratio. At
-// --quality=high the CONTRACT 9.4 draw budgets are asserted (lib/budgets.mjs) and a breach
+// --quality=low|medium|high the CONTRACT 9.4 draw budgets are asserted (lib/budgets.mjs;
+// the same ceilings bound all three by the presets' construction) and a breach
 // fails the run. With
 // --quality=auto the run first waits for the governor to settle and records the ratio it chose.
 // Experiments switch one thing off in the page (EXPERIMENTS): its cost is the difference against
@@ -44,7 +45,7 @@
 // the capture timeout (ci.yml's budgets row pins --slow 3; software also defaults to 3x without it; a GPU
 // is unchanged). Frame-count budgets (--settle / --frames) stay frame counts; dwell sleeps stay raw.
 import { parseFlags, flag } from './lib/argv.mjs';
-import { budgetBreaches } from './lib/budgets.mjs';
+import { BUDGETED_PRESETS, budgetBreaches } from './lib/budgets.mjs';
 import { bootToolServer } from './lib/bootServer.mjs';
 import { glArgs, chromePath } from './lib/chrome.mjs';
 import { chromium } from 'playwright-core';
@@ -503,18 +504,20 @@ results.table = Object.fromEntries(
 );
 console.log(`\nmedian over repeats (${QUALITY}, ${WIDTH}x${HEIGHT})`);
 for (const [key, s] of Object.entries(results.table)) console.log(line(`${key.padEnd(28)} x${s.runs}`, s));
-// CONTRACT 9.4 budgets hold the high preset to its numbers (Tier 6.2): a breach fails the run.
+// CONTRACT 9.4 budgets hold each budgeted preset to its numbers (Tier 6.2; low/medium
+// added DS349, bounded by the high ceilings by construction — lib/budgets.mjs): a breach
+// fails the run. `ultra` authors above high and `auto` settles anywhere, so neither asserts.
 let budgetFailed = 0;
-if (QUALITY === 'high') {
-  const breaches = budgetBreaches(results.table);
+if (BUDGETED_PRESETS.includes(QUALITY)) {
+  const breaches = budgetBreaches(results.table, QUALITY);
   // The gate trusts the measured preset, not the requested string: a page-side fallback
-  // to a lower preset would otherwise pass the high budgets vacuously.
+  // to another preset would otherwise pass these budgets vacuously.
   for (const [key, s] of Object.entries(results.table)) {
-    if (s.preset !== 'high') breaches.push(`${key}: preset ${s.preset} is not high`);
+    if (s.preset !== QUALITY) breaches.push(`${key}: preset ${s.preset} is not ${QUALITY}`);
   }
   if (breaches.length) {
     budgetFailed = 1;
-    console.log('\nDRAW BUDGET BREACHES (CONTRACT 9.4, preset high):');
+    console.log(`\nDRAW BUDGET BREACHES (CONTRACT 9.4, preset ${QUALITY}):`);
     for (const b of breaches) console.log(`  ${b}`);
   }
 }

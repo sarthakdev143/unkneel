@@ -15,7 +15,7 @@ on:
   workflow_dispatch:
     inputs:
       checks:
-        description: 'Browser checks: all, or any of bodies (both), bodies-low, bodies-high, portal-qa, portal-qa-poki, firstmin, killcam, potm, props, scope, music, sfx, report, modes, economy, simparity, progression, bounty, analytics, budgets, graveyard, twoplayer, matchflow, onboarding, nav (all), navhome, navsettings, navscreens, screensv4, finding, uxaudit, boardwidth, loadoutv4, spawnswap, rejoin, training, touch, crowd, gunfeel, worldshots, polish1, knifeprompt, medals (commas or spaces)'
+        description: 'Browser checks: all, or any of bodies (both), bodies-low, bodies-high, portal-qa, portal-qa-poki, firstmin, killcam, potm, props, scope, music, sfx, report, modes, economy, simparity, progression, bounty, analytics, budgets, budgets-low, budgets-medium, graveyard, twoplayer, matchflow, onboarding, nav (all), navhome, navsettings, navscreens, screensv4, finding, uxaudit, boardwidth, loadoutv4, spawnswap, rejoin, training, touch, crowd, gunfeel, worldshots, polish1, knifeprompt, medals (commas or spaces)'
         required: false
         default: all
 concurrency:
@@ -208,6 +208,20 @@ jobs:
           - check: budgets
             group: budgets
             run: node tools/bench-gpu.mjs --boot=3199 --maps=drydock,sandhaven,cordon --quality=high --exp=base --repeat=1 --frames=20 --spots=1 --headings=2 --settle=8 --width=800 --height=450 --slow 3
+          # The same budgets at low and medium (DS349, CRITIQUE 17.4): the presets weak
+          # laptops actually run. tools/lib/budgets.mjs asserts the high ceilings there
+          # because the authored construction bounds draw cost at <= high (decal/particle
+          # pools, soldier LOD range/count and kit LOD all scale down; the shadow caster
+          # set is preset-independent) — these legs are the first measurement of the new
+          # ceilings, not a re-measure of numbers carried over. Own runners, so the
+          # browser job's 90-minute leg timeout is unchanged (the group name `budgets`
+          # selects all three legs on dispatch).
+          - check: budgets-low
+            group: budgets
+            run: node tools/bench-gpu.mjs --boot=3207 --maps=drydock,sandhaven,cordon --quality=low --exp=base --repeat=1 --frames=20 --spots=1 --headings=2 --settle=8 --width=800 --height=450 --slow 3
+          - check: budgets-medium
+            group: budgets
+            run: node tools/bench-gpu.mjs --boot=3208 --maps=drydock,sandhaven,cordon --quality=medium --exp=base --repeat=1 --frames=20 --spots=1 --headings=2 --settle=8 --width=800 --height=450 --slow 3
           # Graveyard co-op (release gate: a co-op change is played by two independent clients, not one bot
           # run): host goes Home -> mode tag -> Graveyard plate -> PLAY, guest joins the private room by its
           # code; both reach the live zombies match on graveyard, the wave counter turns from INCOMING to live,

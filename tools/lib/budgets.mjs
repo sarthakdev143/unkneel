@@ -1,11 +1,34 @@
-// CONTRACT 9.4's draw budgets (preset `high`) as data, shared by the bench that measures
-// them (tools/bench-gpu.mjs) and its test. The numbers are the contract's:
-// main colour pass ≤ 250 draw calls (median and per-view maximum) / ≤ 700k triangles;
-// sun shadow pass ≤ 150 / ≤ 350k. drawCallsMax is the median over repeats of each run's
-// per-view maximum: exact at the CI leg's repeat=1, a median-of-maxima above that.
+// CONTRACT 9.4's draw budgets as data, shared by the bench that measures them
+// (tools/bench-gpu.mjs) and its test. The `high` numbers are the contract's:
+// main colour pass ≤ 250 draw calls (median and per-view maximum) / ≤ 700k
+// triangles; sun shadow pass ≤ 150 / ≤ 350k. drawCallsMax is the median over
+// repeats of each run's per-view maximum: exact at the CI leg's repeat=1, a
+// median-of-maxima above that.
+//
+// `low` and `medium` carry the SAME ceilings — derived, not measured (no lane
+// can run the bench's Chrome/WebGL; the first CI budgets-low/medium legs are
+// the measurement). The reuse is sound only because the authored preset
+// construction bounds every gated metric at ≤ high:
+// - decal/particle pools scale down: decalMax 64/128 < 256, particleScale
+//   0.4/0.7 < 1.0 (render/quality.js; fx applies both as pool limits).
+// - soldiers: full-detail range/count LOD_NEAR 9/16 < 24 m and LOD_MAX 2/4 < 6
+//   (entities/index.js), so a soldier never draws more at low/medium.
+// - kit packs: kitLodFor (world/index.js) puts low on LOD 1 (lighter meshes),
+//   medium and high both on LOD 0 — kit triangles ≤ high either way.
+// - shadow pass: castShadow is set by geometry/prop rules, never by preset;
+//   shadowMapSize/shadowEvery change texel size and refresh cadence only, so
+//   one shadow pass draws the same casters at every preset (the bench takes
+//   the max over a heading's frames, catching a refresh frame at low).
+// Post/AO/bloom passes differ by preset but are excluded from these counters
+// by the engine's probe subtraction (render/index.js getStats), as CONTRACT
+// 9.4 states, so they cannot break the bound either.
+//
+// Frame-time fields (fps, GPU ms per pass, renderMs) are deliberately absent
+// for every preset: quality.js authors no per-preset ms ceiling, and on CI's
+// SwiftShader a frame time measures the runner, not a player (ci.yml browser
+// header: timing lines are reported only). The bench still prints them.
 
-/** @type {Readonly<Record<string, number>>} */
-export const DRAW_BUDGETS = Object.freeze({
+const HIGH_BUDGETS = Object.freeze({
   drawCalls: 250,
   drawCallsMax: 250,
   triangles: 700000,
@@ -13,16 +36,32 @@ export const DRAW_BUDGETS = Object.freeze({
   shadowTriangles: 350000,
 });
 
+/** CONTRACT 9.4's preset-`high` ceilings (the original, back-compatible name). */
+export const DRAW_BUDGETS = HIGH_BUDGETS;
+
+/** Presets bench-gpu asserts budgets for (ci.yml's budgets legs run exactly these). */
+export const BUDGETED_PRESETS = Object.freeze(['low', 'medium', 'high']);
+
+/** Per-preset draw ceilings: the high numbers, bound above for low/medium by construction (see header). */
+export const PRESET_DRAW_BUDGETS = Object.freeze({
+  low: Object.freeze({ ...HIGH_BUDGETS }),
+  medium: Object.freeze({ ...HIGH_BUDGETS }),
+  high: HIGH_BUDGETS,
+});
+
 /**
  * Every budget breach in a bench-gpu summary table (`map|exp` -> stats), as strings.
  * A field with no finite measurement counts as a breach: unmeasured is not passed.
  * @param {Record<string, Record<string, number>>} table
+ * @param {string} [preset] budgeted preset whose ceilings apply (default `high`)
  * @returns {string[]}
  */
-export function budgetBreaches(table) {
+export function budgetBreaches(table, preset = 'high') {
+  const limits = PRESET_DRAW_BUDGETS[preset];
+  if (!limits) throw new RangeError(`no draw budgets for preset ${String(preset)} (budgeted: ${BUDGETED_PRESETS.join(', ')})`);
   const out = [];
   for (const [key, s] of Object.entries(table)) {
-    for (const [field, limit] of Object.entries(DRAW_BUDGETS)) {
+    for (const [field, limit] of Object.entries(limits)) {
       const v = s[field];
       if (!Number.isFinite(v)) out.push(`${key}: ${field} unmeasured`);
       else if (v > limit) out.push(`${key}: ${field} ${Math.round(v)} > ${limit}`);
