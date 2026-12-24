@@ -32,7 +32,7 @@ test('HUD top centre: no soft dark ovals behind the score, the team names or the
   if (!canStubCss) { t.skip('node:module registerHooks is not available in this Node version'); return; }
   const { createHud } = await import('../client/src/ui/hud/index.js');
   const { createFakeDom } = await import('./support/fakeDom.js');
-  const { createPlainMockGame } = await import('../client/src/ui/hud/dev/plainMockGame.js');
+  const { createPlainMockGame } = await import('./support/plainMockGame.js');
   const { createSessionKind } = await import('../client/src/core/sessionKind.js');
   const { loadMap } = await import('../shared/maps/index.js');
   const mapDef = await loadMap('testrange');

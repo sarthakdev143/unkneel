@@ -8,7 +8,7 @@ import { PHASE } from '../shared/constants.js';
 import { CREDIT_CAP, START_CREDITS } from '../shared/economy.js';
 import { DEFAULT_LOADOUT } from '../shared/loadouts.js';
 import { installDom, textOf } from './support/v3dom.js';
-import { createPlainMockGame } from '../client/src/ui/hud/dev/plainMockGame.js';
+import { createPlainMockGame } from './support/plainMockGame.js';
 import { createFakeDom } from './support/fakeDom.js';
 import { loadMap } from '../shared/maps/index.js';
 import { createSessionKind } from '../client/src/core/sessionKind.js';
