@@ -77,6 +77,15 @@ npm install                 # once: installs wrangler (devDependency)
 npm run deploy              # uploads ../dist as it stands at that moment
 ```
 
+`npm run deploy` is `deploy.mjs`: it reads the hashed entry script the just-built
+`../dist/index.html` loads (the same `server/clientBuild.js` helper the Node host
+reads at boot) and passes it to `wrangler deploy` as `--var CLIENT_BUILD:<entry>`, so
+`GameRoom.welcome()` sends it as `welcome.client`. It refuses to deploy without a
+built entry — run `npm run build` first — rather than silently shipping with no
+`client` field. A bare `npx wrangler deploy` still works, but sends no `client`
+field (harmless: unset/empty omits it, and the page's once-a-minute self-poll still
+prompts). Extra wrangler args pass through: `npm run deploy -- --dry-run`.
+
 Checklist:
 
 - **Redeploy this Worker after every client ship.** Static assets are uploaded and
@@ -205,9 +214,10 @@ Missing (deliberate, follow-ups):
   storage — separate work.
 - **The welcome `client` field**: conditional, as on Node. `GameRoom.welcome()`
   sends `client` only when the `CLIENT_BUILD` var names the hashed entry script
-  the served `dist/index.html` loads (set it at deploy; unset or empty sends no
-  field, as Node sends none without a build). The page's once-a-minute self-poll
-  still prompts either way. `tests/fps-server-drift.test.js` pins both cases.
+  the served `dist/index.html` loads (`deploy.mjs` sets it at deploy from that
+  file — see Deploy; unset or empty sends no field, as Node sends none without a
+  build). The page's once-a-minute self-poll still prompts either way.
+  `tests/fps-server-drift.test.js` pins both cases and the deploy wiring.
 - **Persistence**: rooms/matches are in-memory. A DO eviction or redeploy
   resets everything, exactly like restarting the Node server. Nothing is
   written to SQLite storage.

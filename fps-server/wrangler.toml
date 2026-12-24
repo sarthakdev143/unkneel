@@ -44,7 +44,8 @@ ENABLE_GRAVEYARD = "1"
 # Optional: analytics ids filled into index.html, like GA_ID/CLARITY_ID on the Node server.
 # GA_ID = ""
 # CLARITY_ID = ""
-# Optional: the hashed entry script dist/index.html loads (e.g. "main-CXNt22gP.js"), sent
-# as welcome.client so a stale tab offers a refresh at hello, as Node names its dist's
-# entry (server/clientBuild.js). Set it at deploy next to the assets; unset sends none.
-# CLIENT_BUILD = ""
+# welcome.client: the hashed entry script dist/index.html loads (e.g. "main-CXNt22gP.js"),
+# sent so a stale tab offers a refresh at hello, as Node names its dist's entry
+# (server/clientBuild.js). Do not pin a value here — it changes every build. `npm run
+# deploy` (deploy.mjs) reads ../dist/index.html at deploy time and passes
+# --var CLIENT_BUILD:<entry>; a bare `wrangler deploy` leaves it unset and sends none.
