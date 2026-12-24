@@ -33,7 +33,7 @@ test('cold messages round trip and malformed frames decode to null', () => {
   for (const bad of ['', '{', 'null', '42', '"str"', '{"x":1}', '[99,1]', '[]', '[3]', `[${HOT.INPUT}]`, `[${HOT.PING},"a"]`]) {
     assert.equal(decode(bad), null, `should reject ${bad}`);
   }
-  assert.equal(PROTOCOL_VERSION, 45, '45: roomState.botsJoining; 44: shells on the reload event (CONTRACT 4.5); 43 was absorbed on the hit event');
+  assert.equal(PROTOCOL_VERSION, 46, '46: hit.nominal (mitigation feedback); 45: roomState.botsJoining; 44: shells on the reload event (CONTRACT 4.5); 43 was absorbed on the hit event');
   for (const t of ['profile', 'progress', 'challenge']) assert.ok(Object.values(S2C).includes(t), `S2C has ${t}`);
   assert.equal(S2C.PROFILE, 'profile');
   assert.equal(S2C.PROGRESS, 'progress');
@@ -244,7 +244,7 @@ const SNAP_TICK = 1200;
 const SNAP_TIME = 20000;
 const SAMPLE_EVENTS = [
   { type: 'fire', id: 3, w: 3, seq: 991, ox: 1.234, oy: 1.62, oz: -7.891, ends: [10.123, 0, -20.456, 1, 9.5, 1.2, -19.75, 2] },
-  { type: 'hit', victim: 4, attacker: 3, dmg: 34, zone: 0, x: 9.5, y: 1.2, z: -19.75, hp: 66, fatal: false, cause: 3, sx: 1.23, sy: 1.62, sz: -7.89, absorbed: false },
+  { type: 'hit', victim: 4, attacker: 3, dmg: 34, zone: 0, x: 9.5, y: 1.2, z: -19.75, hp: 66, fatal: false, cause: 3, sx: 1.23, sy: 1.62, sz: -7.89, absorbed: false, nominal: 34 },
   { type: 'kill', killer: 3, victim: 4, cause: 9, headshot: true, assists: [5, 6], dist: 23.4, medals: 2 | 16, streak: 3, score: 125, killerHp: 80, x: 9.5, y: 0, z: -19.75, dx: 0.6, dz: -0.8, lag: 140 },
   { type: 'spawn', id: 4, x: -20.5, y: 0, z: 6.5, yaw: -1.571, w0: 0, w1: 6, tac: 1 },
   { type: 'throw', id: 3, kind: 0, projId: 17, x: 1.1, y: 1.5, z: -2.25, vx: -12.34, vy: 4.5, vz: 9.87, fuse: 2.45 },
@@ -313,7 +313,9 @@ test('the hit event carries whether spawn protection absorbed it, as its last fi
   assert.equal(absorbed.absorbed, true);
   assert.equal(absorbed.dmg, 0, 'an absorbed hit dealt nothing');
   const def = EVENT_WIRE.find((d) => d[0] === 'hit');
-  assert.deepEqual(def[2].at(-1), ['absorbed', 'b'], 'the flag is appended after sz');
+  assert.deepEqual(def[2].at(-2), ['absorbed', 'b'], 'the flag is appended after sz');
+  assert.deepEqual(def[2].at(-1), ['nominal', 'i'], 'nominal is appended last (PROTOCOL 46)');
+  assert.equal(unpackEvent(packEvent({ ...base, absorbed: false, dmg: 12, nominal: 30 })).nominal, 30, 'the nominal survives the wire');
 });
 
 test('snapshot round trip', () => {

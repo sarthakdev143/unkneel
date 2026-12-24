@@ -963,6 +963,7 @@
  * @property {number} sy
  * @property {number} sz
  * @property {boolean} absorbed  spawn protection absorbed the whole hit (dmg 0, fatal false)
+ * @property {number} nominal   damage before penetration / blast-exposure mitigation (`dmg` where none applies)
  */
 /**
  * @typedef {Object} KillEvent

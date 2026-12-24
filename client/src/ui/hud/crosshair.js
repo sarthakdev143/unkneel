@@ -99,8 +99,11 @@ export function createCrosshair(hud) {
   });
   hud.on(EV.HIT_DEALT, (p) => {
     // An absorbed hit (spawn protection) deals nothing: its own muted marker, and the numeral
-    // path (`dmg > 0`) stays shut, so it never shows a +0.
-    const kind = p.absorbed ? 'is-absorbed' : p.fatal ? (p.headshot ? 'is-killhead' : 'is-kill') : p.headshot ? 'is-head' : '';
+    // path (`dmg > 0`) stays shut, so it never shows a +0. A mitigated hit (dealt below the
+    // pre-penetration/pre-exposure nominal, 4.5 `hit.nominal`) gets the shorter-stroke variant,
+    // but headshot and kill emphasis always outrank it.
+    const mitigated = !p.absorbed && !p.fatal && !p.headshot && (p.damage || 0) > 0 && (p.nominal || 0) > (p.damage || 0);
+    const kind = p.absorbed ? 'is-absorbed' : p.fatal ? (p.headshot ? 'is-killhead' : 'is-kill') : p.headshot ? 'is-head' : mitigated ? 'is-mitigated' : '';
     setHitKind(kind);
     const dmg = Math.round(p.damage || 0);
     if (dmg > 0) {

@@ -87,7 +87,7 @@ function randomSelf(rng, id) {
 
 const EVENT_SAMPLES = [
   { type: 'fire', id: 3, w: 2, seq: 812, ox: 1.234, oy: 1.62, oz: -7.891, ends: [10.12, 1.5, -3.3, 1, 11.9, 1.4, -3.1, 2] },
-  { type: 'hit', victim: 5, attacker: 3, dmg: 31, zone: 1, x: 2.5, y: 1.4, z: -1.25, hp: 69, fatal: false, cause: 4, sx: 1.1, sy: 1.62, sz: 0.4 },
+  { type: 'hit', victim: 5, attacker: 3, dmg: 31, zone: 1, x: 2.5, y: 1.4, z: -1.25, hp: 69, fatal: false, cause: 4, sx: 1.1, sy: 1.62, sz: 0.4, absorbed: false, nominal: 31 },
   { type: 'kill', killer: 3, victim: 5, cause: 4, headshot: true, assists: [5, 6], dist: 23.47, medals: 9, streak: 3, score: 175, killerHp: 64, x: 2, y: 0, z: -1, dx: 0.71, dz: -0.71, lag: 120 },
   { type: 'spawn', id: 9, x: -12.5, y: 0, z: 30.25, yaw: 1.5708, w0: 0, w1: 6, tac: 1 },
   { type: 'throw', id: 3, kind: 0, projId: 17, x: 1, y: 1.6, z: 2, vx: 3.21, vy: 4.5, vz: -2.75, fuse: 2.2 },

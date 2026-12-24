@@ -95,8 +95,12 @@ export const GAME_VERSION = '1.0.0';
  *     a remote client plays one insert cue per shell from the def's own timing.
  * 45: `roomState` gains `botsJoining` (4.5): the match's bots hold at spawn while their nav grid
  * warms up (critic 3.5); the flag rides the cold roomState, flipped off by one broadcast when ready.
+ * 46: the `hit` event gains `nominal` (4.5): the damage before penetration (hitscan) or blast
+ *     exposure (frag/prop) mitigation, so the shooter's hitmarker can say a hit was reduced
+ *     (dealt below nominal) instead of reading like a clean hit; equal to `dmg` where no
+ *     mitigation applies. HIT_DEALT carries it.
  */
-export const PROTOCOL_VERSION = 45;
+export const PROTOCOL_VERSION = 46;
 /**
  * Bumped whenever the BEHAVIOUR of the shared simulation changes without a
  * table changing (shared/sim, the det* trigonometry, ballistics, pose). It is
