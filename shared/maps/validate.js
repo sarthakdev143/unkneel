@@ -44,7 +44,7 @@ function pointInSolid(s, x, y, z) {
 /**
  * Check a MapDef. Returns a list of human readable problems (empty = valid).
  * Checks: ids, bounds, every solid (size, surface, sane position), props,
- * decals, light count, zones, sites, spawn counts, every spawn inside the bounds,
+ * decals, light count and no light inside a solid, zones, sites, spawn counts, every spawn inside the bounds,
  * standing on something and clear of solids, and (when `sealed`) that every
  * face of the bounds is covered by player-blocking solids. Sites: at least one
  * is required of a full validation (the objective area 6.10/6.11 needs), and
@@ -135,6 +135,8 @@ export function validateMap(def, opts = {}) {
   if (def.lights.length > MAP_MAX_LIGHTS) problems.push(`too many lights: ${def.lights.length} > ${MAP_MAX_LIGHTS}`);
   def.lights.forEach((l, i) => {
     if (!(l.range > 0) || !(l.intensity >= 0)) problems.push(`light ${i}: bad range / intensity`);
+    const hit = Array.isArray(l.pos) && def.solids.find((s) => pointInSolid(s, l.pos[0], l.pos[1], l.pos[2]));
+    if (hit) problems.push(`light ${i} (${l.pos.map((v) => Math.round(v * 1000) / 1000).join(', ')}): inside a solid (${hit.kind}, ${hit.surface})`);
   });
   const zoneIds = new Set();
   def.zones.forEach((z, i) => {

@@ -293,9 +293,9 @@ function siding(mb) {
   for (const wx of [-39.6, -36.4]) {
     for (const wz of [SIDING.rail - 1.02, SIDING.rail + 1.02]) mb.cylinder([wx, 0.45, wz - 0.12], [wx, 0.45, wz + 0.12], 0.45, 'metal_rust', { segs: 12 });
   }
-  // The lamp over the lane.
+  // The lamp over the lane. x is 0.1 m east of the pole: -22 sat on the gantry leg's east face (entombed, DS333).
   mb.prop('street_light', -22, GROUND_Y, -9.4, 0);
-  mb.light([-22, 6.1, -10.9], { color: 0xcfe0f5, intensity: 150, range: 16, fixture: 'none' });
+  mb.light([-21.9, 6.1, -10.9], { color: 0xcfe0f5, intensity: 150, range: 16, fixture: 'none' });
 }
 
 /** The silo bank: the plinth, the silos and the gatehouse whose door is the far spawn. */
