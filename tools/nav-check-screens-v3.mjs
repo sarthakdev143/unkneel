@@ -403,14 +403,73 @@ if (isMain) {
           };
           requestAnimationFrame(tick);
         }).catch(() => {});
+        // The [L] presser is armed here too, alongside the recorder and BEFORE any death is waited
+        // or judged for (DS406: armed only after judgeBoardOnce returned, the presser's first tick
+        // landed past respawnAt — the settled tuple had deadLeft=213 ms, and sleep(300) plus an
+        // evaluate round-trip queue behind a 1.3-3.6 s software frame). Its tick guard already
+        // confines it to the death window (below), so running it through the board judging is
+        // safe: alive ticks dispatch nothing, and a panel it opens on a judging death leaves the
+        // judged tuple unchanged (.hud-board.is-on sets its own visibility:visible over the
+        // behind-root, and the death card stays !important-hidden under is-board) while the
+        // loadout board holds the respawn to RESPAWN_HOLD_MAX (shared/constants.js 10 s).
+        // The killcam plays over the death (the card steps aside with the rest of the HUD while
+        // it runs), so the button is not there to click: [L] is the way in, as the card's own
+        // prompt says, and opening the board holds the respawn. The presser runs in-page in the
+        // game's own rAF cadence (not an evaluate -> CDP press -> sleep -> read chain from the
+        // driver: on software GL each round-trip queues behind a 1.3-3.6 s frame, CI 51449128137).
+        // It triggers on the HUD gate's own predicate (hud/index.js: view.active && !view.alive),
+        // NOT on getDeathInfo(): the kill event rides one snapshot, and the net queue keeps only
+        // the newest 60 (2 s at 30 Hz, net/index.js MAX_QUEUED_FRAMES) — at a 1.3-3.6 s frame
+        // cadence the snapshot carrying a later death's kill is routinely evicted before the
+        // frame that would drain it, so deathInfo never appears for those deaths (the board
+        // death above, early and faster-framed, survived: deadLeft 2577 ms) and a
+        // deathInfo-gated presser never fires (CI 51459608794). The snap.self view shows dead
+        // either way. It re-presses every tick while dead with no panel up (a dispatch the
+        // input mode drops costs one tick, not the death) and records the open in that same
+        // tick (panel, ground, focused card): the driver's read after waitForFunction can land
+        // after the spawn that closes a board whose holdRespawn lost the race to respawnAt, so
+        // the same predicates are also judged in-page at the capture tick (the recorder's
+        // pattern above). The keyup keeps KeyL from staying latched in heldCodes. Assertions
+        // unchanged in strength: loadout over the match, focus on the primary in use.
+        await pm.evaluate(() => {
+          window.__navLStop = false;
+          window.__navLWant = true;
+          window.__navLSeen = null;
+          window.__navLDispatches = 0;
+          const tick = () => {
+            if (window.__navLStop) return;
+            try {
+              const u = window.__unkneel;
+              const g = u.ctx.game;
+              const view = g.getLocalView?.();
+              if (window.__navLWant && view?.active && !view.alive && !u.ctx.shell.getPanel()) {
+                window.__navLDispatches++;
+                window.dispatchEvent(new KeyboardEvent('keydown', { key: 'l', code: 'KeyL', bubbles: true, cancelable: true }));
+                window.dispatchEvent(new KeyboardEvent('keyup', { key: 'l', code: 'KeyL', bubbles: true, cancelable: true }));
+                if (!window.__navLSeen && u.ctx.shell.getPanel() === 'loadout') {
+                  window.__navLSeen = {
+                    panel: 'loadout',
+                    ground: document.querySelector('.sh-loadout')?.dataset.ground || null,
+                    focusId: document.activeElement?.dataset?.id || null,
+                    at: g.getServerTime?.() ?? null,
+                  };
+                }
+              }
+            } catch {
+              // a transient read must not kill the presser chain
+            }
+            if (!window.__navLStop) requestAnimationFrame(tick);
+          };
+          requestAnimationFrame(tick);
+        }).catch(() => {});
         // A death window can expire before any painted frame lands inside it still dead (CI run
         // 51439040210: the recorder's tail frame already sat 4 s past respawnAt, tuple correct —
         // the kill snapshot drained a software frame late, so no frame existed in the
         // intersection to judge, and the [L] press then landed on a respawned player, where it
         // legitimately does nothing). That is the runner's frame cadence, not the board: a fresh
         // death gets the same assertions (onboarding-check's retry), up to three windows each for
-        // the board-held judgement and the [L] press, and [L] is pressed only inside a window
-        // judged usable in-page, never at a player the server has already respawned.
+        // the board-held judgement and the [L] press, and [L] is pressed only while the in-page
+        // view is dead, never at a player the server has already respawned.
         const diedAt = () =>
           pm.waitForFunction(() => document.querySelector('.hud-death.is-on'), null, { timeout: waitMs(150000) }).then(
             () => true,
@@ -511,56 +570,8 @@ if (isMain) {
           check('Board held while dead: the board shows, the death card and its button step back', held.tuple === 'visible,hidden,hidden' && held.stillDead === true, `${held.tuple}, stillDead=${held.stillDead}, frame=${held.frame ?? '?'}, deadLeft=${held.deadLeft ?? '?'}`);
           await board(false);
           await sleep(300);
-          // The killcam plays over the death (the card steps aside with the rest of the HUD while
-          // it runs), so the button is not there to click: [L] is the way in, as the card's own
-          // prompt says, and opening the board holds the respawn. The presser runs in-page in the
-          // game's own rAF cadence (not an evaluate -> CDP press -> sleep -> read chain from the
-          // driver: on software GL each round-trip queues behind a 1.3-3.6 s frame, CI 51449128137).
-          // It triggers on the HUD gate's own predicate (hud/index.js: view.active && !view.alive),
-          // NOT on getDeathInfo(): the kill event rides one snapshot, and the net queue keeps only
-          // the newest 60 (2 s at 30 Hz, net/index.js MAX_QUEUED_FRAMES) — at a 1.3-3.6 s frame
-          // cadence the snapshot carrying a later death's kill is routinely evicted before the
-          // frame that would drain it, so deathInfo never appears for those deaths (the board
-          // death above, early and faster-framed, survived: deadLeft 2577 ms) and a
-          // deathInfo-gated presser never fires (CI 51459608794). The snap.self view shows dead
-          // either way. It re-presses every tick while dead with no panel up (a dispatch the
-          // input mode drops costs one tick, not the death) and records the open in that same
-          // tick (panel, ground, focused card): the driver's read after waitForFunction can land
-          // after the spawn that closes a board whose holdRespawn lost the race to respawnAt, so
-          // the same predicates are also judged in-page at the capture tick (the recorder's
-          // pattern above). The keyup keeps KeyL from staying latched in heldCodes. Assertions
-          // unchanged in strength: loadout over the match, focus on the primary in use.
-          await pm.evaluate(() => {
-            window.__navLStop = false;
-            window.__navLWant = true;
-            window.__navLSeen = null;
-            window.__navLDispatches = 0;
-            const tick = () => {
-              if (window.__navLStop) return;
-              try {
-                const u = window.__unkneel;
-                const g = u.ctx.game;
-                const view = g.getLocalView?.();
-                if (window.__navLWant && view?.active && !view.alive && !u.ctx.shell.getPanel()) {
-                  window.__navLDispatches++;
-                  window.dispatchEvent(new KeyboardEvent('keydown', { key: 'l', code: 'KeyL', bubbles: true, cancelable: true }));
-                  window.dispatchEvent(new KeyboardEvent('keyup', { key: 'l', code: 'KeyL', bubbles: true, cancelable: true }));
-                  if (!window.__navLSeen && u.ctx.shell.getPanel() === 'loadout') {
-                    window.__navLSeen = {
-                      panel: 'loadout',
-                      ground: document.querySelector('.sh-loadout')?.dataset.ground || null,
-                      focusId: document.activeElement?.dataset?.id || null,
-                      at: g.getServerTime?.() ?? null,
-                    };
-                  }
-                }
-              } catch {
-                // a transient read must not kill the presser chain
-              }
-              if (!window.__navLStop) requestAnimationFrame(tick);
-            };
-            requestAnimationFrame(tick);
-          }).catch(() => {});
+          // The presser above (armed before the first death) has been firing in-page since the
+          // judging deaths; this loop only reads its in-page verdict per attempt (DS411).
           let over = ['', ''];
           let seen = null;
           let dispatches = null;
