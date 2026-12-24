@@ -8,7 +8,7 @@ import assert from 'node:assert/strict';
 import { EV, createEventBus } from '../shared/events.js';
 import { MODE } from '../shared/constants.js';
 import { createFakeDom } from './support/fakeDom.js';
-import { createPlainMockGame } from '../client/src/ui/hud/dev/plainMockGame.js';
+import { createPlainMockGame } from './support/plainMockGame.js';
 import { createSessionKind } from '../client/src/core/sessionKind.js';
 
 const opts = canStubCss ? {} : { skip: 'node:module registerHooks is not available in this Node version' };
