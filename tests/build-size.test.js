@@ -366,6 +366,19 @@ test('the knife\'s choreography is lazy: the knife (view/knifeArc.js), a chunk t
   assert.doesNotMatch(html, /href="[^"]*\/knifeArc-[\w-]+\.js"/, 'index.html preloads neither');
 });
 
+test('the frag model is lazy: models/weapons/frag.js is a chunk of its own, in the total, not in the first load', async () => {
+  // The weapon-model registry reaches frag.js only through its lazy glob; flash.js and smoke.js
+  // import the shared fuze leaf (models/weapons/fuze.js), not frag.js, so no static edge from a
+  // first-load chunk (the registry included) pulls the frag model in.
+  const chunk = (files, name) => files.some((f) => new RegExp(`[\\\\/]${name}-[\\w-]+\\.js$`).test(f));
+  const first = await reachable(DIST, { firstLoad: true });
+  const all = await initialAssets();
+  assert.equal(chunk(first, 'frag'), false, 'frag: not in the first load');
+  assert.equal(chunk(all, 'frag'), true, 'frag: a chunk of its own, in the total');
+  const html = await readFile(join(DIST, 'index.html'), 'utf8');
+  assert.doesNotMatch(html, /href="[^"]*\/frag-[\w-]+\.js"/, 'index.html does not preload it');
+});
+
 test('CrazyGames\' features are lazy: the game subsystem import()s them on a CrazyGames page only (CONTRACT 9.14)', async () => {
   // platform/crazygames.js with its word filter: a chunk of its own, in the total, never in the first load.
   const chunk = (files) => files.some((f) => /[\\/]crazygames-[\w-]+\.js$/.test(f));

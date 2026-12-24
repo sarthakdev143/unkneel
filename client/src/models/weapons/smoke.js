@@ -4,7 +4,7 @@
 // in the lid and one in the base. Centred on its origin.
 
 import { button } from './parts.js';
-import { fuze, LEVER_PAINT } from './frag.js';
+import { fuze, LEVER_PAINT } from './fuze.js';
 
 const R = 0.03;
 const Y0 = -0.069; // bottom seam
