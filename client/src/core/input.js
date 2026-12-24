@@ -7,9 +7,10 @@
 import { EV } from '../../../shared/events.js';
 import { BUTTON, LEAN_BUTTONS, MOVE, KNIFE_SLOT } from '../../../shared/constants.js';
 import { cmdSlot } from '../../../shared/protocol.js';
-import { ACTIONS, actionDef, bindingConflicts, cleanBindings, cycleSlot, defaultBindings, keyLabel, isBindableCode, MAX_KEYS_PER_ACTION } from './bindings.js';
+import { actionDef, cycleSlot, keyLabel, isBindableCode } from './bindings.js';
 import { gamepadFrame, touchLookDelta } from '../input/math.js';
 import { createPointerLock } from './pointerLock.js';
+import { createBindingStore } from './bindingStore.js';
 
 /** UI actions carried by INPUT_ACTION. */
 const SLOT_ACTIONS = new Set(['weapon1', 'weapon2', 'weapon3', 'nextWeapon', 'prevWeapon', 'swap']);
@@ -59,10 +60,6 @@ export function createInput({ ctx, win, doc }) {
   const virtualSources = new Map();
   /** Action names in insertion order, so heldBits does not allocate a Map entry pair per cmd. */
   const virtualActions = [];
-  /** @type {Record<string, string[]>} */
-  let bindings = defaultBindings();
-  /** @type {Map<string, string[]>} code -> actions bound to it */
-  let byCode = new Map();
   let adsLatched = false;
   let crouchLatched = false;
   let sprintLatched = false;
@@ -131,23 +128,16 @@ export function createInput({ ctx, win, doc }) {
   let overrideButtons = 0;
   const actionPayload = { action: 'pause', down: false };
 
-  function rebuild() {
-    releaseVoice();
-    bindings = cleanBindings(ctx.settings?.get?.('bindings'));
-    byCode = new Map();
-    for (const def of ACTIONS) {
-      for (const code of bindings[def.action] || []) {
-        const list = byCode.get(code);
-        if (list) list.push(def.action);
-        else byCode.set(code, [def.action]);
-      }
-    }
-  }
-  rebuild();
+  const bindingStore = createBindingStore({
+    readStored: () => ctx.settings?.get?.('bindings'),
+    writeStored: (next) => ctx.settings.set('bindings', next),
+    onRebuild: () => releaseVoice(),
+  });
+  bindingStore.rebuild();
 
-  const actionsOf = (code) => byCode.get(code) || null;
+  const actionsOf = bindingStore.actionsOf;
   const isHeld = (action) => {
-    for (const code of bindings[action] || []) if (heldCodes.has(code)) return true;
+    for (const code of bindingStore.codesFor(action)) if (heldCodes.has(code)) return true;
     return (virtualSources.get(action)?.size || 0) > 0;
   };
   const sprintToggle = () => ctx.settings.get('sprintToggle') !== false;
@@ -207,7 +197,7 @@ export function createInput({ ctx, win, doc }) {
   function heldBits() {
     let bits = 0;
     for (const code of heldCodes) {
-      const list = byCode.get(code);
+      const list = bindingStore.actionsOf(code);
       if (!list) continue;
       for (const action of list) bits |= actionDef(action)?.bit || 0;
     }
@@ -933,17 +923,11 @@ export function createInput({ ctx, win, doc }) {
     }),
     events.on(EV.SETTINGS_CHANGED, (p) => {
       if (p && p.key === 'bindings') {
-        rebuild();
+        bindingStore.rebuild();
         heldCodes.clear();
       }
     }),
   ];
-
-  /** Write a new bindings object through the settings (validated, persisted, announced). */
-  function commit(next) {
-    ctx.settings.set('bindings', next);
-    rebuild();
-  }
 
   return {
     /** Step 2 of the frame: settle the mode and run the dev override, if any. */
@@ -1075,60 +1059,13 @@ export function createInput({ ctx, win, doc }) {
     isLockPending: () => pointerLock.isPending(),
     /** The held scoreboard; any other action: held in play ('game' mode), by a key, a pad or touch. */
     isDown: (action) => (action === 'scoreboard' ? scoreboardDown : mode === 'game' && isHeld(action)),
-    /**
-     * Every action with its current keys, in display order, plus the two
-     * fixed ones (look, pause). `keys` are labels, `codes` the raw codes.
-     */
-    getBindings() {
-      const conflicts = bindingConflicts(bindings);
-      const rows = ACTIONS.map((def) => ({
-        action: def.action,
-        label: def.label,
-        note: def.note || '',
-        group: def.group,
-        rebindable: true,
-        codes: (bindings[def.action] || []).slice(),
-        keys: (bindings[def.action] || []).map(keyLabel),
-        alsoOn: (conflicts[def.action] || []).map((id) => actionDef(id).label),
-      }));
-      rows.splice(4, 0, { action: 'look', label: 'Look', note: '', group: 'move', rebindable: false, codes: [], keys: ['Mouse'], alsoOn: [] });
-      rows.push({ action: 'pause', label: 'Pause', note: '', group: 'ui', rebindable: false, codes: ['Escape'], keys: ['Esc'], alsoOn: [] });
-      return rows;
-    },
-    /** Label of the first key bound to an action ('' when unbound): HUD hints. */
-    keyFor(action) {
-      if (action === 'pause') return 'Esc';
-      const code = (bindings[action] || [])[0];
-      return code ? keyLabel(code) : '';
-    },
+    getBindings: bindingStore.getBindings,
+    keyFor: bindingStore.keyFor,
     keyLabel,
     isBindableCode,
-    /**
-     * Bind `code` to `action` in slot `index` (0 or 1). Other actions keep
-     * the code: one key may serve two actions (the panel warns about it).
-     * @returns {string[]} the other actions that also have the code
-     */
-    setBinding(action, index, code) {
-      if (!actionDef(action) || !isBindableCode(code, action)) return [];
-      const next = cleanBindings(bindings);
-      const alsoOn = Object.keys(next).filter((id) => id !== action && next[id].includes(code));
-      const list = next[action].filter((c) => c !== code);
-      const slot = Math.max(0, Math.min(MAX_KEYS_PER_ACTION - 1, index | 0));
-      if (slot < list.length) list[slot] = code;
-      else list.push(code);
-      next[action] = list.slice(0, MAX_KEYS_PER_ACTION);
-      commit(next);
-      return alsoOn;
-    },
-    clearBinding(action, index) {
-      if (!actionDef(action)) return;
-      const next = cleanBindings(bindings);
-      next[action].splice(index | 0, 1);
-      commit(next);
-    },
-    resetBindings() {
-      commit(defaultBindings());
-    },
+    setBinding: bindingStore.setBinding,
+    clearBinding: bindingStore.clearBinding,
+    resetBindings: bindingStore.resetBindings,
     /** Dev: fn(frame) -> { buttons, dx, dy, slot } replaces the devices (botplay). */
     setOverride(fn) {
       override = typeof fn === 'function' ? fn : null;
