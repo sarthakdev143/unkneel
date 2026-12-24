@@ -514,7 +514,7 @@ test('debrief progression: a daily done in the match gets one line at rest ("Dai
   });
 });
 
-// The column's scroll (v3.css, CONTRACT 9.12) is this screen's own code: below 1000 px wide the screen
+// The column's scroll (column.css, CONTRACT 9.12) is this screen's own code: below 1000 px wide the screen
 // is one scrolling column, so the report a door opens and the focused control stand inside it, 48 clear
 // of its edges, by scrollTop alone (scrollIntoView could move the page layers); a screen that does not
 // scroll stays put (a laptop: everything is on the screen).

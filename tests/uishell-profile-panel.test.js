@@ -289,7 +289,7 @@ test('profile v3 sheet: no plates, no teal, no glass; four sizes; one scrolling 
   for (const m of sheet.matchAll(/backdrop-filter:\s*([^;]+);/g)) assert.equal(m[1].trim(), 'none', 'no glass');
   assert.doesNotMatch(sheet, /--bl-color-(accent|tile|cta|good)\b/);
   for (const m of sheet.matchAll(/border-radius:\s*([^;]+);/g)) assert.equal(m[1].trim(), '0', 'no rounded plates');
-  const sizes = new Set([...(sheet + css('client/src/ui/shell/v3.css')).matchAll(/font-size:\s*([^;]+);/g)].map((m) => m[1].trim()));
+  const sizes = new Set([...(sheet + css('client/src/ui/shell/column.css')).matchAll(/font-size:\s*([^;]+);/g)].map((m) => m[1].trim()));
   assert.ok(sizes.size <= 4, [...sizes].join(', '));
   assert.match(sheet, /@media \(max-width: 999px\)\s*\{\s*\.sh-modal\.sh-prof\s*\{[^}]*overflow-y:\s*auto/);
 });
@@ -299,7 +299,7 @@ test('profile v3 sheet: no plates, no teal, no glass; four sizes; one scrolling 
 // dense heights: the touch rules raise the floor and never set a height.
 test('profile touch floors: every tap target is 44 u or more while touch drives; the desktop heights stay', () => {
   const sheet = css('client/src/ui/shell/profile.css');
-  const v3 = css('client/src/ui/shell/v3.css');
+  const v3 = css('client/src/ui/shell/column.css');
   const touch = [...sheet.matchAll(/([^{}]+)\{([^{}]*)\}/g)]
     .filter((m) => m[1].includes("data-input='touch'"))
     .map((m) => ({ sel: m[1].replace(/\s+/g, ' ').trim(), body: m[2] }));
@@ -496,7 +496,7 @@ test('profile polish 4: an owned tile equips with confirm; a locked one says err
   });
 });
 
-// The column's pieces (v3.css, CONTRACT 9.12) are Profile's own code: a line that takes the focus on
+// The column's pieces (column.css, CONTRACT 9.12) are Profile's own code: a line that takes the focus on
 // pointermove, the XP hairline, the BACK foot, and the focused control kept inside the one scrolling
 // column below 1000 px wide (profile.css; a phone, a short window).
 test('profile column: a line takes the focus on pointermove; the XP hairline fills; BACK closes; the focus stays in view', opts, async () => {
