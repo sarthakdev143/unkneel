@@ -32,6 +32,7 @@ import { createProgramQueue, compileAside, LINKS_IN_FLIGHT, COMPILE_BUDGET_MS, L
 import { createPresetSwitch, canStage } from './presetSwitch.js';
 import { createWarmDraw } from './warmDraw.js';
 import { createGpuTimerLoader } from './gpuTimerLoader.js';
+import { createProgramPump } from './programPump.js';
 
 export { QUALITY };
 
@@ -44,8 +45,6 @@ const PRESET_STEP_MS = 24;
 const PRESET_STEP_SECONDS = 4;
 /** Steps of the program queue that run no unit after a preset goes in (its first frames). */
 const SWITCH_HOLD_STEPS = 30;
-/** Without a frame for this long, a timer steps the program queue (pump). */
-const PUMP_AFTER_MS = 1000;
 /**
  * Fraction of direct sun that reaches shadowed surfaces: a stand-in for the
  * first bounce off sunlit ground and walls. It warms the sky-blue fill toward
@@ -166,30 +165,8 @@ export function createEngine() {
       p.getAttributes?.();
     },
   });
-  /** When a frame last stepped the queue (update). */
-  let lastStep = -Infinity;
-  let pumping = false;
-  /**
-   * Frames step the queue (update); without them for a second (boot awaits precompiles before the loop
-   * starts, a hidden tab) a timer does, with no link limit: there is no frame to keep smooth. Not
-   * sooner: a slow frame (Ultra on an Intel HD 4000 draws at 90-140 ms) is still a frame to protect.
-   */
-  function pump() {
-    if (pumping) return;
-    pumping = true;
-    const tick = () => {
-      if (disposed || !programs.busy()) {
-        pumping = false;
-        return;
-      }
-      if (performance.now() - lastStep > PUMP_AFTER_MS && !contextLost) {
-        programs.setLimit(Infinity, LOADING_BUDGET_MS);
-        programs.step();
-      }
-      setTimeout(tick, 16);
-    };
-    setTimeout(tick, 16);
-  }
+  /** The timer that steps the queue when no frame has for a second (programPump.js). */
+  const programPump = createProgramPump({ programs, isDisposed: () => disposed, isContextLost: () => contextLost });
   /** The preset's engine detail with any dev overrides (set by applyQuality). */
   let detail = DETAIL[presetName];
   const detailNow = () => Object.freeze({ ...DETAIL[presetName], ...tune });
@@ -378,7 +355,7 @@ export function createEngine() {
   function setQuality(next) {
     const wantAuto = !QUALITY_PRESETS.includes(next);
     presets.request(wantAuto ? classifyGpu(gpuName) : next, wantAuto);
-    if (presets.pending() !== null) pump();
+    if (presets.pending() !== null) programPump.pump();
   }
 
   /** Run `fn` with the scene target bound: both layers draw into it, and three keys programs on the output. */
@@ -842,7 +819,7 @@ export function createEngine() {
         // Ahead of everything queued: the match waits on it.
         { first: true },
       );
-      pump();
+      programPump.pump();
       return done.then((ok) => {
         presets.rescan();
         return ok;
@@ -866,7 +843,7 @@ export function createEngine() {
       // Behind the loading screen every program may link at once; on screen, one at a time.
       programs.setLimit(frame?.state === 'loading' ? Infinity : LINKS_IN_FLIGHT, frame?.state === 'loading' ? LOADING_BUDGET_MS : COMPILE_BUDGET_MS);
       if (!contextLost) {
-        lastStep = performance.now();
+        programPump.stepped();
         programs.step();
       }
 
@@ -1049,7 +1026,7 @@ export function createEngine() {
       const list = [];
       addUnits(object3d, cam, lightScene, null, list, new Set());
       const done = programs.run(list).then(noop);
-      pump();
+      programPump.pump();
       return done;
     },
 
