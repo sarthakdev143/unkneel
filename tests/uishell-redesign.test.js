@@ -4,6 +4,7 @@
 // built from: plate, art card, chip, key cap, the white primary action, the cycler (‹ ›), the
 // dashed slot and the section heading.
 import { canStubCss } from './support/cssStub.js';
+import { parseSheet, computed } from './support/cssCascade.js';
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
 import { readFileSync, existsSync } from 'node:fs';
@@ -13,24 +14,40 @@ import { createFakeDom } from './support/fakeDom.js';
 
 const read = (rel) => readFileSync(new URL(`../${rel}`, import.meta.url), 'utf8');
 const css = (rel) => read(rel).replace(/\/\*[\s\S]*?\*\//g, '');
-/** The body of the first rule whose selector is exactly `selector` (at a line start or after a brace). */
-function rule(sheet, selector) {
-  const escaped = selector.replace(/[.*+?^${}()|[\]\\]/g, '\\$&');
-  const m = sheet.match(new RegExp(`(?:^|[}\\n])\\s*${escaped}\\s*\\{([^}]*)\\}`));
-  return m ? m[1] : null;
-}
-/** Every custom property declared in tokens.css, name -> value. */
+// Declaration pins a built element's cascaded value can judge are driven through cssCascade on
+// the real built controls and shell root (the DS339 pattern): the element must stand built for
+// the value to read. Kept pins say so where they stand: @font-face faces, the :root token
+// declarations (cssCascade never matches :root), the FONT_FACES preload list, the whole-sheet
+// no-gold census, and the capture-phase registration (a fake DOM has no capture phase).
+/** Every custom property declared on :root in tokens.css, name -> value. */
 function tokens() {
   const out = {};
-  for (const m of css('shared/ui/tokens.css').matchAll(/(--bl-[a-z0-9-]+)\s*:\s*([^;]+);/g)) out[m[1]] = m[2].trim();
+  for (const r of parseSheet(css('shared/ui/tokens.css'))) if (r.selectors.includes(':root')) for (const [k, v] of r.decls) out[k] = v.value;
   return out;
 }
+const COMPONENT_RULES = parseSheet(read('client/src/ui/styles/components.css'));
+const CONTROL_RULES = parseSheet(read('client/src/ui/styles/controls.css'));
+const SHELL_RULES = parseSheet(read('client/src/ui/shell/shell.css'));
+/** Ancestor chain (root first) of a harness node, as cssCascade nodes (data-* attrs included). */
+function chainOf(el) {
+  const chain = [];
+  for (let n = el; n; n = n.parentElement) {
+    const attrs = {};
+    for (const [k, v] of Object.entries(n.dataset || {})) attrs[`data-${k.replace(/[A-Z]/g, (c) => `-${c.toLowerCase()}`)}`] = v;
+    chain.unshift({ tag: n.tagName, classes: (n.className || '').split(/\s+/).filter(Boolean), attrs });
+  }
+  return chain;
+}
+/** The cascaded value of `prop` on a harness element, from the real sheets. */
+const cssOn = (rules, el, prop) => computed(rules, chainOf(el), prop);
 
 // ------------------------------------------------------------------ fonts ---
 // The type system the owner approved on 2026-11-20 (system C): one family, Archivo, variable in
 // weight and width. Barlow and Saira are gone from the UI; Barlow Condensed 700 stays only for the
 // lettering baked into the world (world/decalAtlas.js).
 test('fonts: Archivo (variable, weight 100-900, width 62-125%) is self-hosted with its licence, and nothing else in the UI', () => {
+  // Kept as a pin: @font-face blocks are skipped by parseSheet and no element's cascaded value
+  // can judge a face, the files behind it or its licence.
   const fonts = css('client/src/ui/fonts.css');
   const faces = [...fonts.matchAll(/@font-face\s*\{([^}]*)\}/g)].map((m) => m[1]);
   const family = (f) => f.match(/font-family:\s*'([^']+)'/)[1];
@@ -93,6 +110,8 @@ test('fonts: the entry and the viewer wait for the Archivo weights and widths th
 });
 
 // ----------------------------------------------------------------- tokens ---
+// Kept as a pin: tokens.css declares on :root, which cssCascade never matches (matchCompound
+// rejects pseudo-classes), and the values pinned here are those definitions themselves.
 test('tokens: the graphite palette, the three ink levels of text and the one teal accent', () => {
   const t = tokens();
   const want = {
@@ -131,14 +150,21 @@ test('tokens: the graphite palette, the three ink levels of text and the one tea
   }
 });
 
-test('tokens: the shell scales the new radii with its UI scale, like every other size', () => {
-  const root = rule(css('client/src/ui/shell/shell.css'), '.sh-root');
-  assert.ok(root);
-  assert.match(root, /--bl-radius-2:\s*calc\(6px \* var\(--sh-k\)\)/);
-  assert.match(root, /--bl-radius-3:\s*calc\(9px \* var\(--sh-k\)\)/);
-  assert.match(root, /--bl-radius-4:\s*calc\(12px \* var\(--sh-k\)\)/);
+test('tokens: the shell scales the new radii with its UI scale, like every other size', async () => {
+  await withScreenDom(async (dom) => {
+    const { screen } = await menuFixture();
+    // shell/index.js builds this root around every screen; the radii must read scaled on it.
+    const root = dom.document.createElement('div');
+    root.classList.add('sh-root');
+    root.append(screen.el);
+    assert.equal(cssOn(SHELL_RULES, root, '--bl-radius-2'), 'calc(6px * var(--sh-k))');
+    assert.equal(cssOn(SHELL_RULES, root, '--bl-radius-3'), 'calc(9px * var(--sh-k))');
+    assert.equal(cssOn(SHELL_RULES, root, '--bl-radius-4'), 'calc(12px * var(--sh-k))');
+  });
 });
 
+// Kept as a pin (the sheet half): the old gold's absence from ANY rule of 18 sheets is a
+// whole-sheet census no stood element can judge; the canvas half below is driven behaviourally.
 test('no stale gold: every accent tint in the UI sheets and the HUD canvases follows the token', () => {
   const sheets = ['hud/hud.css', 'hud/hudVitals.css', 'hud/hudStatus.css', 'hud/hudTouch.css', 'hud/hudCombat.css', 'hud/hudPanels.css', 'hud/hudBoard.css', 'shell/postmatch.css', 'shell/profile.css', 'shell/progress.css', 'shell/shell.css', 'shell/panels.css', 'shell/loadout.css', 'shell/pause.css', 'shell/loading.css', 'styles/components.css', 'styles/controls.css', 'styles/base.css'];
   for (const s of sheets) {
@@ -185,22 +211,24 @@ test('no stale gold: every accent tint in the UI sheets and the HUD canvases fol
 });
 
 // ------------------------------------------------------------- primitives ---
-test('primitives: key cap, white primary and cycler survive (plate/card/chip/cta/slot/heading deleted as unemitted)', () => {
-  const c = css('client/src/ui/styles/components.css');
-  const kbd = rule(c, '.bl-kbd');
-  assert.match(kbd, /background:\s*var\(--bl-color-tile-3\)/, 'a key cap is a small solid plate');
-  assert.match(kbd, /border-radius:\s*var\(--bl-radius-2\)/);
-
-  const primary = rule(c, '.bl-btn--primary');
-  assert.match(primary, /background:\s*var\(--bl-color-cta\)/, 'the primary action is white');
-  assert.match(primary, /color:\s*var\(--bl-color-cta-ink\)/);
-  const btn = rule(c, '.bl-btn');
-  assert.match(btn, /border-radius:\s*var\(--bl-radius-3\)/);
-  assert.match(btn, /background:\s*var\(--bl-color-tile-2\)/, 'buttons are solid plates, not outlines');
-
-  const ctl = css('client/src/ui/styles/controls.css');
-  assert.ok(rule(ctl, '.bl-cycler'), '.bl-cycler');
-  assert.match(rule(ctl, '.bl-cycler__btn'), /background:\s*var\(--bl-color-tile-3\)/);
+test('primitives: key cap, white primary and cycler survive (plate/card/chip/cta/slot/heading deleted as unemitted)', async () => {
+  await withControlsDom(async (dom) => {
+    const { button, cycler } = await import('../client/src/ui/shell/controls.js');
+    const rules = [...COMPONENT_RULES, ...CONTROL_RULES];
+    const primary = button('Play', { variant: 'primary', kbd: 'E' });
+    const kbd = dom.byClass(primary, 'bl-kbd');
+    assert.ok(kbd, 'the key cap is built into the button');
+    assert.equal(cssOn(rules, kbd, 'background'), 'var(--bl-color-tile-3)', 'a key cap is a small solid plate');
+    assert.equal(cssOn(rules, kbd, 'border-radius'), 'var(--bl-radius-2)');
+    assert.equal(cssOn(rules, primary, 'background'), 'var(--bl-color-cta)', 'the primary action is white');
+    assert.equal(cssOn(rules, primary, 'color'), 'var(--bl-color-cta-ink)');
+    const plain = button('Go');
+    assert.equal(cssOn(rules, plain, 'border-radius'), 'var(--bl-radius-3)');
+    assert.equal(cssOn(rules, plain, 'background'), 'var(--bl-color-tile-2)', 'buttons are solid plates, not outlines');
+    const c = cycler({ label: 'Score limit', options: [25, 50].map((n) => ({ value: n, label: String(n) })), value: 25 });
+    assert.equal(cssOn(rules, c.el, 'display'), 'flex', '.bl-cycler stands built');
+    assert.equal(cssOn(rules, dom.byClass(c.el, 'bl-cycler__btn'), 'background'), 'var(--bl-color-tile-3)');
+  });
 });
 
 // ------------------------------------------------------ the level track ---
