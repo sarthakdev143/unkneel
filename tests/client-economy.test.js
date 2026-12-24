@@ -13,6 +13,7 @@ import { WEAPONS } from '../shared/weapons.js';
 import { statNumbers } from '../client/src/ui/shell/arsenalModel.js';
 import { installDom, textOf } from './support/v3dom.js';
 import { emOf } from './support/archivo.js';
+import { parseSheet, computed } from './support/cssCascade.js';
 
 const { createBuyPanel } = canStubCss ? await import('../client/src/ui/shell/panelBuy.js') : { createBuyPanel: null };
 
@@ -281,8 +282,13 @@ test('the balance the player starts with is the one the board shows first', { sk
 });
 
 // --- The card foot's price lines: one line, and wide enough for the longest copy ---------------
-// Kept as pins (the sheet() reads below): Node has no CSS/layout engine (the sheets are stubbed
-// empty for the driven board above), so card widths can only be measured from the declarations.
+// The base declarations are judged on the built board through cssCascade (the DS339 pattern, as
+// in uishell-home-lobby): the elements stood in their real ancestors, buy.css before shell.css
+// (panelBuy imports buy.css; the shell frame loads shell.css). Kept as pins, and say so where
+// they stand: the @media (max-width: 700px) phone rules (the cascade helper never matches @media:
+// parseSheet skips @-blocks), and the :root design tokens (the helper has no :root to read them
+// on, and a var() value is never resolved — so the token numbers stay sheet reads). The card
+// arithmetic itself is a text-layout measurement either way.
 const sheet = (path) => readFileSync(new URL(path, import.meta.url), 'utf8').replace(/\/\*[\s\S]*?\*\//g, '');
 /** The declarations of the first rule for a selector, as a Map. */
 function ruleDecls(css, selector) {
@@ -300,25 +306,49 @@ function mediaDecls(css, query, selector) {
 }
 const uUnit = (v) => Number(/calc\((\d+) \* var\(--u\)\)/.exec(v)[1]);
 const uUnits = (v) => [...v.matchAll(/calc\((\d+) \* var\(--u\)\)/g)].map((m) => Number(m[1]));
+const buyText = readFileSync(new URL('../client/src/ui/shell/buy.css', import.meta.url), 'utf8');
+const shellText = readFileSync(new URL('../client/src/ui/shell/shell.css', import.meta.url), 'utf8');
+/** The sheets in load order: panelBuy imports buy.css; the shell frame brings shell.css. */
+const BUY_RULES = [...parseSheet(buyText), ...parseSheet(shellText)];
+/** Ancestor chain (the modal first) of a harness element, as cssCascade nodes (data-* attrs included). */
+function chainOf(el) {
+  const chain = [];
+  for (let n = el; n; n = n.parentElement) {
+    const attrs = {};
+    for (const [k, v] of Object.entries(n.dataset || {})) attrs[`data-${k.replace(/[A-Z]/g, (c) => `-${c.toLowerCase()}`)}`] = v;
+    chain.unshift({ tag: n.tagName, classes: (n.className || '').split(/\s+/).filter(Boolean), attrs });
+    if (n.classList?.contains('sh-modal')) break;
+  }
+  return chain;
+}
+/** The cascaded value of `prop` on a harness element, from the real sheets. */
+const cssOn = (el, prop) => computed(BUY_RULES, chainOf(el), prop);
+/** The built board (one economy, the pre-round) whose elements the cascade reads judge. */
+function buyBoard() {
+  dom = dom || installDom();
+  return board({ credits: 4000, lossStreak: 0, loadout: { primary: 'kr7', secondary: 'p9', tactical: 'flash' }, paid: { primary: 0, secondary: 0, tactical: 0 } }).panel;
+}
 
 // Archivo variable font (wdth 62, wght 600) advance widths in em (tests/support/archivo.js) for the
 // longest price lines: "Full price 2,900 Scrap" (6.862 em = 82.34 px at 12 px) and "+2,900 Scrap" (4.307 em).
 
-test('the card foot keeps its price lines on one line and they fit the narrowest card at every tier', () => {
-  const buyCss = sheet('../client/src/ui/shell/buy.css');
-  const shellCss = sheet('../client/src/ui/shell/shell.css');
+test('the card foot keeps its price lines on one line and they fit the narrowest card at every tier', { skip: !canStubCss ? 'node:module registerHooks is not available in this Node version' : false }, () => {
+  const panel = buyBoard();
   const tokensCss = sheet('../shared/ui/tokens.css');
   const dialogDesign = 920; // driven on the fake DOM in the balance test above (--sh-dialog-w)
-  const bot = ruleDecls(buyCss, '.sh-buy__bot');
-  assert.equal(bot.get('flex-direction'), 'column', 'the live cost and the full price stack');
-  assert.equal(bot.get('min-width'), '0', 'the foot may shrink with the card');
-  for (const sel of ['.sh-buy__cost', '.sh-buy__price']) {
-    assert.equal(ruleDecls(buyCss, sel).get('white-space'), 'nowrap', `${sel} never wraps`);
-  }
-  const priceDecls = ruleDecls(buyCss, '.sh-buy__price');
-  assert.equal(priceDecls.get('font-size'), 'var(--bl-size-label)', 'the full price is at the label size');
-  assert.equal(priceDecls.get('font-stretch'), 'var(--bl-width-num)', 'and the condensed numeral width');
-  assert.equal(priceDecls.get('display'), undefined, 'the desktop board still shows the full price line');
+  const botEl = byClass(panel.el, 'sh-buy__bot')[0];
+  assert.equal(cssOn(botEl, 'flex-direction'), 'column', 'the live cost and the full price stack');
+  assert.equal(cssOn(botEl, 'min-width'), '0', 'the foot may shrink with the card');
+  const costEl = byClass(panel.el, 'sh-buy__cost')[0];
+  const priceEl = byClass(panel.el, 'sh-buy__price')[0];
+  assert.equal(cssOn(costEl, 'white-space'), 'nowrap', 'the cost never wraps');
+  assert.equal(cssOn(priceEl, 'white-space'), 'nowrap', 'the full price never wraps');
+  assert.equal(cssOn(priceEl, 'font-size'), 'var(--bl-size-label)', 'the full price is at the label size');
+  assert.equal(cssOn(priceEl, 'font-stretch'), 'var(--bl-width-num)', 'and the condensed numeral width');
+  // An empty price line is hidden by its own :empty rule — a pseudo-class the cascade never
+  // matches, so a cascaded read cannot judge it; the base rule sets no display at all, which is
+  // what lets the desktop board show the line. Kept as a pin (the one empty-state hiding).
+  assert.equal(cssOn(priceEl, 'display'), '', 'the desktop board still shows the full price line (its empty state is the :empty pin)');
 
   const root = ruleDecls(tokensCss, ':root');
   assert.equal(root.get('--bl-width-num'), '62%', 'figures are 62% wide');
@@ -326,19 +356,19 @@ test('the card foot keeps its price lines on one line and they fit the narrowest
   assert.equal(root.get('--bl-weight-num'), '600', 'figures are 600');
   const labelPx = Number(/(\d+)px/.exec(root.get('--bl-size-label'))[1]);
   const modalPad = Number(/(\d+)px/.exec(root.get('--bl-space-6'))[1]);
-  assert.equal(ruleDecls(shellCss, '.sh-modal').get('padding'), 'var(--bl-space-6)', 'the modal frames the dialog with space-6');
-  assert.match(ruleDecls(shellCss, '.sh-modal .sh-dialog').get('width'), /min\(100%, calc\(var\(--sh-dialog-w, 560\) \* var\(--u\)\)\)/, 'the dialog is min(100%, its width token)');
+  assert.equal(cssOn(panel.el, 'padding'), 'var(--bl-space-6)', 'the modal frames the dialog with space-6');
+  assert.match(cssOn(byClass(panel.el, 'sh-dialog')[0], 'width'), /min\(100%, calc\(var\(--sh-dialog-w, 560\) \* var\(--u\)\)\)/, 'the dialog is min(100%, its width token)');
 
-  const bodyPad = uUnits(ruleDecls(buyCss, '.sh-modal--buy .sh-dialog__body').get('padding'))[0];
-  assert.equal(ruleDecls(buyCss, '.sh-buy__cols').get('grid-template-columns'), '3fr 2fr 1fr');
-  const colsGap = uUnit(ruleDecls(buyCss, '.sh-buy__cols').get('gap'));
-  const listGap = uUnit(ruleDecls(buyCss, '.sh-buy__list').get('gap'));
-  assert.equal(ruleDecls(buyCss, '.sh-buy__list--primary').get('grid-template-columns'), 'repeat(4, minmax(0, 1fr))');
-  assert.equal(ruleDecls(buyCss, '.sh-buy__list--secondary').get('grid-template-columns'), 'repeat(3, minmax(0, 1fr))');
-  assert.equal(ruleDecls(buyCss, '.sh-buy__list--tactical').get('grid-template-columns'), 'repeat(2, minmax(0, 1fr))');
-  assert.equal(ruleDecls(buyCss, '.sh-buy__list--utility').get('grid-template-columns'), 'minmax(0, 1fr)');
-  const cardPad = uUnits(ruleDecls(buyCss, '.sh-buy__item').get('padding'))[1];
-  assert.equal(ruleDecls(buyCss, '.sh-buy__col--primary').get('grid-column'), '1 / -1');
+  const bodyPad = uUnits(cssOn(byClass(panel.el, 'sh-dialog__body')[0], 'padding'))[0];
+  assert.equal(cssOn(byClass(panel.el, 'sh-buy__cols')[0], 'grid-template-columns'), '3fr 2fr 1fr');
+  const colsGap = uUnit(cssOn(byClass(panel.el, 'sh-buy__cols')[0], 'gap'));
+  const listGap = uUnit(cssOn(byClass(panel.el, 'sh-buy__list')[0], 'gap'));
+  assert.equal(cssOn(byClass(panel.el, 'sh-buy__list--primary')[0], 'grid-template-columns'), 'repeat(4, minmax(0, 1fr))');
+  assert.equal(cssOn(byClass(panel.el, 'sh-buy__list--secondary')[0], 'grid-template-columns'), 'repeat(3, minmax(0, 1fr))');
+  assert.equal(cssOn(byClass(panel.el, 'sh-buy__list--tactical')[0], 'grid-template-columns'), 'repeat(2, minmax(0, 1fr))');
+  assert.equal(cssOn(byClass(panel.el, 'sh-buy__list--utility')[0], 'grid-template-columns'), 'minmax(0, 1fr)');
+  const cardPad = uUnits(cssOn(byClass(panel.el, 'sh-buy__item')[0], 'padding'))[1];
+  assert.equal(cssOn(byClass(panel.el, 'sh-buy__col--primary')[0], 'grid-column'), '1 / -1');
 
   const pricePx = emOf('Full price 2,900 Scrap') * labelPx;
   const costPx = emOf('+2,900 Scrap') * labelPx;
@@ -370,11 +400,15 @@ test('the card foot keeps its price lines on one line and they fit the narrowest
 });
 
 // --- The board on a phone: every card keeps a thumb-sized width --------------------------------
-test('on a phone the sections stack and every card keeps a 44 px thumb target', () => {
+test('on a phone the sections stack and every card keeps a 44 px thumb target', { skip: !canStubCss ? 'node:module registerHooks is not available in this Node version' : false }, () => {
   const buyCss = sheet('../client/src/ui/shell/buy.css');
   const tokensCss = sheet('../shared/ui/tokens.css');
   const query = '(max-width: 700px)';
-  assert.equal(ruleDecls(buyCss, '.sh-buy__cols').get('grid-template-columns'), '3fr 2fr 1fr', 'the desktop board keeps its three tracks');
+  // The desktop tracks are judged on the built board in the test above; here the @media phone
+  // rules stay pins (the cascade helper never matches @media), and the widths read the base
+  // values off the built board as well.
+  const colsEl = byClass(buyBoard().el, 'sh-buy__cols')[0];
+  assert.equal(cssOn(colsEl, 'grid-template-columns'), '3fr 2fr 1fr', 'the desktop board keeps its three tracks');
   assert.equal(mediaDecls(buyCss, query, '.sh-buy__cols').get('grid-template-columns'), 'minmax(0, 1fr)', 'on a phone the three section tracks stack');
   assert.equal(mediaDecls(buyCss, query, '.sh-modal--buy .sh-dialog__body').get('overflow-x'), 'auto', 'a board wider than the body scrolls sideways instead of shrinking its cards');
   // The secondary full-price line (82.34 px, nowrap) cannot fit a phone card's 24-47 px content box:
@@ -398,8 +432,8 @@ test('on a phone the sections stack and every card keeps a 44 px thumb target', 
   // The same boxes the price test measures: the modal frames the dialog with space-6, the body
   // padding, gaps and card tracks come from buy.css, and --u is 1 px at a phone's scale.
   const modalPad = Number(/(\d+)px/.exec(ruleDecls(tokensCss, ':root').get('--bl-space-6'))[1]);
-  const bodyPad = uUnits(ruleDecls(buyCss, '.sh-modal--buy .sh-dialog__body').get('padding'))[0];
-  const listGap = uUnit(ruleDecls(buyCss, '.sh-buy__list').get('gap'));
+  const bodyPad = uUnits(cssOn(byClass(buyBoard().el, 'sh-dialog__body')[0], 'padding'))[0];
+  const listGap = uUnit(cssOn(byClass(buyBoard().el, 'sh-buy__list')[0], 'gap'));
   const cardWidths = (viewport) => {
     const dialog = Math.min(viewport - 2 * modalPad, 920);
     const section = dialog - 2 * bodyPad;

@@ -277,9 +277,12 @@ test('identity slots: one logo mark and one wordmark; boot inlines the mark, Hom
   const licence = read('client/public/licenses/phosphor.txt');
   assert.match(licence, /bold weight/, 'one weight, bold');
   for (const f of ['client/src/ui/shell/iconSet.js', 'client/src/ui/shell/LICENSE-phosphor.txt']) assert.equal(existsSync(new URL(`../${f}`, import.meta.url)), false, `one module, one licence: ${f} is gone`);
-  assert.match(read('client/src/ui/shell/brand.css'), /--sh-motif:/);
+  // The one --sh-motif variable (declared once, the notch polygon, its consumers) is pinned in
+  // uishell-home-lobby's clean-language test — not repeated here.
 });
 
+// Kept as a pin: a sheet-wide absence (no other sheet styles .sh-tile). A cascaded read judges
+// only elements stood in it, so it cannot say no other sheet reuses the name.
 test('one tile: only brand.css styles the .sh-tile primitive (Home, the dialogs, the Debrief); no other sheet reuses the name', async () => {
   const { readdirSync } = await import('node:fs');
   const dir = new URL('../client/src/ui/shell/', import.meta.url);
