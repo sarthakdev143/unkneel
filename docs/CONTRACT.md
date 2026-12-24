@@ -9492,12 +9492,13 @@ their measures are gated in the test job by the environment/prop-hold tests).
   looks, the phone-width layout). PASS / FAIL lines, exit 1 on a failure. Its CI leg `polish1` runs it
   `--port 3163 --headless --shots ci-out/polish1 --chrome "$CHROME" --slow 3`.
 - `tools/training-check.mjs` (owner `server`) — the levels-off gate (9.3): `--loops` defaults to at least
-  the selectable map count + 3 (floored at 2), read after boot, extended to at most twice the map count
-  + 1 until a world repeats after the saturation loop, so three or more repeat cycles follow the loop by
+  the selectable map count + 10 (floored at 2), read after boot, extended to at most twice the map count
+  + 1 until a world repeats after the saturation loop, so ten or more repeat cycles follow the loop by
   which the Quick Play bag has visited every world; heap, textures, listeners and DOM level off over
   those repeat cycles (first visits legitimately grow the shared caches), geometries on the latest
   post-saturation same-world pair (`tools/lib/levelsOff.mjs`).
-  Its CI leg `training` runs it on 3185 with `--slow 3` and no `--loops`, so the default follows the map count.
+  Its CI leg `training` runs it on 3185 with `--slow 3` and pinned `--loops 17` (the tool's maps + 10
+  default for the current catalogue; raise the pin with the map count).
 - `tools/client-soak-check.mjs` (owner `server`) — the 10-match client heap soak (§26 item 6; 9.3): one page
   walks Home -> private room -> match -> natural end -> summary -> Leave room -> Home ten times on one pinned
   map (drydock; pinning is what makes the levels-off same-world pair exist in exactly ten matches), sampling

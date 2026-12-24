@@ -8,16 +8,19 @@
 // Works on any build: an older one reloads the page into Training (`?offline=1...`) and back; the
 // quality is the saved setting (low by default), since that reload drops the page's query.
 //
-//   npx vite build && node tools/training-check.mjs [--port 3185] [--dist dist] [--loops <maps + 3>] [--quality low]
+//   npx vite build && node tools/training-check.mjs [--port 3185] [--dist dist] [--loops <maps + 10>] [--quality low]
 //       [--shots <dir>] [--json out.json] [--no-training] [--no-match] [--headed] [--slow 3]
 //
 // --no-training leaves Training out of the loop (Home -> PLAY -> match -> Home): the memory a page grows
 // by without it. --no-match leaves the match out (Home -> Training -> Home): every loop on the same
 // world, so any growth is Training's own. With matches, --loops defaults to at least the selectable maps
-// + 3, extended to at most twice the maps + 1 until a world repeats after the saturation loop (the
+// + 10, extended to at most twice the maps + 1 until a world repeats after the saturation loop (the
 // shuffle bag deals without replacement, so every world has been visited by loop `maps` and the loops
 // after that are repeat cycles); with fewer than maps + 1, no repeat cycle follows the last first visit
-// and the levels-off gate always fails. Exits 1 on any failed check. Waits while anyone plays on :3000.
+// and the levels-off gate always fails. Ten repeat cycles are the gate's window because the endpoint
+// slope's noise sigma = sigma_sample*sqrt(2)/repeats (~0.14-0.19 MB/loop at 3 repeats against the 0.2
+// budget -- run 51583082969 failed healthy at 0.269 MB/loop with geometries/textures/listeners/DOM flat;
+// ~0.04-0.06 at 10). Exits 1 on any failed check. Waits while anyone plays on :3000.
 import { flag as flagValue } from './lib/argv.mjs';
 import { bootToolServer } from './lib/bootServer.mjs';
 import { chromePath, glArgs } from './lib/chrome.mjs';
@@ -83,14 +86,17 @@ for (let waited = 0; liveBusy(); waited++) {
 }
 
 const server = await bootToolServer({ port: PORT, distDir: DIST });
-// Default loops: at least three more than the selectable maps, so three repeat cycles follow the loop
+// Default loops: at least ten more than the selectable maps, so ten repeat cycles follow the loop
 // by which Quick Play's bag (dealt without replacement) has visited every world: the levels-off gate's
-// clean interval. The run then extends until a world repeats inside that window (the geometry pair,
+// clean interval. Ten repeats are the window because the endpoint slope's noise sigma =
+// sigma_sample*sqrt(2)/repeats (~0.14-0.19 MB/loop at 3 repeats against the 0.2 budget -- run
+// 51583082969 failed healthy at 0.269 MB/loop with geometries/textures/listeners/DOM flat; ~0.04-0.06
+// at 10). The run then extends until a world repeats inside that window (the geometry pair,
 // lib/levelsOff.mjs), at most two bags plus one loop: bag two deals every world once more and bag
 // three's first draw repeats one of them, so the pair is guaranteed by then. An explicit --loops runs
 // exactly that many. Read after boot, when every map has built.
 const MAPS = selectableMaps().length;
-const MIN_LOOPS = Math.max(2, MAPS + 3);
+const MIN_LOOPS = Math.max(2, MAPS + 10);
 const LOOPS = Number(arg('loops', Math.max(MIN_LOOPS, 2 * MAPS + 1)));
 const browser = await chromium.launch({
   executablePath: chromePath(),
