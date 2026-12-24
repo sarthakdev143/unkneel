@@ -31,6 +31,7 @@ import { createAccountDataRights } from './dataRights.js';
 import { createLiveState } from './liveState.js';
 import { createSupportWebhook } from './supportWebhook.js';
 import { createBindHello } from './bindHello.js';
+import { createEnsureProfile } from './ensureProfile.js';
 
 export { GUEST_MERGE_CAP, ACCOUNT_WRITES };
 
@@ -249,6 +250,9 @@ export function createAccounts({
     refresh: (conn) => accounts.refresh(conn),
   });
 
+  /** Ensuring a guest's row (ensureProfile.js): the row-less guest lookup and one-transaction creation; the guard and the socket adoption stay here, as deps. */
+  const profileEnsure = createEnsureProfile({ store, guard, wallNow, matchRecord, adoptGuestRow });
+
   const accounts = {
     secret,
     store,
@@ -322,17 +326,7 @@ export function createAccounts({
      * @param {any} conn @returns {number} profile id, 0 when nothing can be saved
      */
     ensureProfile(conn) {
-      const idn = conn && conn.identity;
-      if (!idn) return 0;
-      if (idn.profileId > 0 || idn.kind !== 'guest' || !idn.guestId) return idn.profileId > 0 ? idn.profileId : 0;
-      const row = guard('guest row', () => {
-        const found = store.getByGuest(idn.guestId);
-        if (found && found.mergedInto) return null;
-        return found || matchRecord.createGuestRow(idn.guestId, wallNow());
-      }, null);
-      if (!row) return 0;
-      adoptGuestRow(idn.guestId, row.id);
-      return row.id;
+      return profileEnsure.ensureProfile(conn);
     },
 
     /**
