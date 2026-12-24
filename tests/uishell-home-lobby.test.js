@@ -13,6 +13,7 @@ import { createSessionKind, TRAINING_FAILED } from '../client/src/core/sessionKi
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
 import { readFileSync } from 'node:fs';
+import { parseSheet, computed } from './support/cssCascade.js';
 import { EV, createEventBus } from '../shared/events.js';
 import { DEFAULT_LOADOUT, botLoadout } from '../shared/loadouts.js';
 import { TEAM, MODE_IDS } from '../shared/constants.js';
@@ -32,6 +33,46 @@ const mod = canStubCss
   : null;
 const read = (rel) => readFileSync(new URL(`../${rel}`, import.meta.url), 'utf8');
 const css = (rel) => read(rel).replace(/\/\*[\s\S]*?\*\//g, '');
+
+// Declaration pins a built element's cascaded value can judge are driven through cssCascade on
+// the real built screen (the DS339 pattern, as in uishell-postmatch-report): the refresh-hint
+// line's anchoring and the mode tag's phone height are read off elements stood in their real
+// ancestors and state, @media blocks sliced after the base sheet. Kept pins say so where they
+// stand: whole-sheet censuses, pseudo-element / :focus / :root rules the cascade never matches,
+// @media conditions themselves (mediaRules asserts the header), and the lobby hints band's
+// viewport geometry (@media conditions a stood element cannot judge).
+const brandText = read('client/src/ui/shell/brand.css');
+const menuText = read('client/src/ui/shell/menu.css');
+/** The sheets in load order: screenMenu imports brand.css, then menu.css. */
+const HOME_RULES = [...parseSheet(brandText), ...parseSheet(menuText)];
+/** Ancestor chain (root first) of a harness node, as cssCascade nodes (data-* attrs included). */
+function chainOf(el) {
+  const chain = [];
+  for (let n = el; n; n = n.parentElement) {
+    const attrs = {};
+    for (const [k, v] of Object.entries(n.dataset || {})) attrs[`data-${k.replace(/[A-Z]/g, (c) => `-${c.toLowerCase()}`)}`] = v;
+    chain.unshift({ tag: n.tagName, classes: (n.className || '').split(/\s+/).filter(Boolean), attrs });
+  }
+  return chain;
+}
+/** The cascaded value of `prop` on a harness element, from the real sheets. */
+const cssOn = (rules, el, prop) => computed(rules, chainOf(el), prop);
+/** The body of the block whose header starts with `head`. */
+function block(text, head) {
+  const at = text.indexOf(head);
+  assert.ok(at >= 0, head);
+  let depth = 0;
+  for (let i = text.indexOf('{', at); i < text.length; i++) {
+    if (text[i] === '{') depth++;
+    else if (text[i] === '}' && --depth === 0) return text.slice(at, i);
+  }
+  throw new Error('unclosed block');
+}
+/** The base sheet plus the rules inside the first block whose header starts with `head`. */
+function mediaRules(text, head) {
+  const body = block(text, head);
+  return [...parseSheet(text), ...parseSheet(body.slice(body.indexOf('{') + 1))];
+}
 
 // ------------------------------------------------------------ a small DOM ---
 // tests/support/v3dom.js, with the CSS that hides things on these screens, for offsetParent (what
@@ -244,6 +285,11 @@ test('home v4: a 40 Hz screen gets one plain line under the profile chip, once e
         const corner = one(screen.el, 'sh-home__corner');
         const note = one(screen.el, 'sh-home__screen');
         assert.ok(corner.contains(note), 'in the corner, under the chip and the gear');
+        // Its anchoring, judged on the built line: absolute in the corner, under the chip,
+        // its right edge on the corner's.
+        assert.equal(cssOn(HOME_RULES, note, 'position'), 'absolute');
+        assert.match(cssOn(HOME_RULES, note, 'top'), /^calc\(100% \+/, 'under the chip');
+        assert.equal(cssOn(HOME_RULES, note, 'right'), '0', 'its right edge on the corner\'s');
         assert.ok(note.hidden, 'nothing measured yet');
         later.shift()?.();
         for (let i = 0; i < 200 && frames.length; i++) frames.shift()((t += 25));
@@ -262,11 +308,6 @@ test('home v4: a 40 Hz screen gets one plain line under the profile chip, once e
   } finally {
     globalThis.localStorage = saved;
   }
-  const css = readFileSync(new URL('../client/src/ui/shell/menu.css', import.meta.url), 'utf8');
-  const rule = css.match(/\.sh-home__screen \{[^}]*\}/)?.[0] || '';
-  assert.match(rule, /position: absolute/);
-  assert.match(rule, /top: calc\(100% \+/, 'under the chip');
-  assert.match(rule, /right: 0/, 'its right edge on the corner\'s');
 });
 
 test('home v4: LOADOUT shows the primary (its silhouette and name); CHALLENGES carries today\'s count; both follow what changes', opts, async () => {
@@ -721,6 +762,9 @@ test('home v4: an Enter (or Space) held on PLAY never flips PLAY and the ✕: on
 });
 
 test('the clean language: square shapes with one notch, hairlines, no glass, no teal; one filled button a screen; motion by transform and opacity', () => {
+  // Kept as pins: whole-sheet censuses (no banned property in ANY rule, declared-once counts,
+  // exactly one title size), pseudo-element / :focus / :root[data-input] rules the cascade
+  // never matches, and an @media header — a cascaded read judges only elements stood in it.
   const brand = css('client/src/ui/shell/brand.css');
   // The approved motif: one 45 degree notch, top left; S 6, M 10, L 14; declared once.
   assert.equal((brand.match(/--sh-motif:/g) || []).length, 1, 'the corner motif is one variable, declared once');
@@ -1295,26 +1339,28 @@ test('home chip (firstrun-2): the avatar is always the profile glyph on its card
   assert.equal(mod.model.avatarInitial, undefined, 'no letter rule left');
 });
 
-test('home v4: on a phone, upright or on its side, the mode tag is a thumb\'s target (44 px, whatever the shell\'s scale)', () => {
-  const sheet = css('client/src/ui/shell/menu.css');
-  const blocks = [
-    '@media (orientation: landscape) and (max-height: 560px), (orientation: landscape) and (pointer: coarse) {',
-    '@media (max-width: 700px) and (orientation: portrait) {',
-  ];
-  for (const head of blocks) {
-    const at = sheet.indexOf(head);
-    assert.ok(at >= 0, head);
-    const body = sheet.slice(at, sheet.indexOf('\n}\n', at));
-    const rule = body.match(/\.sh-home__mode \{([^}]*)\}/);
-    assert.ok(rule, `${head} sizes the mode tag in PLAY's corner`);
-    assert.match(rule[1], /height: 44px;/);
-  }
+test('home v4: on a phone, upright or on its side, the mode tag is a thumb\'s target (44 px, whatever the shell\'s scale)', opts, async () => {
+  await withScreen(homeV4(), ({ screen }) => {
+    const tag = one(screen.el, 'sh-home__mode');
+    assert.ok(tag, 'PLAY\'s corner carries its mode tag');
+    const blocks = [
+      '@media (orientation: landscape) and (max-height: 560px), (orientation: landscape) and (pointer: coarse) {',
+      '@media (max-width: 700px) and (orientation: portrait) {',
+    ];
+    for (const head of blocks) {
+      // Each @media block sliced after the base sheet and judged on the built tag (block()
+      // asserts the condition header itself, the kept pin): 44 px beats the base height.
+      assert.equal(cssOn(mediaRules(menuText, head), tag, 'height'), '44px', `${head} sizes the mode tag`);
+    }
+  });
 });
 
 // ------------------------------------------- lobby hints band (short/wide) ---
 // Where the foot shows (wider than 1000 px, at least 541 px tall, no touch driving) the column must
 // clear the key hints at 1024 x 600, 1280 x 600 and 1366 x 768, and never clip its first line at the
 // band's 541 px edge. The geometry is read from the sheets (media queries included) at those sizes.
+// Kept as pins: that viewport geometry over @media conditions is what no stood element and no
+// cascade read (the seam leaves @media out) can judge.
 function mediaHoldsAt(query, w, h) {
   return query.split(',').some((part) => {
     const feats = [...part.matchAll(/\(([a-z-]+):\s*([a-z0-9.]+)\)/g)];
