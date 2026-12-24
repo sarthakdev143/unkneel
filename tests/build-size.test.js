@@ -123,7 +123,8 @@ const SHEET_WORKER_GZIP = 5190;
  * The whole build and all recorded audio together (2026-12-21, measured in the one fresh temp build
  * below): every file under dist/ is 51,702,131 bytes in 1,498 files; audio/ in both formats is
  * 9,127,767 bytes in 1,174 files (.webm 3,848,027 + .mp3 5,279,740). The per-block audio budgets
- * (audio-samples, audio-world, audio-foley) leave the folder total and its MP3 copies unbudgeted.
+ * (audio-samples, audio-world, audio-foley) pin clips one by one; the folder total in both formats
+ * (MP3 copies included) is pinned by the audio-total test below, so folder growth escapes neither.
  * Each cap is the measured bytes plus 10%, as for the JS and CSS budgets above.
  * Re-baselined (2026-12-23, DS295): five ElevenLabs emitter takes joined the audio folder
  * (+570,868 B in both formats, 10 files, no other byte changed), so audio/ is 9,698,635 bytes
@@ -288,7 +289,7 @@ test('portal budgets (CrazyGames, docs/PORTALS.md): the build is within 1,500 fi
   assert.ok(initialBytes <= PORTAL_MAX_INITIAL_BYTES, `initial download (first-load JS+CSS + soldier preload) is ${initialBytes} bytes; portal initial-download cap is ${PORTAL_MAX_INITIAL_BYTES} (50 MB)`);
 });
 
-test('total dist: every file the build ships stays within 10% of the 2026-12-21 measurement', async () => {
+test('total dist: every file the build ships stays within 10% of the 2026-12-24 measurement', async () => {
   const files = await walk(DIST);
   let bytes = 0;
   for (const f of files) bytes += (await stat(join(DIST, f))).size;
@@ -296,7 +297,7 @@ test('total dist: every file the build ships stays within 10% of the 2026-12-21 
   assert.ok(bytes <= limit, `dist total is ${bytes} bytes in ${files.length} files; budget is ${limit} (${DIST_TOTAL_BYTES} + 10%)`);
 });
 
-test('audio total: the recorded sounds in both formats together stay within 10% of the 2026-12-21 measurement', async () => {
+test('audio total: the recorded sounds in both formats together stay within 10% of the 2026-12-24 measurement', async () => {
   const files = (await walk(DIST)).filter((f) => f.startsWith('audio/') && /\.(webm|mp3)$/i.test(f));
   let bytes = 0;
   for (const f of files) bytes += (await stat(join(DIST, f))).size;
