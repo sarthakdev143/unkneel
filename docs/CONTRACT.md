@@ -6014,6 +6014,8 @@ applied. Buttons map as follows (no new wire bits or server behavior):
 | Back + Y (chord) | `loadout` (the kit key of 9.13; a pad chord, so no single button changes meaning) |
 | Back + L3 (chord) | `interact` (Graveyard vending; buttons 0–15 are all assigned above and button 16 is the pad's Home button — it opens system UI and is absent on many pads, so it never carries a game action; L3 keeps its own `SPRINT`, exactly as Y keeps `swap`) |
 | Back + D-pad up (chord) | `chat_all` (the keyboard's Enter action; D-pad up keeps its own `LETHAL`, exactly as Y keeps `swap`) |
+| Back + D-pad down (chord) | `chat_team` (the keyboard's team-chat action; D-pad down keeps its own `TACTICAL`, exactly as D-pad up keeps `LETHAL` for `chat_all`) |
+| Back + D-pad left (chord, held) | `voice` push-to-talk (the keyboard's held `voice` action: `down: true` while the chord is held, `down: false` on release, like the scoreboard's hold; D-pad left keeps its own `spectateNext` — a no-op while alive, one target cycle while dead — and `zoomIn` while scoped, neither repeating while held) |
 
 In shell screens, the D-pad sends the existing arrow-key navigation, A clicks the focused button,
 B sends Escape, LB / RB send PageUp / PageDown once a press (the post-match Match report's tabs, 9.12), and

@@ -154,7 +154,7 @@ export function createInput({ ctx, win, doc }) {
   let presumeTouch = touchEnabled;
   const docRoot = doc.documentElement || null;
   let gamepadIndex = null;
-  const previousGamepad = { buttons: 0, swap: false, scoreboard: false, pause: false, spectateNext: false, ping: false, interact: false, loadout: false, chat_all: false, zoomIn: false, zoomOut: false };
+  const previousGamepad = { buttons: 0, swap: false, scoreboard: false, pause: false, spectateNext: false, ping: false, interact: false, loadout: false, chat_all: false, chat_team: false, voice: false, zoomIn: false, zoomOut: false };
   const dpadWasDown = [false, false, false, false];
   /** A button held through a menu action stays quiet in the game until it is released. */
   const needsRelease = new Set();
@@ -453,7 +453,7 @@ export function createInput({ ctx, win, doc }) {
     'forward', 'back', 'left', 'right', 'jump', 'crouch', 'sprint', 'fire', 'ads', 'reload',
     'melee', 'lethal', 'tactical', 'leanLeft', 'leanRight',
   ];
-  const GAMEPAD_HELD = GAMEPAD_BITS.concat(['swap', 'scoreboard', 'pause', 'spectateNext', 'ping', 'interact', 'loadout', 'chat_all']);
+  const GAMEPAD_HELD = GAMEPAD_BITS.concat(['swap', 'scoreboard', 'pause', 'spectateNext', 'ping', 'interact', 'loadout', 'chat_all', 'chat_team', 'voice']);
   const DPAD_MENU = [
     { index: 12, key: 'ArrowUp' },
     { index: 13, key: 'ArrowDown' },

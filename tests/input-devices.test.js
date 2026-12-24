@@ -39,7 +39,7 @@ test('standard gamepad mapping produces accepted button bits and UI actions', ()
       BUTTON.FIRE | BUTTON.MELEE | BUTTON.LETHAL | BUTTON.TACTICAL | BUTTON.LEAN_LEFT | BUTTON.LEAN_RIGHT);
   // Buttons 8 (Back) and 10 (L3) are both down, so the Back+L3 interact chord rides along, as does
   // Back+D-pad-up chat (12): chords co-fire their partner actions, the loadout chord's own rule.
-  assert.deepEqual(mapped.actions, { swap: true, scoreboard: true, pause: true, spectateNext: false, ping: false, interact: true, loadout: true, chat_all: true, zoomIn: false, zoomOut: false });
+  assert.deepEqual(mapped.actions, { swap: true, scoreboard: true, pause: true, spectateNext: false, ping: false, interact: true, loadout: true, chat_all: true, chat_team: true, voice: false, zoomIn: false, zoomOut: false });
   assert.ok(mapped.lookX > 0 && mapped.lookY < 0);
 });
 
