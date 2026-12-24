@@ -13,6 +13,7 @@ import { PRIMARY_IDS, SECONDARY_IDS, TACTICAL_IDS, WEAPONS } from '../shared/wea
 import { LOADOUT_SLOT_DEFAULTS } from '../shared/loadouts.js';
 import { PHASE, TEAM } from '../shared/constants.js';
 import { installDom, textOf, focusName } from './support/v3dom.js';
+import { parseSheet, computed } from './support/cssCascade.js';
 
 const opts = canStubCss ? {} : { skip: 'node:module registerHooks is not available in this Node version' };
 const mod = canStubCss
@@ -24,6 +25,37 @@ const mod = canStubCss
     }
   : null;
 const css = (rel) => readFileSync(new URL(`../${rel}`, import.meta.url), 'utf8').replace(/\/\*[\s\S]*?\*\//g, '');
+
+// Declaration pins that a built element's cascaded value can judge are driven through the harness
+// element + cssCascade (the DS339 hud-widgets / DS344 living-plate / DS352 touch-controls pattern):
+// the element must stand in its real ancestors and state for the value to read, and a @media block's
+// rules are sliced into a sheet of their own (after the base sheet, as the cascade resolves them)
+// where the pin is about that layout. What stays a pin says so where it stands: sheet-wide censuses,
+// rules under :root[data-input='touch'] / ::before / ::after / @container (the cascade helper never
+// matches those), and shipped text files (the phosphor licence, the dispose order in panelLoadout.js).
+const loadoutText = css('client/src/ui/shell/loadout.css');
+const loadoutRules = parseSheet(loadoutText);
+const hudPanelsRules = parseSheet(css('client/src/ui/hud/hudPanels.css'));
+/** Ancestor chain (root first) of a harness node, as cssCascade nodes. */
+function chainOf(el) {
+  const chain = [];
+  for (let n = el; n; n = n.parentElement) chain.unshift({ tag: n.tagName, classes: (n.className || '').split(/\s+/).filter(Boolean) });
+  return chain;
+}
+/** The cascaded value of `prop` on a harness element, from the real sheets. */
+const cssOn = (rules, el, prop) => computed(rules, chainOf(el), prop);
+/** The base sheet plus the rules inside the first `@media <condition>` block (a held screen). */
+function mediaRules(condition) {
+  const at = loadoutText.indexOf(`@media ${condition}`);
+  assert.ok(at >= 0, `a ${condition} block`);
+  const open = loadoutText.indexOf('{', at);
+  let depth = 0;
+  for (let i = open; i < loadoutText.length; i++) {
+    if (loadoutText[i] === '{') depth++;
+    else if (loadoutText[i] === '}' && --depth === 0) return [...loadoutRules, ...parseSheet(loadoutText.slice(open + 1, i))];
+  }
+  throw new Error(`unclosed ${condition} block`);
+}
 
 const KIT = { primary: 'kr7', secondary: 'p9', tactical: 'flash' };
 
@@ -139,6 +171,7 @@ test('arsenal: every glyph is a Phosphor icon (one family, one weight); no hand-
     }
   });
   // One copy, where the build ships it (client/public is copied as is): licenses/phosphor.txt.
+  // Kept as a pin: a shipped licence text has no element or seam that can judge its contents.
   const licence = readFileSync(new URL('../client/public/licenses/phosphor.txt', import.meta.url), 'utf8');
   assert.match(licence, /MIT License/);
   assert.match(licence, /Phosphor Icons/);
@@ -529,32 +562,31 @@ test('arsenal preview: the stage is draggable with a quiet "Drag to rotate" hint
     const hint = stage.querySelector('.sh-arsenal__hint');
     assert.ok(hint, 'the hint lives inside the stage');
     assert.equal(textOf(hint), 'Drag to rotate');
+    assert.equal(cssOn(loadoutRules, stage, 'pointer-events'), 'auto', 'the stage receives the pointer');
+    assert.equal(cssOn(loadoutRules, stage, 'touch-action'), 'pan-y', 'a touch drag keeps vertical page scroll');
+    assert.equal(cssOn(loadoutRules, stage, 'cursor'), 'grab');
+    assert.equal(cssOn(loadoutRules, stage, 'user-select'), 'none');
+    stage.classList.add('is-dragging');
+    assert.equal(cssOn(loadoutRules, stage, 'cursor'), 'grabbing');
+    stage.classList.remove('is-dragging');
+    stage.classList.add('is-empty');
+    assert.equal(cssOn(loadoutRules, stage, 'pointer-events'), 'none');
+    assert.equal(cssOn(loadoutRules, stage, 'cursor'), 'default');
+    assert.equal(cssOn(loadoutRules, hint, 'display'), 'none', 'no hint on an empty stage');
+    stage.classList.remove('is-empty');
+    assert.equal(cssOn(loadoutRules, hint, 'pointer-events'), 'none');
+    assert.equal(cssOn(loadoutRules, hint, 'font-size'), 'var(--bl-size-label)', 'existing label type token');
+    assert.equal(cssOn(loadoutRules, hint, 'color'), 'var(--sh-v-ink-3)', 'existing quiet ink, never an accent tile');
+    assert.equal(cssOn(loadoutRules, hint, 'border-radius'), '', 'no plate');
+    assert.equal(cssOn(loadoutRules, hint, 'backdrop-filter'), '', 'no glass');
   });
-  const sheet = css('client/src/ui/shell/loadout.css');
-  const rule = (selector) => {
-    const escaped = selector.replace(/[.*+?^${}()|[\]\\]/g, '\\$&');
-    const m = sheet.match(new RegExp(`${escaped}\\s*\\{([^}]*)\\}`));
-    assert.ok(m, `${selector} rule`);
-    return m[1];
-  };
-  const stage = rule('.sh-arsenal__stage');
-  assert.match(stage, /pointer-events:\s*auto/, 'the stage receives the pointer');
-  assert.match(stage, /touch-action:\s*pan-y/, 'a touch drag keeps vertical page scroll');
-  assert.match(stage, /cursor:\s*grab/);
-  assert.match(stage, /user-select:\s*none/);
-  assert.match(rule('.sh-arsenal__stage.is-dragging'), /cursor:\s*grabbing/);
-  const empty = rule('.sh-arsenal__stage.is-empty');
-  assert.match(empty, /pointer-events:\s*none/);
-  assert.match(empty, /cursor:\s*default/);
-  const hint = rule('.sh-arsenal__hint');
-  assert.match(hint, /pointer-events:\s*none/);
-  assert.match(hint, /font-size:\s*var\(--bl-size-label\)/, 'existing label type token');
-  assert.match(hint, /color:\s*var\(--sh-v-ink-3\)/, 'existing quiet ink');
-  assert.doesNotMatch(hint, /--sh-v-accent|--bl-color-accent|--bl-color-cta|font-size:\s*\d|border-radius|backdrop-filter/);
-  assert.match(rule('.sh-arsenal__stage.is-empty .sh-arsenal__hint'), /display:\s*none/);
 });
 
-test('arsenal sheet: no plates, no glass, square corners; four type sizes; motion is transform and opacity only; phone layouts', () => {
+test('arsenal sheet: no plates, no glass, square corners; four type sizes; motion is transform and opacity only; phone layouts', opts, async () => {
+  // Kept as a pin: sheet-wide censuses (no glass, no accent tiles, square corners on every rule,
+  // four type sizes across two sheets, transitions and keyframes moving by nothing but transform
+  // and opacity) have no per-element value a cascaded read could judge. The snap-scroll below is
+  // judged on the built strip instead.
   const sheet = css('client/src/ui/shell/loadout.css');
   assert.doesNotMatch(sheet, /backdrop-filter/);
   assert.doesNotMatch(sheet, /--bl-color-(accent|tile|cta)\b/);
@@ -565,11 +597,20 @@ test('arsenal sheet: no plates, no glass, square corners; four type sizes; motio
   for (const m of sheet.matchAll(/@keyframes [\w-]+\s*\{([\s\S]*?\}\s*)\}/g)) assert.doesNotMatch(m[1], /\b(width|height|left|top|right|bottom|margin|padding)\s*:/, 'keyframes move by transform');
   assert.match(sheet, /@media[^{]*max-height:\s*600px/, 'a phone held sideways: the split board');
   assert.match(sheet, /@media[^{]*max-width:\s*760px/, 'a phone held upright: the stacked board');
-  assert.match(sheet, /scroll-snap-type:\s*x/, 'the primaries snap-scroll on a phone held upright');
+  await withBoard({}, async ({ q }) => {
+    const cards = q('.sh-arsenal__row[data-row="primary"] .sh-arsenal__cards');
+    assert.ok(cards, 'the primaries strip');
+    const chain = chainOf(cards);
+    chain.find((n) => n.classes.includes('sh-arsenal__row')).attrs = { 'data-row': 'primary' };
+    assert.equal(computed(mediaRules('(max-width: 760px) and (min-height: 601px)'), chain, 'scroll-snap-type'), 'x mandatory', 'the primaries snap-scroll on a phone held upright');
+  });
 });
 
-test('arsenal sheet: under a finger HOME, DETAILS, BROWSE, the tabs and a swatch are 44 u, and a 44-wide swatch always fits', () => {
-  const sheet = css('client/src/ui/shell/loadout.css');
+test('arsenal sheet: under a finger HOME, DETAILS, BROWSE, the tabs and a swatch are 44 u, and a 44-wide swatch always fits', opts, async () => {
+  const sheet = loadoutText;
+  // Kept as pins: the touch floors hang off :root[data-input='touch'], which the cascade helper
+  // never matches (a state it cannot have), so they are read off the parsed declarations; the
+  // desktop heights and the two phone layouts below are judged on the built controls instead.
   // Every touch rule, as the selectors of its list and its declarations.
   const touch = [...sheet.matchAll(/:root\[data-input='touch'\]([^{]*)\{([^}]*)\}/g)]
     .map(([, sels, decls]) => [sels.split(',').map((s) => s.trim().replace(/^:root\[data-input='touch'\]\s*/, '')), decls]);
@@ -582,34 +623,35 @@ test('arsenal sheet: under a finger HOME, DETAILS, BROWSE, the tabs and a swatch
     assert.match(touchDecls(sel), /min-height:\s*calc\(44 \* var\(--u\)\)/, `${sel}: a finger's 44 u`);
   }
   assert.match(touchDecls('.sh-sw'), /min-width:\s*calc\(44 \* var\(--u\)\)/, 'a swatch is 44 u wide under a finger');
-  // The dense desktop heights are still there: the floor raises them, it never replaces them.
-  const base = (sel) => {
-    const m = sheet.match(new RegExp(`${sel.replace(/\./g, '\\.')}\\s*\\{([^}]*)\\}`));
-    assert.ok(m, `${sel} rule`);
-    return m[1];
-  };
-  for (const [sel, height] of [['.sh-arsenal__back', 36], ['.sh-arsenal__detailsbtn', 26], ['.sh-arsenal__browse', 40], ['.sh-tab', 52]]) {
-    assert.match(base(sel), new RegExp(`height:\\s*calc\\(${height} \\* var\\(--u\\)\\)`), `${sel}: its desktop ${height} u`);
-    assert.doesNotMatch(base(sel), /min-height/, `${sel}: no floor without a finger`);
-  }
-  // A 44-wide swatch always fits. Upright, the strip scrolls sideways: twelve of them (12 x 44 + 11 x 8
-  // gaps = 616 u) are wider than a 412 px phone, so the last ones wait off the edge.
-  const upright = sheet.slice(sheet.indexOf('@media (max-width: 760px) and (min-height: 601px)'));
-  const strip = upright.match(/\.sh-arsenal__swatches\s*\{([^}]*)\}/);
-  assert.ok(strip, 'the upright strip');
-  assert.match(strip[1], /display:\s*flex/);
-  assert.match(strip[1], /overflow-x:\s*auto/, 'the upright strip scrolls: 616 u of swatches never fit a phone');
-  // On its side the finishes are a twelve-column grid, which is under 44 a track below about 604 px of
-  // width (12 x 44 + 11 x 4 gaps + 2 x 16 edge); touch takes as many 44-wide tracks as fit instead.
-  const side = sheet.slice(sheet.indexOf('@media (max-height: 600px)'));
-  assert.match(side.slice(0, side.indexOf('@media (max-width: 760px)')), /\.sh-arsenal__swatches\s*\{[^}]*repeat\(12, minmax\(0, 1fr\)\)/, 'the side grid is twelve to a row');
+  await withBoard({}, async ({ q }) => {
+    // The dense desktop heights are still there: the floor raises them, it never replaces them.
+    for (const [sel, height] of [['.sh-arsenal__back', 36], ['.sh-arsenal__detailsbtn', 26], ['.sh-arsenal__browse', 40], ['.sh-tab', 52]]) {
+      assert.equal(cssOn(loadoutRules, q(sel), 'height'), `calc(${height} * var(--u))`, `${sel}: its desktop ${height} u`);
+      assert.equal(cssOn(loadoutRules, q(sel), 'min-height'), '', `${sel}: no floor without a finger`);
+    }
+    // A 44-wide swatch always fits. Upright, the strip scrolls sideways: twelve of them (12 x 44 + 11 x 8
+    // gaps = 616 u) are wider than a 412 px phone, so the last ones wait off the edge.
+    const stripEl = q('.sh-arsenal__swatches');
+    const upright = mediaRules('(max-width: 760px) and (min-height: 601px)');
+    assert.equal(cssOn(upright, stripEl, 'display'), 'flex', 'the upright strip');
+    assert.equal(cssOn(upright, stripEl, 'overflow-x'), 'auto', 'the upright strip scrolls: 616 u of swatches never fit a phone');
+    // On its side the finishes are a twelve-column grid (under 44 a track below about 604 px of
+    // width: 12 x 44 + 11 x 4 gaps + 2 x 16 edge); a finger refits it below instead.
+    assert.equal(cssOn(mediaRules('(max-height: 600px)'), stripEl, 'grid-template-columns'), 'repeat(12, minmax(0, 1fr))', 'the side grid is twelve to a row');
+  });
+  // Kept as pins: only a finger refits it, only on its side — :root[data-input='touch'] inside a
+  // @media block, which the cascade helper cannot resolve together.
   assert.match(sheet, /@media \(max-height: 600px\) \{\s*:root\[data-input='touch'\] \.sh-arsenal__swatches/, 'only a finger refits it, only on its side');
   assert.match(touchDecls('.sh-arsenal__swatches'), /repeat\(auto-fit, minmax\(calc\(44 \* var\(--u\)\), 1fr\)\)/, 'the tracks are never under 44 u');
 });
 
-test('arsenal sheet: a card too narrow for its class says the short word, never a cut one (the card asks its own width)', () => {
-  const sheet = css('client/src/ui/shell/loadout.css');
-  assert.match(sheet, /\.sh-card\s*\{[^}]*container-type:\s*inline-size/, 'the card is a container, so it can ask how wide it is');
+test('arsenal sheet: a card too narrow for its class says the short word, never a cut one (the card asks its own width)', opts, async () => {
+  await withBoard({}, async ({ q }) => {
+    assert.equal(cssOn(loadoutRules, card(q, 'kr7'), 'container-type'), 'inline-size', 'the card is a container, so it can ask how wide it is');
+  });
+  // Kept as a pin: @container blocks are left out by the cascade helper, and the 10.05em threshold
+  // is a measured width (tools/board-width-check.mjs) no cascaded read can judge.
+  const sheet = loadoutText;
   const rule = sheet.match(/@container\s*\(max-width:\s*([\d.]+)em\)\s*\{([\s\S]*?)\n\}/);
   assert.ok(rule, 'a rule for a card that cannot hold its class');
   // The class is the longest line on a card ("LIGHT MACHINE GUN" is 122.6 u at the label size) and the
@@ -620,15 +662,26 @@ test('arsenal sheet: a card too narrow for its class says the short word, never 
   assert.match(rule[2], /\.sh-card__short\s*\{\s*display:\s*block\s*;/, 'the short class takes its place');
 });
 
-test('arsenal sheet: the identity notch, one 45° cut on the top-left of every card, tab, button and badge (S 6, M 10, L 14), a brass tick in a selected one', () => {
-  const sheet = css('client/src/ui/shell/loadout.css');
+test('arsenal sheet: the identity notch, one 45° cut on the top-left of every card, tab, button and badge (S 6, M 10, L 14), a brass tick in a selected one', opts, async () => {
+  await withBoard({}, async ({ q, qa }) => {
+    for (const [el, selector, size] of [
+      [card(q, 'kr7'), '.sh-card', 14],
+      [qa('.sh-always')[0], '.sh-always', 10],
+      [q('.sh-arsenal__back'), '.sh-arsenal__back', 10],
+      [q('.sh-tab'), '.sh-tab', 6],
+      [q('.sh-arsenal__detailsbtn'), '.sh-arsenal__detailsbtn', 6],
+      [q('.sh-sw__chip'), '.sh-sw__chip', 6],
+    ]) assert.equal(cssOn(loadoutRules, el, '--notch'), `calc(${size} * var(--u))`, `${selector}: notch ${size}`);
+  });
+  // Kept as a pin: the cut and the brass tick live on ::before / ::after, which the cascade helper
+  // never matches, so they are read off the parsed declarations.
+  const sheet = loadoutText;
   // Every top-level rule's declarations, by each selector of its list (media queries left out).
   const top = sheet.replace(/@media[^{]*\{(?:[^{}]*\{[^{}]*\})*[^{}]*\}/g, '');
   const decls = new Map();
   for (const m of top.matchAll(/([^{}]+)\{([^{}]*)\}/g)) for (const sel of m[1].split(',')) decls.set(sel.trim(), `${decls.get(sel.trim()) || ''}${m[2]}`);
   const rule = (selector) => decls.get(selector) || '';
-  for (const [selector, size] of [['.sh-card', 14], ['.sh-always', 10], ['.sh-arsenal__back', 10], ['.sh-tab', 6], ['.sh-arsenal__detailsbtn', 6], ['.sh-sw__chip', 6]]) {
-    assert.ok(rule(selector).includes(`--notch: calc(${size} * var(--u))`), `${selector}: notch ${size}`);
+  for (const selector of ['.sh-card', '.sh-always', '.sh-arsenal__back', '.sh-tab', '.sh-arsenal__detailsbtn', '.sh-sw__chip']) {
     assert.match(rule(`${selector}::before`), /clip-path:\s*polygon\(var\(--notch\) 0, 100% 0, 100% 100%, 0 100%, 0 var\(--notch\)\)/, `${selector}: cut on its top-left corner`);
   }
   for (const selector of ['.sh-card.is-on::after', '.sh-tab.is-on::after', ".sh-sw[data-state='equipped'] .sh-sw__chip::after"]) {
@@ -639,16 +692,19 @@ test('arsenal sheet: the identity notch, one 45° cut on the top-left of every c
 
 test('the death card door to the board reads as a button at first sight: a framed, notched "Change loadout"', () => {
   const sheet = css('client/src/ui/hud/hudPanels.css');
+  const door = [{ tag: 'div', classes: ['hud-death'] }, { tag: 'button', classes: ['hud-death__loadout'] }];
+  assert.equal(computed(hudPanelsRules, door, '--notch'), 'calc(var(--hud-px) * 10)');
+  // With the mouse captured (or a pad) it is a key prompt: no frame, no pointer, the key as every key
+  // hint shows one, "[L] LOADOUT" (polish 1: one key style everywhere; no boxed cap).
+  const prompt = [{ tag: 'div', classes: ['hud-death'] }, { tag: 'button', classes: ['hud-death__loadout', 'is-prompt'] }];
+  assert.equal(computed(hudPanelsRules, prompt, 'pointer-events'), 'none');
+  assert.equal(computed(hudPanelsRules, [...prompt, { tag: 'span', classes: ['hud-key'] }], 'border'), '', 'the key prompt carries no boxed cap');
+  // Kept as a pin: the frame is a ::before layer, which the cascade helper never matches.
   const before = sheet.match(/\.hud-death__loadout::before\s*\{([^}]*)\}/);
   assert.ok(before, 'a frame layer');
   assert.match(before[1], /border:\s*1px solid var\(--edge\)/);
   assert.match(before[1], /clip-path:\s*polygon\(var\(--notch\) 0, 100% 0, 100% 100%, 0 100%, 0 var\(--notch\)\)/);
-  assert.match(sheet, /\.hud-death__loadout\s*\{[^}]*--notch:\s*calc\(var\(--hud-px\) \* 10\)/);
-  // With the mouse captured (or a pad) it is a key prompt: no frame, no pointer, the key as every key
-  // hint shows one, "[L] LOADOUT" (polish 1: one key style everywhere; no boxed cap).
-  assert.match(sheet, /\.hud-death__loadout\.is-prompt\s*\{[^}]*pointer-events:\s*none/);
   assert.match(sheet, /\.hud-death__loadout\.is-prompt::before\s*\{[^}]*display:\s*none/);
-  assert.doesNotMatch(sheet, /\.hud-death__loadout\.is-prompt \.hud-key\s*\{[^}]*border:\s*1px solid/);
 });
 
 test('arsenal while dead (the respawn held): a card goes out, then the board closes by the click (the spawn follows); a tab only switches; the line says so', opts, async () => {
