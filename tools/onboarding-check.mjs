@@ -956,9 +956,14 @@ try {
   // Pause while tips are still pending (crouch, lean, the scoreboard and revive are left): SKIP TIPS is offered.
   // (A synthetic Esc under the pointer lock only ends the lock in Chrome: the shell opens the Pause, as Esc does.)
   await page.evaluate(() => window.__unkneel.ctx.shell.openPanel('pause'));
-  await page.waitForFunction(() => window.__unkneel.ctx.shell.getPanel?.() === 'pause', null, { timeout: 5000, polling: 100 }).catch(() => {});
-  await sleep(500);
-  const pauseWords = await page.evaluate(() => [...document.querySelectorAll('.sh-pause__item')].map((b) => b.textContent.trim()));
+  // Pause is an eager panel (PANEL_FACTORIES), so openPanel mounts it synchronously and its
+  // show() has already run syncItems() when this resolves: the words read is the same instant
+  // as the wait (the old swallowed wait + sleep(500) could judge a panel that never came).
+  const pauseWords = await (await page.waitForFunction(() => {
+    if (window.__unkneel.ctx.shell.getPanel?.() !== 'pause') return false;
+    const words = [...document.querySelectorAll('.sh-pause__item')].map((b) => b.textContent.trim());
+    return words.length ? words : false;
+  }, null, { timeout: 5000, polling: 100 })).jsonValue();
   await shot('pause-skip-tips');
   check('Pause offers SKIP TIPS while tips are pending', pauseWords.includes('Skip tips'), pauseWords.join(' | '));
   await page.evaluate(() => window.__unkneel.ctx.shell.closeAll());

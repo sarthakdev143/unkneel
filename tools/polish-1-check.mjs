@@ -271,6 +271,9 @@ try {
         else await A.evaluate(() => window.__unkneel.ctx.events.emit('input:action', { action: 'scoreboard', down: true }));
         // The board paints on a rendered frame (and fades in): wait for it, never a fixed dwell —
         // a software frame spans seconds, so 500 ms sampled a board that was never up yet.
+        // Kept swallowed (DS433): this predicate (is-on + visibility + opacity) is deliberately
+        // NOT the visible() read below (offsetParent/isConnected/>0.5-opacity, no is-on), and a
+        // throw here would exit via the finally, skipping the merged check at the end of the try.
         await A.waitForFunction(() => {
           const el = document.querySelector('.hud-board');
           return !!el && el.classList.contains('is-on') && getComputedStyle(el).visibility !== 'hidden' && Number(getComputedStyle(el).opacity) > 0.5;
