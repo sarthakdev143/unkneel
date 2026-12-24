@@ -14,7 +14,7 @@
 // and the other one pairs with it (gestures.js).
 
 import * as THREE from 'three';
-import { PFLAG, MELEE_KIND, MOVE, DT, SNAPSHOT_EVERY } from '../../../../shared/constants.js';
+import { PFLAG, MELEE_KIND } from '../../../../shared/constants.js';
 import { MELEE } from '../../../../shared/weapons.js';
 import { createRayHit } from '../../../../shared/sim/world.js';
 import { B } from './rig.js';
@@ -25,9 +25,9 @@ import { Gestures } from './gestures.js';
 import { Death } from './death.js';
 import { holdOf } from './holdPoses.js';
 import { createHeldWeapon } from './heldWeapon.js';
+import { createInputSmoothing } from './inputSmoothing.js';
 
 const TAU = Math.PI * 2;
-const AIM_HOLD = 1.1; // seconds the weapon stays up after the last shot
 /**
  * Seconds a death takes to leave the living pose: every bone's local rotation goes along the slerp
  * from the pose at die() to the fall's own, smooth(t / DEATH_BLEND) of the way, the pelvis along
@@ -38,14 +38,8 @@ export const DEATH_BLEND = 0.24;
 const HEAD_ANCHOR_Y = 0.085;
 const HEAD_ANCHOR_Z = -0.008;
 const _head = new THREE.Vector3();
-/** hitbox-sync: ticks of crouchT the sim has done, on average, at the snapshot that first shows a new stance. */
-const STANCE_LEAD = (1 + SNAPSHOT_EVERY) / 2;
-/** hitbox-sync: seconds past a snapshot at which the sim, on average, has started toward the next one's stance. */
-const STANCE_EARLY = ((SNAPSHOT_EVERY - 1) / 2) * DT;
 /** The reload split's hold lives with the held weapon (heldWeapon.js); re-exported here (CONTRACT 9.9). */
 export { RELOAD_SPLIT_HOLD } from './heldWeapon.js';
-/** Rate (1/s) at which the velocity the legs read follows the view's (exponential smoothing). */
-const VELOCITY_RATE = 40;
 const GRAVITY = 14;
 /** What the flags say of a swing: none, a cut (the quick melee, or the knife's slash), a stab. */
 const SWING_NONE = 0;
@@ -91,8 +85,6 @@ export function createAnimator(soldier) {
   S.prevYaw = 0;
   S.airTime = 0;
   S.fallSpeed = 0;
-  let fresh = true;
-  let wasGround = true;
   const gestureFlags = { reloading: false, equip: false, melee: false, reviving: false };
   const groundHit = createRayHit();
   // Feet find the real ground (stairs, ramps, kerbs) through the collision world, one ray per footfall.
@@ -121,6 +113,10 @@ export function createAnimator(soldier) {
   const heldWeapon = createHeldWeapon({ anchors, env, g, drop });
   const { setWeapon, setCamo, applyParts, updateSplit, applyAttachments, restoreParts, clearSplit } = heldWeapon;
 
+  /** The smoothed view inputs (inputSmoothing.js): the animator reads fresh back for the spawn snap. */
+  const inputSmoothing = createInputSmoothing({ S, loco, gestureFlags });
+  const { smoothInputs } = inputSmoothing;
+
   /**
    * Root orientation from the angles in ANG (order 'YXZ', the order of object.rotation). The
    * quaternion and the euler are written together, component by component: letting three.js
@@ -140,100 +136,6 @@ export function createAnimator(soldier) {
     r._z = ANG[2];
   }
 
-  function smoothInputs(dt) {
-    const flags = S.flags;
-    const c = Math.cos(S.yaw);
-    const s = Math.sin(S.yaw);
-    const tx = S.vx * c - S.vz * s;
-    const tz = S.vx * s + S.vz * c;
-    const onGround = (flags & PFLAG.ON_GROUND) !== 0;
-    const sliding = (flags & PFLAG.SLIDING) !== 0;
-    // A step or a kerb clears ON_GROUND for a frame or two; that is not a jump.
-    S.airTime = onGround ? 0 : S.airTime + dt;
-    S.sliding = sliding;
-    // (A jump or a real drop is not a kerb: it shows in the vertical speed at once.)
-    const airborne = !onGround && !sliding && (S.airTime > 0.07 || S.vy > 2.5 || S.vy < -3.5);
-    S.airborne = airborne;
-    if (!onGround) S.fallSpeed = Math.max(0, -S.vy);
-    if (onGround && !wasGround && S.fallSpeed > 1.5) loco.land(S.fallSpeed);
-    if (onGround) S.fallSpeed = 0;
-    wasGround = onGround || !airborne;
-    S.fireClock += dt;
-    const downed = (flags & PFLAG.DOWNED) !== 0;
-    // On the knees the sidearm is always up: there is nothing else left to do.
-    const aiming = (flags & (PFLAG.ADS | PFLAG.FIRING)) !== 0 || S.fireClock < AIM_HOLD || downed;
-    if (fresh) {
-      S.down = downed ? 1 : 0;
-      S.reviving = S.revivingTo;
-      S.mvx = tx;
-      S.mvz = tz;
-      S.crouch = flags & (PFLAG.CROUCHED | PFLAG.SLIDING) ? 1 : 0;
-      S.crouchIn = S.crouch;
-      S.crouchTo = S.crouch;
-      S.sprint = flags & PFLAG.SPRINTING ? 1 : 0;
-      S.slide = sliding ? 1 : 0;
-      S.slideIn = S.slide;
-      S.air = airborne ? 1 : 0;
-      S.aim = aiming ? 1 : 0;
-      S.dyaw = 0;
-    } else {
-      // Exponential smoothing written out (no helper calls: nothing here may box a float).
-      const fast = Math.exp(-16 * dt);
-      const mid = Math.exp(-13 * dt);
-      const vel = Math.exp(-VELOCITY_RATE * dt);
-      S.mvx = tx + (S.mvx - tx) * vel;
-      S.mvz = tz + (S.mvz - tz) * vel;
-      // hitbox-sync: the stance follows the sim's crouchT exactly (movement.js blendCrouch: 1 / CROUCH_TIME
-      // per second toward the flag), so the drawn body goes down and up with the server's hit zones.
-      const stage = Math.exp(-24 * dt);
-      // The sim's crouchT starts moving on the tick the stance changes, somewhere in the SNAPSHOT_EVERY ticks before
-      // the snapshot that first shows it. Drawn from the older snapshot of the pair, the stance would start 1 to 2
-      // ticks late; so once the drawn moment is STANCE_EARLY past the older snapshot and the next one shows another
-      // stance, the ramp starts toward it from where the sim is on average (flagsAge - STANCE_EARLY along). A flip
-      // seen only in `flags` (no next snapshot) starts STANCE_LEAD ticks along (the sim's average by then). A view
-      // without snapshot timing (the preview, the local body: no hit spheres to meet) ramps from its flip, no lead.
-      const now = flags & (PFLAG.CROUCHED | PFLAG.SLIDING) ? 1 : 0;
-      const next = S.flagsNext & (PFLAG.CROUCHED | PFLAG.SLIDING) ? 1 : 0;
-      const timed = S.flagsAge !== undefined;
-      const age = !timed ? 0 : S.flagsAge < SNAPSHOT_EVERY * DT ? S.flagsAge : SNAPSHOT_EVERY * DT;
-      const ahead = timed && next !== now && age > STANCE_EARLY;
-      const crouch = ahead ? next : now;
-      let step = dt;
-      if (timed && crouch !== S.crouchTo) step = ahead ? age - STANCE_EARLY : STANCE_LEAD * DT + age;
-      const ramp = step / MOVE.CROUCH_TIME;
-      S.crouchTo = crouch;
-      S.crouch = crouch > S.crouch ? (S.crouch + ramp < crouch ? S.crouch + ramp : crouch) : S.crouch - ramp > crouch ? S.crouch - ramp : crouch;
-      S.crouchIn = S.crouch;
-      const sprint = flags & PFLAG.SPRINTING ? 1 : 0;
-      S.sprint = sprint + (S.sprint - sprint) * Math.exp(-9 * dt);
-      const slide = sliding ? 1 : 0;
-      S.slideIn = slide + (S.slideIn - slide) * stage;
-      S.slide = S.slideIn + (S.slide - S.slideIn) * stage;
-      const air = airborne ? 1 : 0;
-      S.air = air + (S.air - air) * Math.exp((airborne ? -12 : -22) * dt);
-      const aim = aiming ? 1 : 0;
-      S.aim = aim + (S.aim - aim) * (aiming ? fast : Math.exp(-7 * dt));
-      const down = downed ? 1 : 0;
-      // Going down is instant (the server hitbox is prone from the down tick; easing it left
-      // the drawn head up to 21.8 cm off its sphere — hitbox-sync). Getting up eases out.
-      S.down = downed ? 1 : down + (S.down - down) * Math.exp(-14 * dt);
-      const revive = S.revivingTo;
-      S.reviving = revive + (S.reviving - revive) * Math.exp(-(revive > S.reviving ? 10 : 14) * dt);
-      let turned = (S.yaw - S.prevYaw) % TAU;
-      if (turned > Math.PI) turned -= TAU;
-      else if (turned < -Math.PI) turned += TAU;
-      S.dyaw = turned;
-    }
-    S.prevYaw = S.yaw;
-    // (Math.hypot is a generic builtin: it boxes its arguments and its result.)
-    S.speed = Math.sqrt(S.mvx * S.mvx + S.mvz * S.mvz);
-    S.switching = (flags & PFLAG.SWITCHING) !== 0;
-    gestureFlags.reloading = (flags & PFLAG.RELOADING) !== 0;
-    gestureFlags.equip = (flags & PFLAG.EQUIP) !== 0;
-    gestureFlags.melee = (flags & PFLAG.MELEE) !== 0;
-    gestureFlags.reviving = S.revivingTo > 0.5;
-  }
-
   /**
    * hitbox-sync: where the drawn head (the `head` anchor) sits on the pelvis this frame; next frame locomotion
    * puts it on the server's head sphere from there (locomotion.js HEAD_TOL).
@@ -247,7 +149,7 @@ export function createAnimator(soldier) {
 
   function updateAlive(dt) {
     smoothInputs(dt);
-    if (fresh) {
+    if (inputSmoothing.fresh) {
       loco.reset(S.crouch > 0.5 && S.speed < 0.3 && S.air < 0.5 && S.slide < 0.5);
       upper.reset();
     }
@@ -258,7 +160,7 @@ export function createAnimator(soldier) {
     applyParts();
     updateSplit(dt);
     applyAttachments();
-    fresh = false;
+    inputSmoothing.fresh = false;
   }
 
   function updateDrop(dt) {
@@ -322,7 +224,7 @@ export function createAnimator(soldier) {
   function healPose() {
     heals++;
     if (!death.active) {
-      fresh = true;
+      inputSmoothing.fresh = true;
       g.reset();
       updateAlive(0);
     }
@@ -498,12 +400,12 @@ export function createAnimator(soldier) {
     reset() {
       death.active = false;
       D.hasGround = false;
-      fresh = true;
+      inputSmoothing.fresh = true;
       S.fireClock = 99;
       S.airTime = 0;
       // A swing already showing on the last view is not started part way.
       S.swing = swingOf(S.flags);
-      wasGround = true;
+      inputSmoothing.wasGround = true;
       g.reset();
       restoreParts();
       clearSplit();
