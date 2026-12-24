@@ -380,7 +380,7 @@ export function unpackScoreRow(a) {
 /** @type {EventDef[]} */
 const EVENT_DEFS = [
   ['fire', 1, [['id', 'i'], ['w', 'i'], ['seq', 'i'], ['ox', 'p'], ['oy', 'p'], ['oz', 'p'], ['ends', 'E']]],
-  ['hit', 2, [['victim', 'i'], ['attacker', 'i'], ['dmg', 'i'], ['zone', 'i'], ['x', 'p'], ['y', 'p'], ['z', 'p'], ['hp', 'i'], ['fatal', 'b'], ['cause', 'i'], ['sx', 'p'], ['sy', 'p'], ['sz', 'p'], ['absorbed', 'b']]],
+  ['hit', 2, [['victim', 'i'], ['attacker', 'i'], ['dmg', 'i'], ['zone', 'i'], ['x', 'p'], ['y', 'p'], ['z', 'p'], ['hp', 'i'], ['fatal', 'b'], ['cause', 'i'], ['sx', 'p'], ['sy', 'p'], ['sz', 'p'], ['absorbed', 'b'], ['nominal', 'i']]],
   ['kill', 3, [['killer', 'i'], ['victim', 'i'], ['cause', 'i'], ['headshot', 'b'], ['assists', 'a'], ['dist', 'd'], ['medals', 'i'], ['streak', 'i'], ['score', 'i'], ['killerHp', 'i'], ['x', 'p'], ['y', 'p'], ['z', 'p'], ['dx', 'u'], ['dz', 'u'], ['lag', 'i']]],
   ['spawn', 4, [['id', 'i'], ['x', 'p'], ['y', 'p'], ['z', 'p'], ['yaw', 'r'], ['w0', 'i'], ['w1', 'i'], ['tac', 'i']]],
   ['throw', 5, [['id', 'i'], ['kind', 'i'], ['projId', 'i'], ['x', 'p'], ['y', 'p'], ['z', 'p'], ['vx', 'u'], ['vy', 'u'], ['vz', 'u'], ['fuse', 'u']]],

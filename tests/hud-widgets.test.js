@@ -667,6 +667,30 @@ test('an absorbed hit draws its own shield-grey marker and shows no numeral', op
   h.ok();
 });
 
+test('a mitigated hit (dealt below nominal) draws the weaker marker; headshot and kill still win', opts, () => {
+  const h = harness();
+  const hit = h.el('hud-hit');
+  const dmg = h.el('hud-hitdmg');
+  const kinds = () => ['is-head', 'is-kill', 'is-killhead', 'is-absorbed', 'is-mitigated'].filter((c) => hit.classList.contains(c)).join(',');
+  const dealt = (damage, nominal, headshot = false, fatal = false) =>
+    h.emit(EV.HIT_DEALT, { victimId: 4, damage, nominal, zone: headshot ? 0 : 1, headshot, fatal, x: 0, y: 0, z: 0 });
+  dealt(30, 30);
+  assert.equal(kinds(), '', 'dealt equals nominal: the standard marker');
+  dealt(12, 30);
+  assert.equal(kinds(), 'is-mitigated', 'dealt below nominal (through cover): the mitigated variant');
+  assert.ok(dmg.classList.contains('is-mitigated'), 'the numeral carries the mitigated kind too');
+  assert.equal(h.text('hud-hitdmg__num'), '12', 'the numeral still shows the dealt damage');
+  dealt(30, 30);
+  assert.equal(kinds(), '', 'a full hit clears the mitigated state');
+  dealt(18, 45, true);
+  assert.equal(kinds(), 'is-head', 'a mitigated headshot keeps the stronger headshot marker');
+  dealt(18, 45, false, true);
+  assert.equal(kinds(), 'is-kill', 'a mitigated kill keeps the kill marker');
+  dealt(27, 45, true, true);
+  assert.equal(kinds(), 'is-killhead', 'a mitigated kill-headshot keeps the strongest marker');
+  h.ok();
+});
+
 test('damage numbers: the numeral shows the dealt damage, coloured by hit kind', opts, () => {
   const h = harness();
   const el = h.el('hud-hitdmg');

@@ -88,6 +88,11 @@
 .hud-hit.is-absorbed .hud-hit__arm > i {
   background: var(--hud-text-3);
 }
+/* A mitigated hit (dealt below nominal: through cover, or a blast partly occluded): shorter
+   strokes say "reduced" where full-length white is a clean hit. Weaker than head/kill. */
+.hud-hit.is-mitigated {
+  --len: calc(var(--hud-px0) * 5);
+}
 
 /* The damage numeral: what the hitmarker implies, said plainly above the aim point — white
    for a hit, brass for a headshot, foe red for a kill (the hitmarker's own colours). */
@@ -121,6 +126,9 @@
 .hud-hitdmg.is-kill .hud-hitdmg__num,
 .hud-hitdmg.is-killhead .hud-hitdmg__num {
   color: var(--hud-foe-hit);
+}
+.hud-hitdmg.is-mitigated .hud-hitdmg__num {
+  color: var(--hud-text-2);
 }
 
 /* ------------------------------------------------------------ damage arcs --- */

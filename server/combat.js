@@ -51,6 +51,7 @@ const _tPx = new Float64Array(SLOTS);
 const _tPy = new Float64Array(SLOTS);
 const _tPz = new Float64Array(SLOTS);
 const _dmg = new Float64Array(SLOTS);
+const _nom = new Float64Array(SLOTS);
 const _bestDmg = new Float64Array(SLOTS);
 const _zone = new Int8Array(SLOTS);
 const _aPose = { x: 0, y: 0, z: 0, yaw: 0, scale: 1, scaleX: 1, alive: false };
@@ -119,6 +120,7 @@ function gatherTargets(match, shooter, rewindTime) {
     _tPz[n] = _po.z;
     _targets[n] = target;
     _dmg[n] = 0;
+    _nom[n] = 0;
     _bestDmg[n] = -1;
     _zone[n] = ZONE.NONE;
     n++;
@@ -215,6 +217,7 @@ export function resolveShot(match, shooter, shot, rewindTime) {
     if (best >= 0) {
       const dmg = computeDamage(def, bestT, bestZone, traceDamageMul(_trace, bestT));
       _dmg[best] += dmg;
+      _nom[best] += computeDamage(def, bestT, bestZone, 1);
       if (dmg > _bestDmg[best]) {
         _bestDmg[best] = dmg;
         _zone[best] = bestZone;
@@ -257,7 +260,7 @@ export function resolveShot(match, shooter, shot, rewindTime) {
     const amount = Math.round(_dmg[k]);
     if (amount > 0) {
       hit = true;
-      applyDamage(match, _targets[k], shooter.id, amount, def.id, _zone[k], _hx[k], _hy[k], _hz[k], ox, oy, oz);
+      applyDamage(match, _targets[k], shooter.id, amount, def.id, _zone[k], _hx[k], _hy[k], _hz[k], ox, oy, oz, _nom[k]);
     }
   }
   let actorHit = false;
@@ -411,7 +414,7 @@ function fragOne(match, p, eq, target, cy) {
   zoneCenter(_headPt, t.x, t.y, t.z, t.crouchT, ZONE.HEAD, t.yaw, t.lean, _po.x, _po.y, _po.z);
   if (world.lineOfSight(p.x, cy, p.z, _headPt.x, _headPt.y, _headPt.z)) open++;
   const amount = Math.round(explosionDamage(eq, dist, open / 3));
-  if (amount > 0) applyDamage(match, target, p.owner, amount, 'frag', ZONE.NONE, _chest.x, _chest.y, _chest.z, p.x, cy, p.z);
+  if (amount > 0) applyDamage(match, target, p.owner, amount, 'frag', ZONE.NONE, _chest.x, _chest.y, _chest.z, p.x, cy, p.z, explosionDamage(eq, dist, 1));
 }
 
 /**
@@ -475,7 +478,7 @@ function propBlastOne(match, target, blast, x, y, z, by) {
   zoneCenter(_headPt, t.x, t.y, t.z, t.crouchT, ZONE.HEAD, t.yaw, t.lean, _po.x, _po.y, _po.z);
   if (world.lineOfSight(x, y, z, _headPt.x, _headPt.y, _headPt.z, RAY.SHOT)) open++;
   const amount = Math.round(explosionDamage(blast, dist, open / 3));
-  if (amount > 0) applyDamage(match, target, by, amount, 'prop', ZONE.NONE, _chest.x, _chest.y, _chest.z, x, y, z);
+  if (amount > 0) applyDamage(match, target, by, amount, 'prop', ZONE.NONE, _chest.x, _chest.y, _chest.z, x, y, z, explosionDamage(blast, dist, 1));
 }
 
 /**
@@ -643,8 +646,10 @@ export function stepProjectiles(match, dt) {
  * @param {number} zone ZONE.*
  * @param {number} px hit point @param {number} py @param {number} pz
  * @param {number} sx source (attacker eye, blast centre) @param {number} sy @param {number} sz
+ * @param {number} [nominalAmount] damage before penetration / blast-exposure mitigation (defaults to `amount`)
  */
-export function applyDamage(match, victim, attackerId, amount, cause, zone, px, py, pz, sx, sy, sz) {
+export function applyDamage(match, victim, attackerId, amount, cause, zone, px, py, pz, sx, sy, sz, nominalAmount) {
+  const nominal = Math.round(nominalAmount > 0 ? nominalAmount : amount);
   const s = victim.state;
   if (!victim.hasEntity || !s.alive || !(amount > 0) || match.phase === PHASE.POST) return;
   const environmental = cause === 'fall' || cause === 'world';
@@ -653,7 +658,7 @@ export function applyDamage(match, victim, attackerId, amount, cause, zone, px, 
     // (the hitmarker's muted absorbed state) instead of a miss. Same 'hit' path, same rate class.
     match.emit({
       type: 'hit', victim: victim.id, attacker: attackerId, dmg: 0, zone,
-      x: px, y: py, z: pz, hp: Math.ceil(Math.max(s.health, 0)), fatal: false, cause: causeIndex(cause), sx, sy, sz, absorbed: true,
+      x: px, y: py, z: pz, hp: Math.ceil(Math.max(s.health, 0)), fatal: false, cause: causeIndex(cause), sx, sy, sz, absorbed: true, nominal,
     });
     return;
   }
@@ -684,7 +689,7 @@ export function applyDamage(match, victim, attackerId, amount, cause, zone, px, 
   const source = environmental ? 0 : attackerId;
   match.emit({
     type: 'hit', victim: victim.id, attacker: source, dmg: Math.round(amount), zone,
-    x: px, y: py, z: pz, hp: Math.ceil(Math.max(s.health, 0)), fatal, cause: causeIndex(cause), sx, sy, sz, absorbed: false,
+    x: px, y: py, z: pz, hp: Math.ceil(Math.max(s.health, 0)), fatal, cause: causeIndex(cause), sx, sy, sz, absorbed: false, nominal,
   });
   // Teammate revive (6.4 Revive): a lethal body/blast hit drops instead of eliminating, once
   // per life; a downed player is finished by any headshot or by lethal damage, never dropped again.

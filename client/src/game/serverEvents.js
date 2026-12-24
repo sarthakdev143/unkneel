@@ -256,6 +256,7 @@ export function createServerEvents(g, loadKillcam = () => import('./killcam.js')
         if (ev.attacker === you && ev.victim !== you && !held) {
           pDealt.victimId = ev.victim;
           pDealt.damage = ev.dmg;
+          pDealt.nominal = ev.nominal || 0;
           pDealt.zone = ev.zone;
           pDealt.headshot = ev.zone === ZONE.HEAD;
           pDealt.fatal = ev.fatal;
