@@ -299,9 +299,10 @@ try {
     // attempt fails (false) and the phase verdicts still gate. No assertion or kill window changes.
     const settled = await call(STEP_MS, 'waiting for aim and ADS to settle', () =>
       page.waitForFunction(() => { const L = window.__rc; return !!L && L.onTarget && L.ads >= 0.99; }, null, { timeout: waitMs(6000), polling: 250 }).then(() => true, () => false));
-    if (!settled) { await setAim(null); return false; }
+    if (!settled) { console.log(`INFO headshot unsettled: bot ${b.player.id} never settled on target`); await setAim(null); return false; }
     await setAim({ id: b.player.id, h: 1.64, fire: true, ads: true });
     await waitFor(() => !b.player.state.alive, ms, 10);
+    if (b.player.state.alive) console.log(`INFO headshot no kill: bot ${b.player.id} alive at ${Math.ceil(b.player.state.health)} hp, ammo ${human.state.ammo[human.state.slot]}`);
     await setAim(null);
     return !b.player.state.alive;
   }
@@ -367,10 +368,24 @@ try {
   });
   await sleep(2000);
   await phase('streak', async () => {
-    await waitFor(() => e1.player.state.alive, 8000);
-    placeAt(e1, -4, -5);
-    await sleep(400);
-    summary.checks.streak = await headshot(e1);
+    // Top up, not one attempt: the verdict needs a 5-kill life streak (streak_5, UNSTOPPABLE) earned
+    // across the run's six single-shot headshot attempts, so any two failed aim-settles sink it even
+    // though the server's rule is sound (a slow kill still counts, tests/server-medals.test.js). Keep
+    // earning real headshots, rotating the trio, until the server's own streak reaches 5. The streak
+    // is still earned and observed the same way — this only stops a coin-flip attempt from spending
+    // the whole run's allowance (CI 51592920432: 3 of 6 attempts failed, streakTier false).
+    const trio = [e1, e2, e3];
+    let ok = false;
+    for (let i = 0; i < 6; i++) {
+      const bot = trio[i % 3];
+      await waitFor(() => bot.player.state.alive, 8000);
+      placeAt(bot, -4, -5);
+      await sleep(400);
+      ok = (await headshot(bot)) || ok;
+      if (ok && (human.score?.streak || 0) >= 5) break;
+      await sleep(600);
+    }
+    summary.checks.streak = ok;
     await sleep(2600);
   });
   await phase('reel', async () => {
