@@ -401,6 +401,29 @@ test('the frame cap and the skill start are imported from shared/server, never r
   assert.match(room, /RATING\.START/, 'the ephemeral skill seed starts where a row-less guest\'s does');
 });
 
+test('the fps-server deploy sets CLIENT_BUILD from the built dist entry', async () => {
+  // The mechanism (GameRoom's env read) is pinned in the welcome test above; what was missing
+  // is the value: nothing set it, so a normal deploy still sent no welcome.client. The deploy
+  // script is the wiring now — pin that it stays the wrapper, and execute its argv builder.
+  const pkg = JSON.parse(src('fps-server/package.json'));
+  assert.equal(pkg.scripts.deploy, 'node deploy.mjs', 'npm run deploy must go through deploy.mjs, which sets CLIENT_BUILD');
+  const { deployArgs } = await import('../fps-server/deploy.mjs');
+  const dir = await mkdtemp(join(tmpdir(), 'unkneel-deploy-'));
+  try {
+    await writeFile(join(dir, 'index.html'), '<script type="module" crossorigin src="/assets/main-AbC12345.js"></script>');
+    assert.deepEqual(deployArgs(dir), ['deploy', '--var', 'CLIENT_BUILD:main-AbC12345.js'],
+      'the entry the served index.html loads rides along as --var CLIENT_BUILD:<entry>');
+    assert.deepEqual(deployArgs(dir, ['--dry-run']), ['deploy', '--var', 'CLIENT_BUILD:main-AbC12345.js', '--dry-run'],
+      'extra wrangler args pass through');
+    await rm(join(dir, 'index.html'));
+    assert.throws(() => deployArgs(dir), /npm run build/, 'no built entry: refuse, never deploy silently without welcome.client');
+  } finally {
+    await rm(dir, { recursive: true, force: true });
+  }
+  assert.doesNotMatch(src('fps-server/wrangler.toml'), /^CLIENT_BUILD = /m,
+    'the hashed value changes every build: deploy.mjs sets it per deploy, never pin it in wrangler.toml');
+});
+
 test('the Worker /api answer is the plain 404 shape', async () => {
   const { default: worker } = await import('../fps-server/src/index.js');
   const res = await worker.fetch(new Request('https://game.test/api/auth/me'), {});
