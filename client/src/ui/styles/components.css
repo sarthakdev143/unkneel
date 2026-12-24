@@ -62,7 +62,7 @@
   justify-content: center;
   gap: calc(9px * var(--bl-ui-scale, 1));
   height: var(--bl-control-h);
-  padding: 0 calc(16px * var(--bl-ui-scale, 1));
+  padding: 0 var(--bl-space-4);
   background: var(--bl-color-tile-2);
   border: 0;
   border-radius: var(--bl-radius-3);
@@ -244,7 +244,7 @@
 .bl-toast.is-entering,
 .bl-toast.is-leaving {
   opacity: 0;
-  transform: translateX(calc(16px * var(--bl-ui-scale, 1)));
+  transform: translateX(var(--bl-space-4));
 }
 
 @media (prefers-reduced-motion: reduce) {
