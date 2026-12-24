@@ -19,6 +19,29 @@
 //     run) by more than its margin, and no shader program links on a frame of the replay.
 // Screenshots of each death's beats, and with --video a clip (two killcams).
 //
+// PLAYER-PATH vs STAGED (CRITIQUE 2.8) — what this leg does not stage, and the one exemption it keeps:
+//   PLAYER-PATH: the page loads the autoplay URL on this script's own server (bootToolServer), opens the real
+//     WebSocket, sends the real hello, is welcomed, joins the room and receives snapshots over that socket —
+//     the connection sibling legs drive in real time (tools/knife-check.mjs:190-191: goto the autoplay URL,
+//     wait for the app to go live; no clock override, no socket touch). openMatch asserts that socket greeted
+//     and open at live. The skip/board keys are real page.keyboard events (followDeath), and an uncaught page
+//     error fails the run (openMatch).
+//   STAGED: (a) time — the server and page clocks are this script's vt, stepped a frame at a time
+//     (setServerClock, TAKE_OVER), because the assertions above are frame-exact (the 0.55 s cut, the pixels at
+//     the moment, the replay frame costs) and a SwiftShader frame takes seconds: in real time, the way
+//     knife-check waits for eventual states, the clip's moment is over before it is drawn. (b) the deaths —
+//     bot placement, gun and health, and the fall/frag server-object damage above. (c) TRANSPORT TIME ONLY
+//     (watchSockets): the page socket's allow/heartbeat verdicts forced true from the takeover on. The
+//     browser's ping timer and the gateway's 500 ms sweep run on the WALL clock while serverNow() is vt,
+//     frozen for seconds at a time; frames they emit in that freeze (the client's C2S pings, ws ping/pong
+//     replies the browser sends itself) all stamp the same vt, so the real buckets (20 per 1 s, five strikes
+//     per 10 s, server/connection.js) read a flood and close 4008 mid-killcam — a false verdict on the
+//     transport, not on the killcam. Lifting (c) honestly needs those buckets on the wall clock on both
+//     hosts (server/gateway.js and fps-server's GameRoom, drift-tested together); until then (c) is labelled
+//     here and at watchSockets, is no wider than the two verdicts, and no assertion's threshold moves: the
+//     assertions read camera mode, replay records, rendered pixels and frame costs, none of which (c) can
+//     fabricate — it drops no frame the page sent and invents none.
+//
 // Play of the Match (7.5, `--only potm`): a bot's triple, its team's score limit reached by its third kill, so the
 // match ends on it. Asserted: the title card in BEAT after it, the cut into the star's eyes, its victims' bodies drawn
 // and the crosshair on the last one at the moment (RENDERED PIXELS), no program linked on a frame of it, the app in
@@ -856,11 +879,17 @@ async function untilDead(page, limit = 6, hold = null) {
   return false;
 }
 /**
- * Exempt a room's page socket from the per-time rules and the wall-clock heartbeat, from the takeover on (boot
- * included): the server's clock is this script's (a frame's 16.7 ms), but the browser's pings and the ws
- * heartbeat run on the wall clock. A slow frame (seconds in software WebGL) packs many real seconds of them into
- * one tick, which the rate limits read as a flood: CI's 4008 (abuse) close mid-killcam. Tested elsewhere:
- * server-abuse, server-hardening; a server-side drop is still said, with its reason.
+ * STAGED transport-time exemption (CRITIQUE 2.8; the PLAYER-PATH/STAGED split is in the header): from the
+ * takeover on (boot included), force this socket's allow() verdict and heartbeat() true. Everything else on
+ * the socket stays the real path — decode, validate, hello/welcome, room join, snapshots and the client's own
+ * ping loop (client/src/net/index.js) all run un-neutered, and openMatch asserts the socket greeted and open.
+ * Only the time base is staged: the gateway sweep (server/gateway.js, a 500 ms wall timer), its ws pings and
+ * the client's ping timer run on the wall clock, while allow()/violation() stamp serverNow(), which is this
+ * script's vt and does not move while a software frame or a screenshot takes seconds. Left real, the frames
+ * emitted in that freeze (ws pong replies the browser answers itself, C2S pings) all land in one frozen vt
+ * second, fill the 20-per-1 s windows (server/connection.js LIMITS) and close the socket 4008 mid-killcam.
+ * The logic itself is tested elsewhere as real (server-abuse, server-hardening); a server-side drop of this
+ * socket is still said, with its reason.
  */
 function watchSockets(room) {
   for (const rec of room.players.values()) {
@@ -873,6 +902,7 @@ function watchSockets(room) {
       return terminate(...args);
     };
     conn.ws?.on?.('close', (code) => console.log(`INFO the page's socket closed (${code}) at server ms ${Math.round(vt)}`));
+    // STAGED (above): transport verdicts only, from the takeover on.
     conn.allow = () => true;
     conn.heartbeat = () => true;
   }
@@ -882,7 +912,9 @@ async function openMatch({ bots = 3, audio = false } = {}) {
   const context = await within(SLOW_MS, 'opening the match context', () => browser.newContext({ viewport: VIEW }));
   if (audio) await context.addInitScript(AUDIO_CAPTURE);
   const page = await within(SLOW_MS, 'opening the match page', () => context.newPage());
-  page.on('pageerror', (e) => console.log('[pageerror]', e.message));
+  // An uncaught page error fails the run (CRITIQUE 2.8): logged-and-carried-on let a broken page pass on the
+  // strength of whatever still rendered. Caught errors the game reports itself stay INFO below.
+  page.on('pageerror', (e) => fail(`page error: ${String(e.message || e).slice(0, 300)}`));
   page.on('console', (msg) => {
     if (msg.type() !== 'error') return;
     const text = msg.text().slice(0, 300);
@@ -952,6 +984,11 @@ async function openMatch({ bots = 3, audio = false } = {}) {
   held = live.match;
   hold();
   watchSockets(room);
+  // PLAYER-PATH (header): this socket greeted through the real hello/welcome and joined the real room; if
+  // the server has dropped it by live, that is a failure here, not only watchSockets' INFO.
+  const pageConn = live.me?.room?.conn;
+  if (!pageConn?.greeted || pageConn.closed) fail(`player-path connection: greeted=${!!pageConn?.greeted} closed=${!!pageConn?.closed} at live`);
+  else console.log(`   player-path connection greeted and open (#${pageConn.id})`);
   for (const b of live.bots) b.brain = IDLE_BRAIN;
   // The local player stands still (its input is the autoplay's: replaced).
   await within(STEP_MS, 'replacing the local input', () => page.evaluate(() => window.__unkneel.ctx.input.setOverride(() => ({ buttons: 0, dx: 0, dy: 0, slot: 0 }))));
