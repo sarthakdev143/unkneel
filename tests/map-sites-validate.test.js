@@ -73,6 +73,21 @@ test('DS331: no shipped map opts into an inset yet - every site is still its zon
   }
 });
 
+test('DS333: no shipped map entombs a light inside a solid (CRITIQUE 12.3/27 census)', async () => {
+  await initMaps({ build: true });
+  for (const id of MAP_IDS) {
+    const map = await loadMap(id);
+    const entombed = validateMap(map).filter((p) => /^light \d+ .*inside a solid/.test(p));
+    assert.deepEqual(entombed, [], `${id}: ${entombed.join('; ')}`);
+  }
+  // Mutation: plant a light at a solid's centre and the census must bite.
+  const planted = structuredClone(buildTestrange());
+  const solid = planted.solids.find((s) => s.max.every((v, a) => v - s.min[a] > 0.5));
+  assert.ok(solid, 'testrange has a solid thick enough to entomb a light in');
+  planted.lights[0].pos = solid.min.map((v, a) => (v + solid.max[a]) / 2);
+  assert.ok(validateMap(planted).some((p) => /^light 0 .*inside a solid/.test(p)), 'a light planted inside a solid is caught');
+});
+
 test('F11: a declared site is bounds-checked even in a loose validation', () => {
   const map = buildTestrange();
   const outside = structuredClone(map);

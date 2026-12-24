@@ -3355,7 +3355,7 @@ clip) | (NO_DECAL unless the box has decals: true) | (CLIP if the box is a clip)
 fixed cost, `prop` = instance index).
 `SOLID.NO_DECAL` is also set on hidden ramp steps and barriers: it marks every solid whose faces
 are not what the player sees (9.10). `validateMap` checks: ids, bounds, every
-solid, prop ids / variants / yaw, sight blockers, decal kinds and normals, light count, zones, spawn counts
+solid, prop ids / variants / yaw, sight blockers, decal kinds and normals, light count and no light inside a solid, zones, spawn counts
 (≥ 8 per team, ≥ 16 FFA), every spawn inside the bounds, clear of solids and standing on
 something, and **sealing**: every face of the bounds box (sampled every 0.5 m) must lie inside a
 player-blocking solid.
