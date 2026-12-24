@@ -220,6 +220,8 @@ test('engine source pin (not executed: no renderer exists in Node, so render() i
   for (const pass of ['renderer.render(', 'renderer.setRenderTarget(', 'post.render(', 'lensPass', 'shadowMap', 'gpuTimer']) {
     assert.equal(hidden.includes(pass), false, `no ${pass} on a hidden frame`);
   }
-  assert.match(hidden, /stats\.drawCalls = stats\.triangles = stats\.shadowCalls = stats\.shadowTriangles = stats\.lensCalls = stats\.lensTriangles = 0;/);
+  // DS356: the zeroing moved with the probe (render/passProbe.js clearCounts); pin both halves.
+  assert.match(hidden, /passProbe\.clearCounts\(\);/, 'the hidden frame clears the probe counts (reads 0 draws)');
+  assert.match(source('client/src/render/passProbe.js'), /stats\.drawCalls = stats\.triangles = stats\.shadowCalls = stats\.shadowTriangles = stats\.lensCalls = stats\.lensTriangles = 0;/, 'clearCounts zeroes every gated count');
   assert.match(hidden, /preview\.render\(/, 'the preview stage still draws');
 });
