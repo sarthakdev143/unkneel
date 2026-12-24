@@ -58,11 +58,10 @@ const PROMPT_MS = SOFTWARE ? Math.min(60000 * SLOW, 180000) : 30000;
 const GONE_MS = SOFTWARE ? 8000 * SLOW : 8000;
 const LOOK_MS = SOFTWARE ? 6000 * SLOW : 6000;
 const HOLD_MS = SOFTWARE ? 20000 * SLOW : 8000;
-// Step 6's sprint attempts: one budget for the whole alive/state-aware walk (replaces the blind hold
-// plus the guideDid after it, which were two HOLD_MS waits). The walk probes up to 8 headings, each
-// capped at 24 frames (sprintToRecord): at ~1 fps SwiftShader a full probe list is ~190 frames before
-// any qualifying run, so the budget must fit the list plus the guide's own 11-frame requirement —
-// run 51618213212 spent all 120 s on heading 0 (1 hold, best streak 9 < 11, never steered).
+// Step 6's sprint attempts: one budget for the whole alive/state-aware walk. The walk probes up to 8
+// headings x 24 frames (192, sprintToRecord) and the Guide needs 11 consecutive qualifying frames
+// (guide.js, dt clamped 0.1 s): at ~1 fps SwiftShader run 51618213212's 120 s expired at offsets[6]
+// (135 deg), best streak 9 of 11 (steering already worked), so the budget covers both.
 const SPRINT_MS = HOLD_MS * 6;
 // Step 5's spend (hold FIRE to the Guide's 60 % line, hold there until its prompt is up; see
 // spendForReload): a software renderer spends a frame or two per second of wall time, and the
@@ -842,6 +841,11 @@ try {
     } finally {
       await release();
     }
+    // The Guide samples on its own frame; a last frame before the budget expired may have recorded
+    // sprint after the loop's last read, so read once more before failing.
+    const g = await guideNow();
+    noteShown(g);
+    if (g.doneSet.includes('sprint')) return { ok: true, why: '' };
     return {
       ok: false,
       why: `sprint not recorded in ${Math.round(budget / 1000)} s (${diag(last)}; ${holds} hold(s), heading ${offsets[mode]} deg, best streak ${bestStreak} frame(s), ${deaths} death(s))`,
