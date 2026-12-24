@@ -48,7 +48,7 @@ async function post(route, path, body, { cookie, origin = 'http://127.0.0.1:3000
 }
 
 test('migration 6: openStore turns foreign_keys on and every child table cascades from profiles; the referrals index survives', async () => {
-  assert.equal(MIGRATIONS.at(-1).version, 8, 'migration 8 is the last word');
+  assert.equal(MIGRATIONS.at(-1).version, 9, 'migration 9 (dead ads/friends counters dropped) is the last word');
   const store = await openStore({ file: ':memory:' });
   try {
     assert.equal(store.db.prepare('PRAGMA foreign_keys').get().foreign_keys, 1, 'the pragma is on for this connection');
@@ -128,8 +128,8 @@ test('migration 6 on a populated version-5 database: one migration, orphans gone
   const store = new Store(db);
   try {
     store.migrate();
-    assert.equal(store.applied, 3, 'migrations 6, 7 and 8 were pending');
-    assert.deepEqual(db.prepare('SELECT version FROM migrations ORDER BY version').all().map((r) => r.version), [1, 2, 3, 4, 5, 6, 7, 8]);
+    assert.equal(store.applied, 4, 'migrations 6, 7, 8 and 9 were pending');
+    assert.deepEqual(db.prepare('SELECT version FROM migrations ORDER BY version').all().map((r) => r.version), [1, 2, 3, 4, 5, 6, 7, 8, 9]);
     assert.deepEqual(store.weaponKills(1), [{ weapon: 'kr7', kills: 3 }], 'the valid row came across byte for byte');
     assert.equal(store.addReceipt(1, 'r1'), false, 'the valid receipt is still claimed');
     assert.deepEqual(store.supplyUnlocks(2), ['u1']);

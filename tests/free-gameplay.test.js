@@ -75,15 +75,16 @@ test('free: on a server with accounts, a guest that has played many matches with
   }
 });
 
-test('free: an account saved before the ruling (expired lean_until, ads watched, friends spent, a referral, a held 30-day donation) opens, records a match and gets only the badge', async () => {
+test('free: an account saved before the ruling (expired lean_until, a referral, a held 30-day donation) opens, records a match and gets only the badge', async () => {
   const t = await testAccounts();
   const db = t.store.db;
   const { profileId: inviter } = t.accounts.signInDev('Ann');
   // A donation for Rook's email that arrived before Rook had an account, held with the old 30 days.
   db.prepare("INSERT INTO pending_support (email, ref, days, created_at) VALUES ('rook@dev.local', 'bmc:donation.created:7', 30, ?)").run(t.clock.now - DAY);
   const { profileId } = t.accounts.signInDev('Rook');
-  // The rest of an old row: an ad count, spent friends, an expired clock, an inviter and its referral row.
-  db.prepare('UPDATE profiles SET lean_until = 1, ads_watched = 4, friends_spent = 3, referred_by = ? WHERE id = ?').run(inviter, profileId);
+  // The rest of an old row: an expired clock, an inviter and its referral row. (The old ads_watched /
+  // friends_spent counters are gone: migration 9 dropped them, and a fresh DB never had them.)
+  db.prepare('UPDATE profiles SET lean_until = 1, referred_by = ? WHERE id = ?').run(inviter, profileId);
   db.prepare('INSERT OR IGNORE INTO referrals (invitee_id, inviter_id, shared_matches, qualified_at) VALUES (?, ?, 3, 1)').run(profileId, inviter);
 
   const identity = { kind: 'account', profileId, guestId: '' };

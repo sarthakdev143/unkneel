@@ -73,8 +73,6 @@ export function resolveDbFile(dir) {
  * @property {number} supporter
  * @property {Record<string, string>} equipped
  * @property {any[]} loadouts
- * @property {number} adsWatched   unused, as leanUntil
- * @property {number} friendsSpent unused, as leanUntil
  * @property {number} rating       the hidden skill rating (rating.js); never sent to a client
  * @property {number} ratingRd     how unsure that rating is
  * @property {number} ratedMatches matches that moved it
@@ -86,7 +84,7 @@ export function resolveDbFile(dir) {
 const PROFILE_FIELDS = [
   'id', 'kind', 'guestId', 'googleSub', 'email', 'name', 'mergedInto', 'createdAt', 'xp', 'heldXp', 'matches', 'humanMatches', 'wins',
   'kills', 'deaths', 'assists', 'headshots', 'shots', 'hits', 'lastMatchDay', 'streakDays', 'lastLoginDay', 'sessionEpoch',
-  'referralCode', 'referredBy', 'leanUntil', 'supporter', 'equipped', 'loadouts', 'adsWatched', 'friendsSpent',
+  'referralCode', 'referredBy', 'leanUntil', 'supporter', 'equipped', 'loadouts',
   'rating', 'ratingRd', 'ratedMatches', 'ratedDay', 'weekKey', 'weekXp',
 ];
 const snake = (name) => name.replace(/[A-Z]/g, (c) => `_${c.toLowerCase()}`);
