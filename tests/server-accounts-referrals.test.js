@@ -142,6 +142,6 @@ test('referral: matches played together earn nothing: no shared-match count, no 
   const rows = t.store.db.prepare('SELECT shared_matches, qualified_at FROM referrals ORDER BY invitee_id').all().map((r) => ({ ...r }));
   assert.deepEqual(rows, friends.map(() => ({ shared_matches: 0, qualified_at: 0 })));
   assert.equal(inviter.row().leanUntil, 0);
-  assert.equal(inviter.row().friendsSpent, 0);
+  assert.equal('friendsSpent' in inviter.row(), false, 'no friends-spent counter: migration 9 dropped the column, and nothing counts friends any more');
   assert.deepEqual(t.accounts.profileView(inviter.conn.identity).referral, before.referral);
 });

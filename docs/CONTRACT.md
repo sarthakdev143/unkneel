@@ -4472,9 +4472,10 @@ sign-in) is told no more levels that match. Display only: nothing is stored befo
 
 **Peek & fire is free.** Every player leans in every match, guest or account, bot or human: nothing
 asks the accounts, `runCmd` never masks `LEAN_BUTTONS`, and `roomState` carries no lean flag (6.3,
-4.5). Rows saved before the ruling keep their `lean_until`, `ads_watched` and `friends_spent` and
-the `grants` rows already written: nothing reads or writes them any more, and no migration touches
-them.
+4.5). Rows saved before the ruling keep their `lean_until` and the `grants` rows already written:
+nothing reads or writes them any more, and no migration touches them. The `ads_watched` and
+`friends_spent` counters of that retired economy are dropped by accounts migration 9: nothing read
+or wrote them either (the profile row carried them only as inert defaults).
 
 **Invite links** (`server/accounts/referrals.js`). An invite earns nothing.
 - Every account gets a code at creation: 6 characters of `ROOM_CODE_ALPHABET`, drawn again on a

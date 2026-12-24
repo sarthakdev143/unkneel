@@ -257,4 +257,17 @@ CREATE TABLE revoked_guests (
 ) WITHOUT ROWID;
 `,
   }),
+  // The dead counters of the retired access economy (CRITIQUE 16.14, DS313 census): ads_watched
+  // and friends_spent were last written before 2026-11-20 and nothing reads or writes them any
+  // more (the ProfileRow plumbing carried them only as inert defaults, removed with this drop).
+  // DROP COLUMN is enough (SQLite >= 3.35, bundled with node:sqlite; engines pin node >= 22.13):
+  // neither column carries an index or a constraint, so no table rebuild. lean_until stays: it is
+  // not this migration's business, and old rows keep their old value, unused (CONTRACT 6.7).
+  Object.freeze({
+    version: 9,
+    sql: `
+ALTER TABLE profiles DROP COLUMN ads_watched;
+ALTER TABLE profiles DROP COLUMN friends_spent;
+`,
+  }),
 ]);

@@ -6,7 +6,7 @@ import { mkdtempSync, writeFileSync, rmSync } from 'node:fs';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 import { spawnSync } from 'node:child_process';
-import { openStore } from '../server/accounts/store.js';
+import { openStore, Store, loadSqlite } from '../server/accounts/store.js';
 import { MIGRATIONS } from '../server/accounts/migrations.js';
 
 function recordingLog() {
@@ -39,6 +39,41 @@ test('store: opens :memory:, applies every migration once and records it; a seco
   } finally {
     rmSync(dir, { recursive: true, force: true });
   }
+});
+
+test('migration 9: drops the dead ads_watched / friends_spent columns; a fresh DB never has them and a version-8 row keeps everything else', async () => {
+  const deadCols = (db) => db.prepare('PRAGMA table_info(profiles)').all().map((r) => r.name).filter((c) => c === 'ads_watched' || c === 'friends_spent');
+  assert.equal(MIGRATIONS.at(-1).version, 9, 'migration 9 is the last word');
+  const fresh = await openStore({ file: ':memory:', log: recordingLog() });
+  assert.ok(fresh);
+  assert.deepEqual(deadCols(fresh.db), [], 'a fresh DB has neither dead column');
+  const g = fresh.createGuest('9'.repeat(32), 7);
+  assert.equal('adsWatched' in g, false, 'the row carries no adsWatched');
+  assert.equal('friendsSpent' in g, false, 'the row carries no friendsSpent');
+  fresh.close();
+
+  const sqlite = await loadSqlite();
+  const db = new sqlite.DatabaseSync(':memory:');
+  db.exec('CREATE TABLE migrations (version INTEGER PRIMARY KEY, applied_at INTEGER NOT NULL)');
+  for (const m of MIGRATIONS.filter((x) => x.version <= 8)) {
+    db.exec(m.sql);
+    db.prepare('INSERT INTO migrations (version, applied_at) VALUES (?, 0)').run(m.version);
+  }
+  db.prepare("INSERT INTO profiles (kind, guest_id, name, created_at, xp, matches, lean_until, ads_watched, friends_spent) VALUES ('guest', 'vet', 'Vet', 3, 12345, 40, 1, 4, 3)").run();
+  db.prepare("INSERT INTO weapon_kills (profile_id, weapon, kills) VALUES (1, 'kr7', 5)").run();
+  const store = new Store(db);
+  store.migrate();
+  assert.equal(store.applied, 1, 'only migration 9 was pending on the version-8 database');
+  assert.deepEqual(deadCols(db), [], 'migration 9 dropped both columns');
+  const vet = store.getByGuest('vet');
+  assert.equal(vet.name, 'Vet');
+  assert.equal(vet.xp, 12345, 'xp survives the drop');
+  assert.equal(vet.matches, 40, 'matches survive the drop');
+  assert.equal(vet.leanUntil, 1, 'lean_until is not dropped by migration 9: kept');
+  assert.equal('adsWatched' in vet, false);
+  assert.equal('friendsSpent' in vet, false);
+  assert.deepEqual(store.weaponKills(vet.id), [{ weapon: 'kr7', kills: 5 }], 'child rows are untouched');
+  store.close();
 });
 
 test('store: a file database runs WAL with synchronous NORMAL and a short busy timeout (I3)', async () => {
