@@ -274,6 +274,35 @@ test('profile v4: CHANGE CALLSIGN turns the title into a field; Enter saves a go
   });
 });
 
+test('profile v4: leaving the callsign field (blur) with a refused name says the rule instead of dropping it in silence (CRITIQUE 13.10)', opts, async () => {
+  await withProfile({}, async ({ dom, q, sent }) => {
+    const field = q('.sh-prof__namefield');
+    const note = q('.sh-prof__namenote');
+    q('.sh-prof__rename').focus();
+    dom.press('Enter');
+    assert.ok(dom.doc.activeElement === field, 'the field takes the focus');
+    field.value = '!';
+    field.fire('input');
+    field.fire('blur');
+    assert.equal(shown(field), false, 'the field closes on blur');
+    assert.equal(textOf(q('.sh-prof__callsign')), 'Vik', 'the old name stands');
+    assert.deepEqual(sent, [], 'nothing saved');
+    assert.equal(shown(note), true, 'the rule is said on blur, not dropped in silence');
+    assert.match(textOf(note), /^A callsign is 2 to 16 letters/);
+    assert.ok(!note.classList.contains('is-saved'), 'the error line, not the saved one');
+    // A cleared field just reverts, with no scolding (model.js: empty is not an invalid name).
+    q('.sh-prof__rename').focus();
+    dom.press('Enter');
+    field.value = '';
+    field.fire('input');
+    field.fire('blur');
+    assert.equal(shown(field), false, 'the field closes');
+    assert.equal(shown(note), false, 'a cleared field reverts quietly');
+    assert.equal(textOf(q('.sh-prof__callsign')), 'Vik');
+    assert.deepEqual(sent, [], 'still nothing saved');
+  });
+});
+
 test('profile polish 1: the action lines (Change callsign, Sign out, Sign in) never take the page tab\'s marker', () => {
   const sheet = css('client/src/ui/shell/profile.css');
   // Focused (a key, or the mouse over it: a line takes the focus on pointermove), an action line shows
