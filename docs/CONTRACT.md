@@ -6986,6 +6986,11 @@ every third frame (`DETAIL.low.shadowEvery`); the pass is never switched off by 
   not counted), 2 spare. Sun shadow pass: ≤ 150 draw calls, ≤ 350k triangles (only the casters of
   the table). Post chain ≤ 4 ms. `getStats()` reports the two passes separately (and the scope
   lens's world pass, when a scope is up), so the numbers can be checked against these budgets.
+  `tools/bench-gpu.mjs` asserts the same ceilings at presets `low` and `medium` (via
+  `tools/lib/budgets.mjs`): their authored construction bounds draw cost at ≤ `high` (decal
+  and particle pools scale down, soldier full-detail range/count and kit LOD are ≤ `high`,
+  and the shadow caster set is preset-independent), so the `high` numbers bound them
+  without new measured numbers; frame-time fields stay reported-only, never asserted.
 - **Quality changes at run time.** `QualityParams` that apply live, the moment
   `QUALITY_CHANGED` fires: `pixelRatioMax`, `shadowMapSize`, `ao`, `bloom`, `aa`, `grain`,
   `anisotropy`, `particleScale`, `decalMax`, `staticLights`, `dynamicLights`. **`textureSize` and
