@@ -98,9 +98,9 @@ test('a board opened with no window does not latch; one the window opens under s
     frame();
     assert.equal(shell.getPanel(), 'loadout', 'opened outside the window: as before');
   });
-  withShell(({ shell, at, frame }) => {
+  withShell(({ shell, at, frame, locks }) => {
     // Dead behind the board with no window, then a spawn under it (the hold's cap, or a release that
-    // lost the race): the frame sample latches it, and it closes with the window as before.
+    // lost the race): the observed respawn closes it at once, with no pointer ask.
     at.alive = false;
     shell.openPanel('loadout');
     frame();
@@ -108,9 +108,11 @@ test('a board opened with no window does not latch; one the window opens under s
     at.alive = true;
     at.swap = 4000;
     frame();
+    assert.equal(shell.getPanel(), null, 'alive again behind the board: closed on the frame, inside the window');
+    assert.equal(locks.length, 0, 'no pointer ask (the expiry closeEvery(true) is the only lock-asker)');
     at.swap = 0;
     frame();
-    assert.equal(shell.getPanel(), null, 'latched by the frame while it was up in the window');
+    assert.equal(shell.getPanel(), null);
   });
 });
 
@@ -130,6 +132,43 @@ test('from the Pause too, and at the end of SPAWN_SWAP_MS; killed behind it, the
     at.alive = false;
     frame();
     assert.equal(shell.getPanel(), null, 'no dead board over a death nobody saw: the death card is the screen');
+  });
+});
+
+// LOCAL_DIED/LOCAL_SPAWNED ride snapshots, and the net queue drops the oldest snapshots past 2 s of
+// backlog (net/index.js MAX_QUEUED_FRAMES): at a >2 s frame the pair can be lost whole, leaving
+// deathSeen false (or stale) and the board latched over a living player until the window ends —
+// the expiry close asks for the lock, and no frame paints CLICK TO RESUME beside the prompt
+// (CI 51551215979 spawnswap resume leg). The state every snapshot carries (alive) must close it.
+test('a respawn whose death/spawn snapshots were dropped still closes the dead board at once, with no pointer ask', opts, () => {
+  withShell(({ shell, at, frame, locks, errors }) => {
+    at.alive = false; // dead; no LOCAL_DIED reaches the shell (its snapshot was dropped)
+    shell.openPanel('loadout');
+    frame();
+    assert.equal(shell.getPanel(), 'loadout', 'the dead board holds the respawn');
+    at.alive = true;
+    at.swap = 5000; // the spawn's state arrives; LOCAL_SPAWNED was dropped with it
+    frame();
+    assert.equal(shell.getPanel(), null, 'alive again behind the board: closed on the observed respawn');
+    assert.equal(locks.length, 0, 'no pointer ask, unlike the window-expiry close');
+    assert.deepEqual(errors, []);
+  });
+  withShell(({ shell, at, frame, locks }) => {
+    // A stale boardDead from a previous life must not close a fresh alive board at its open.
+    at.alive = false;
+    shell.openPanel('loadout');
+    frame();
+    shell.closeAll(true); // a pick/back while dead
+    const asked = locks.length;
+    at.alive = true;
+    at.swap = 4000;
+    shell.openPanel('loadout');
+    frame();
+    assert.equal(shell.getPanel(), 'loadout', 'a fresh alive board in its window stays');
+    at.swap = 0;
+    frame();
+    assert.equal(shell.getPanel(), null, 'and closes with its window');
+    assert.equal(locks.length, asked + 1, 'the window close asks once');
   });
 });
 

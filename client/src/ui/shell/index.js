@@ -142,6 +142,8 @@ export function createShell() {
   let deathSeen = false;
   /** The loadout board has been up in the live round's spawn swap window (latched at its open, then every frame): it closes with the window (syncSwapBoard). */
   let boardInWindow = false;
+  /** The board has been up while the local player was dead (observed state): its respawn closes it (syncSwapBoard). */
+  let boardDead = false;
   let blurOn = false;
   let returnFocus = null;
   let dismissedJoin = null;
@@ -354,6 +356,7 @@ export function createShell() {
     // slow one) shuts it before a frame samples it, and the board would stay up past the window.
     if (name === 'loadout' || name === 'buy') {
       boardInWindow = inMatch() && ctx.game?.getPhase?.() === PHASE.LIVE && (ctx.game?.getSpawnSwap?.() || 0) > 0;
+      boardDead = false;
     }
     if (!factoryOf(name)) return openWhenLoaded(name);
     let view = null;
@@ -468,10 +471,24 @@ export function createShell() {
   function syncSwapBoard() {
     if (!(stack.includes('loadout') || stack.includes('buy')) || !inMatch()) {
       boardInWindow = false;
+      boardDead = false;
       return;
     }
     const game = ctx.game;
     if (game?.getPhase?.() !== PHASE.LIVE) return;
+    // The respawn observed, not only heard: LOCAL_DIED/LOCAL_SPAWNED ride snapshots, and the net
+    // queue drops the oldest past 2 s of backlog (net/index.js), so the pair can be lost whole —
+    // deathSeen then never fires (or stays stale) and the board latches over a living player until
+    // the window ends, when the expiry close asks for the lock. Alive-after-dead behind the board
+    // closes it here on state every snapshot carries (spawnSwap.js carries the same guard).
+    const view = game.getLocalView?.();
+    if (view?.active && !view.alive) boardDead = true;
+    else if (view?.alive && boardDead) {
+      boardDead = false;
+      deathSeen = false;
+      if (closesOnSpawn(stack, { inMatch: inMatch(), afterDeath: true })) closeAll();
+      return;
+    }
     if ((game.getSpawnSwap?.() || 0) > 0) boardInWindow = true;
     else if (boardInWindow) {
       boardInWindow = false;
