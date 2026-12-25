@@ -620,12 +620,28 @@ try {
     // present .hud-death__loadout passed even if the card never rendered, because the key's '['
     // ::before and 0 border are unconditional CSS. Judge the ON card with the prompt branch up
     // (pointer locked here): on + prompt + key L + Loadout label, then the cap details.
-    const prompt = await E.waitForFunction(() => {
-      const card = document.querySelector('.hud-death.is-on .hud-death__loadout');
-      if (!card) return false;
-      const key = card.querySelector('.hud-key');
-      return { on: true, prompt: card.classList.contains('is-prompt'), text: card.textContent, key: key?.textContent ?? '', before: key ? getComputedStyle(key, '::before').content : '', border: key ? getComputedStyle(key).borderTopWidth : '' };
-    }, null, { timeout: waitMs(15000), polling: 100 }).then((h) => h.jsonValue(), () => null);
+    // The card's lifetime is the respawn countdown: a 15 s window (even scaled) starts at the
+    // damage and can expire before a starved frame ever paints the card (run 51791350596: prompt
+    // null though the damage landed). The wait polls the ON card to the countdown's own end —
+    // pollMs per frame until the card goes or the match clock runs out the respawn — and the
+    // check below still fails honestly if it truly never showed.
+    const prompt = await (async () => {
+      const deadline = Date.now() + waitMs(90000);
+      while (Date.now() < deadline) {
+        const hit = await E.waitForFunction(() => {
+          const card = document.querySelector('.hud-death.is-on .hud-death__loadout');
+          if (!card) return false;
+          const key = card.querySelector('.hud-key');
+          return { on: true, prompt: card.classList.contains('is-prompt'), text: card.textContent, key: key?.textContent ?? '', before: key ? getComputedStyle(key, '::before').content : '', border: key ? getComputedStyle(key).borderTopWidth : '' };
+        }, null, { timeout: Math.max(2000, Math.min(waitMs(15000), deadline - Date.now())), polling: 100 })
+          .then((h) => h.jsonValue(), () => null);
+        if (hit) return hit;
+        // Scoreboard still held by the click above? Release and re-wait (the board hides the card).
+        await E.keyboard.up('Tab').catch(() => {});
+        await sleep(200);
+      }
+      return null;
+    })();
     check('death card: the key prompt is [L] LOADOUT, no boxed cap', !!prompt && prompt.on === true && prompt.prompt === true && prompt.key === 'L' && /Loadout/.test(prompt.text) && prompt.before === '"["' && prompt.border === '0px', JSON.stringify(prompt));
     await shot(E, 'looks-death-prompt');
     await E.context().close();
