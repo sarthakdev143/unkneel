@@ -276,8 +276,11 @@
   visibility: hidden !important;
   transition: none !important;
 }
-/* A tap on its frame skips it (while the pointer is free): the frame takes the pointer, never the canvas behind. */
-.hud-kc.is-potm.is-on.is-playing {
+/* A tap on its frame skips it (while the pointer is free): the frame takes the pointer, never the canvas behind.
+   The regular killcam too (Tier 1.5): on touch there is no jump button while dead, so the frame is the skip —
+   scoped to touch so a desktop pointer during a regular killcam still reaches the chat under it. */
+.hud-kc.is-potm.is-on.is-playing,
+:root[data-input='touch'] .hud-kc.is-on.is-playing {
   pointer-events: auto;
 }
 

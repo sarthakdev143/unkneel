@@ -13,7 +13,7 @@ import './buy.css';
 import { EV } from '../../../../shared/events.js';
 import { PHASE } from '../../../../shared/constants.js';
 import { WEAPONS, EQUIPMENT } from '../../../../shared/weapons.js';
-import { BUY_SLOTS, CREDIT_CAP, itemsFor, purchase } from '../../../../shared/economy.js';
+import { BUY_SLOTS, CREDIT_CAP, SCRAP, itemsFor, purchase } from '../../../../shared/economy.js';
 import { h, setText, setClass } from './dom.js';
 import { dialog } from './frame.js';
 import { button } from './controls.js';
@@ -118,7 +118,7 @@ export function createBuyPanel(ctx, shell) {
   function sync() {
     const eco = economy();
     const buyable = inBuyPhase();
-    setText(creditsEl, eco ? `${formatXp(eco.credits)} Scrap` : '-- Scrap');
+    setText(creditsEl, eco ? `${formatXp(eco.credits)} ${SCRAP}` : `-- ${SCRAP}`);
     const streak = eco && eco.lossStreak > 0 ? `${eco.lossStreak} round${eco.lossStreak === 1 ? '' : 's'} lost in a row` : '';
     const capped = eco && eco.credits >= CREDIT_CAP ? 'at cap, excess lost' : '';
     setText(streakEl, [streak, capped].filter(Boolean).join(' \u00b7 '));
@@ -137,10 +137,10 @@ export function createBuyPanel(ctx, shell) {
         const buy = eco ? purchase(eco.credits, row.price, paid) : null;
         const cost = buy ? buy.cost : row.price;
         const can = !!buy && buy.ok;
-        setText(row.cost, mine ? 'CARRIED' : cost < 0 ? `+${formatXp(-cost)} Scrap` : `${formatXp(cost)} Scrap`);
+        setText(row.cost, mine ? 'CARRIED' : cost < 0 ? `+${formatXp(-cost)} ${SCRAP}` : `${formatXp(cost)} ${SCRAP}`);
         // The full price under the live line, except when that line already is the full price (empty
         // is hidden by CSS :empty).
-        setText(row.priceLine, mine || cost !== row.price ? `Full price ${formatXp(row.price)} Scrap` : '');
+        setText(row.priceLine, mine || cost !== row.price ? `Full price ${formatXp(row.price)} ${SCRAP}` : '');
         setClass(row.el, 'is-mine', mine);
         setClass(row.el, 'is-poor', !mine && !can);
         row.el.disabled = !eco || mine || !buyable || !can;

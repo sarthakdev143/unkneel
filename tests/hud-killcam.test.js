@@ -247,3 +247,24 @@ test('Play of the Match clip: filmed in the play phase, Save offered as it ends,
     if (prevMR === undefined) delete globalThis.MediaRecorder; else globalThis.MediaRecorder = prevMR;
   }
 });
+
+test('a tap on a regular killcam frame skips it (Tier 1.5: touch has no jump button while dead)', opts, async () => {
+  const { createKillcam } = await import('../client/src/ui/hud/killcam.js');
+  const util = await import('../client/src/ui/hud/util.js');
+  const dom = createFakeDom();
+  globalThis.document = dom.document;
+  const skips = [];
+  const ctx = {
+    events: { emit: (n) => skips.push(n) },
+    input: { isPointerLocked: () => false, getBindings: () => [] },
+  };
+  const root = util.h('div', 'hud-root');
+  const kc = createKillcam({ root, ctx }, { h: util.h, flag: util.flag, textCell: util.textCell, scaleCell: util.scaleCell, pulse: util.pulse, boundKey: util.boundKey });
+  const replay = { ...r(), kind: 'killcam', phase: 'play', shot: 0, shots: 1, progress: 0.4, held: false, scoped: false, hits: 0 };
+  kc.update({ device: 'touch', game: { getReplay: () => replay, getMatch: () => ({ mode: 'tdm' }), getViewSubject: () => null } });
+  const frame = dom.byClass(root, 'hud-kc');
+  assert.ok(frame.classList.contains('is-on'), 'the regular killcam frame is on');
+  assert.equal(frame.classList.contains('is-potm'), false, 'a regular killcam is not POTM (the frame class the CSS used to require)');
+  frame.fire('pointerdown');
+  assert.deepEqual(skips, ['ui:skipreplay'], 'the tap emits the skip a touch player can actually reach');
+});

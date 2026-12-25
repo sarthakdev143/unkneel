@@ -7,6 +7,7 @@
 import './vending.css';
 import { EV } from '../../../../shared/events.js';
 import { VENDING_CATALOG, VENDING_MACHINES } from '../../../../shared/constants.js';
+import { SCRAP } from '../../../../shared/economy.js';
 import { WEAPONS } from '../../../../shared/weapons.js';
 import { h, setText, setClass } from './dom.js';
 import { dialog } from './frame.js';
@@ -18,7 +19,7 @@ export const HINT_RANGE_M = 3.2;
 const CLOSE_RANGE_M = 4.0;
 
 export const REFUSAL_TEXT = Object.freeze({
-  funds: 'Not enough Scrap.',
+  funds: `Not enough ${SCRAP}.`,
   owned: 'Already owned.',
   busy: 'Hands busy — finish that first.',
   range: 'Too far from the machine.',
@@ -152,12 +153,12 @@ export function createVendingPanel(ctx, shell) {
     }
     const row = localRow();
     const scrap = row ? row.scrap : 0;
-    setText(balanceEl, `${formatXp(scrap)} Scrap`);
+    setText(balanceEl, `${formatXp(scrap)} ${SCRAP}`);
     const perks = (st.perks || 0) | (row?.perks || 0);
     for (const { el, costEl, item } of rows.values()) {
       const owned = itemOwned(item, perks, st.weapons);
       const locked = item.id === 'tactical_nuke' && grave.waveInfo?.nukeAt > 0;
-      setText(costEl, owned ? 'OWNED' : locked ? 'INBOUND' : `${formatXp(item.cost)} Scrap`);
+      setText(costEl, owned ? 'OWNED' : locked ? 'INBOUND' : `${formatXp(item.cost)} ${SCRAP}`);
       setClass(el, 'is-mine', owned);
       el.disabled = pending || owned || locked || scrap < item.cost;
     }

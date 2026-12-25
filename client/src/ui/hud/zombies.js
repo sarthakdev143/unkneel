@@ -6,6 +6,7 @@
 import './hudZombies.css';
 import { PERK_BIT, VENDING_MACHINES, MAX_PLAYERS, ZOMBIE_CUES } from '../../../../shared/constants.js';
 import { EV } from '../../../../shared/events.js';
+import { SCRAP } from '../../../../shared/economy.js';
 import { h, svg, textCell, flag, boundKey } from './util.js';
 import { formatXp } from '../num.js';
 
@@ -49,7 +50,7 @@ export function zombiesPlate(state, localId, localPos) {
   };
 }
 
-const ZOMBIE_COLUMNS = Object.freeze(['Kills', 'Heads', 'Revives', 'Scrap', 'Ping']);
+const ZOMBIE_COLUMNS = Object.freeze(['Kills', 'Heads', 'Revives', SCRAP, 'Ping']);
 
 /**
  * The scoreboard's Graveyard branch (M14), kept in this lazy chunk so PvP never pays for it:
@@ -97,7 +98,7 @@ export function createZombies(hud) {
   const scrapRow = h('div', 'hud-zombies__scrap', el);
   const scrapEl = h('span', 'hud-zombies__scrap-value', scrapRow);
   const setScrap = textCell(scrapEl);
-  h('span', 'hud-zombies__scrap-label', scrapRow, ' Scrap');
+  h('span', 'hud-zombies__scrap-label', scrapRow, ` ${SCRAP}`);
   const bossEl = h('div', 'hud-zombies__boss', el);
   const setBoss = textCell(bossEl);
   // Captions for the major cues (M15 review): the dead have no recorded voices yet, so

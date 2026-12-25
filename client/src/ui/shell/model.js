@@ -8,6 +8,7 @@ import { causeName } from '../../../../shared/weapons.js';
 import { sanitizeName } from '../../../../shared/protocol.js';
 import { sanitizeLoadout, loadoutsEqual, LOADOUT_SLOT_DEFAULTS } from '../../../../shared/loadouts.js';
 import { errorText } from '../../../../shared/errorText.js';
+import { SCRAP } from '../../../../shared/economy.js';
 import { goalLine, scoreUnit } from '../modeGoal.js';
 import { formatXp } from '../num.js';
 
@@ -259,9 +260,9 @@ export function modeTagline(mode) {
 
 /** What the mode asks of the player, for the loading screen. @param {'tdm'|'ffa'|'bomb'|'sitehold'} mode */
 export function modeBrief(mode) {
-  if (mode === 'zombies') return 'One to four survivors, no bots, one sealed cemetery, and whatever rises out of the ground. Each wave scales to the party; spend your Scrap at the vending machines on guns and perks. Solo is the hardest version: the full wave falls on one survivor, who gets one free rise each wave.';
+  if (mode === 'zombies') return `One to four survivors, no bots, one sealed cemetery, and whatever rises out of the ground. Each wave scales to the party; spend your ${SCRAP} at the vending machines on guns and perks. Solo is the hardest version: the full wave falls on one survivor, who gets one free rise each wave.`;
   if (mode === 'ffa') return `Every operator for themselves, twelve of you. The kills decide it: the first to ${DEFAULT_SCORE_LIMIT.ffa} kills takes the match.`;
-  if (mode === 'bomb') return `${VERSUS}, five a side, in rounds. The attackers carry the bomb to the site and plant it; the defenders keep the site and defuse it. The Scrap you earn buys the kit you carry into the next round.`;
+  if (mode === 'bomb') return `${VERSUS}, five a side, in rounds. The attackers carry the bomb to the site and plant it; the defenders keep the site and defuse it. The ${SCRAP} you earn buys the kit you carry into the next round.`;
   if (mode === 'sitehold') return `${VERSUS}, five a side, fighting over a hill that rotates — a minute on each of the map's hardpoints, the next called ten seconds out. The side that holds the active hill scores a point a second, and the first to ${DEFAULT_SCORE_LIMIT.sitehold} points takes the match.`;
   return `${VERSUS}, six a side. The kills decide it: the first side to ${DEFAULT_SCORE_LIMIT.tdm} kills takes the match.`;
 }

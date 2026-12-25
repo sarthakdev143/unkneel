@@ -6,6 +6,10 @@
 import { PRIMARY_IDS, SECONDARY_IDS, TACTICAL_IDS } from './weapons.js';
 import { MODE } from './constants.js';
 
+/** The one name the currency carries everywhere it is shown (Tier 0.5): every balance, cost and
+ *  price line reads the number with this after it, so the name can never drift between panels.
+ *  One constant, never free text: the varying strings are the numbers, not the word. */
+export const SCRAP = 'Scrap';
 /** The credits a player starts a match with. */
 export const START_CREDITS = 800;
 /** The credits a kill scored in a round is worth. */
