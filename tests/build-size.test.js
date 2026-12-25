@@ -21,6 +21,7 @@ import { gzipSync } from 'node:zlib';
 import { dirname, isAbsolute, join, relative, resolve } from 'node:path';
 import { fileURLToPath } from 'node:url';
 import { loadScanSoldier, clearScanSoldier } from '../client/src/models/character/scanSoldier.js';
+import { collectPrecompressible } from '../server/precompress.js';
 import { FLYOVERS, FLYOVER_MAX_BYTES } from '../client/src/ui/shell/livingPlate.js';
 import { SAMPLE_FILES } from '../client/src/audio/sampleFiles.js';
 import { SLOTS as MUSIC_SLOTS } from '../tools/music/sources.mjs';
@@ -279,7 +280,11 @@ test('portal budgets (CrazyGames, docs/PORTALS.md): the build is within 1,500 fi
   const files = await walk(DIST);
   let buildBytes = 0;
   for (const f of files) buildBytes += (await stat(join(DIST, f))).size;
-  assert.ok(files.length <= PORTAL_MAX_FILES, `the build has ${files.length} files; portal cap is ${PORTAL_MAX_FILES}`);
+  // This build skips precompress (CPU), but the shipped build mints .br siblings the cap
+  // counts too: predict them with the writer's own eligibility (collectPrecompressible)
+  // and assert the shipped total, not just this tree's.
+  const siblings = (await collectPrecompressible(DIST)).length;
+  assert.ok(files.length + siblings <= PORTAL_MAX_FILES, `the shipped build would have ${files.length} files + ${siblings} predicted .br siblings = ${files.length + siblings}; portal cap is ${PORTAL_MAX_FILES}`);
   assert.ok(buildBytes <= PORTAL_MAX_BUILD_BYTES, `the build is ${buildBytes} bytes; portal cap is ${PORTAL_MAX_BUILD_BYTES} (250 MB)`);
   const initial = await reachable(DIST, { firstLoad: true });
   let initialBytes = 0;

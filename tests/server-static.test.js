@@ -619,7 +619,7 @@ test('writePrecompressed writes a q11 brotli sibling (never .gz) next to compres
   const { writePrecompressed } = await import('../server/precompress.js');
   const root = await mkdtemp(join(tmpdir(), 'unkneel-pre-'));
   try {
-    const payload = Buffer.concat([variedPayload(), variedPayload(), variedPayload(), variedPayload(), variedPayload(), variedPayload(), variedPayload(), variedPayload()]); // over the 32 KiB sibling floor
+    const payload = Buffer.concat(Array.from({ length: 40 }, variedPayload)); // over the 192 KiB sibling floor (raised 2026-12-26)
     await mkdir(join(root, 'assets'), { recursive: true });
     await mkdir(join(root, 'models'), { recursive: true });
     await writeFile(join(root, 'assets', 'app.js'), payload);
@@ -627,7 +627,7 @@ test('writePrecompressed writes a q11 brotli sibling (never .gz) next to compres
     await writeFile(join(root, 'index.html'), '<!doctype html><title>x</title>');
     await writeFile(join(root, 'site.webmanifest'), '{"name":"x"}');
     await writeFile(join(root, 'assets', 'tiny.js'), 'export const n = 1;\n');
-    // The build-time sibling floor is 32 KiB (docs/CONTRACT.md, server/precompress.js):
+    // The build-time sibling floor is 192 KiB (docs/CONTRACT.md, server/precompress.js):
     // a file at the server's 1 KiB on-the-fly serving floor still gets no sibling.
     await writeFile(join(root, 'assets', 'mid.js'), payload.subarray(0, 1024));
     await writeFile(join(root, 'already.js.br'), Buffer.from('leave me'));
@@ -644,7 +644,7 @@ test('writePrecompressed writes a q11 brotli sibling (never .gz) next to compres
     await assert.rejects(fs.stat(join(root, 'index.html.br')));
     await assert.rejects(fs.stat(join(root, 'site.webmanifest.gz')));
     await assert.rejects(fs.stat(join(root, 'assets', 'tiny.js.br')));
-    await assert.rejects(fs.stat(join(root, 'assets', 'mid.js.br')), 'a 1 KiB file is below the 32 KiB sibling floor');
+    await assert.rejects(fs.stat(join(root, 'assets', 'mid.js.br')), 'a 1 KiB file is below the 192 KiB sibling floor');
     assert.equal((await fs.readFile(join(root, 'already.js.br'))).toString(), 'leave me');
     await assert.rejects(fs.stat(join(root, 'assets', 'world-x-mesh.bin.br')));
     await assert.rejects(fs.stat(join(root, 'assets', 'world-x-mesh.bin.gz')));

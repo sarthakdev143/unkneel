@@ -15,12 +15,16 @@ import { COMPRESSIBLE_EXTENSIONS, COMPRESS_MAX_BYTES } from './static.js';
 const brotliAsync = promisify(brotliCompress);
 
 /**
- * Build-time siblings only from 32 KiB up (the portal dist file budget: every .br/.gz counts
- * toward CrazyGames' 1,500-file cap, and the 2026-12-23 audio additions pushed the build past
- * it): smaller files are compressed on the fly by the static server instead, at no measurable
- * cost for a few KiB. The serving threshold itself (COMPRESS_MIN_BYTES) is unchanged.
+ * Build-time siblings only from 192 KiB up (the portal dist file budget: every .br counts
+ * toward CrazyGames' 1,500-file cap). Raised from 32 KiB on 2026-12-26 with measurement: the
+ * 32 KiB floor minted 21 siblings over a 1,498-file base (1,519 shipped vs the cap), while
+ * the build-size test — which skips precompress for CPU reasons — stayed green. At 192 KiB
+ * only the largest chunks (three.js, world) keep q11 siblings; everything else is compressed
+ * on the fly by the static server (brotli q5, cached in memory), at no measurable cost. The
+ * build-size portal test now counts predicted siblings honestly (collectPrecompressible).
+ * The serving threshold itself (COMPRESS_MIN_BYTES) is unchanged.
  */
-const PRECOMPRESS_MIN_BYTES = 32768;
+const PRECOMPRESS_MIN_BYTES = 192 * 1024;
 
 const SKIP = new Set(['index.html', 'site.webmanifest']);
 
@@ -66,6 +70,18 @@ async function compressOne(file) {
   const br = await brotliAsync(raw, { params: { [zlib.BROTLI_PARAM_QUALITY]: 11, [zlib.BROTLI_PARAM_SIZE_HINT]: raw.length } });
   await writeFile(`${file}.br`, br);
   return 1;
+}
+
+/**
+ * Eligible files under `dir` without writing anything (the build-size portal test counts
+ * predicted siblings this way, since its own build skips precompress). Same rules as the
+ * writer; note collect() does not peek at gzip magic, so a gzip-stream .bin over the floor
+ * is counted here but skipped by compressOne — conservative by ≤ the world assets.
+ * @param {string} dir
+ * @returns {Promise<string[]>}
+ */
+export async function collectPrecompressible(dir) {
+  return collect(dir, []);
 }
 
 /**
