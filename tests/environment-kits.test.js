@@ -16,13 +16,14 @@ import { loadKitPack } from '../client/src/world/kits/pack.js';
 import { createPropRegistry } from '../client/src/world/propRegistry.js';
 import { kitsOf, kitLodFor } from '../client/src/world/index.js';
 import { LICENSES } from '../client/src/ui/shell/licenses.js';
+import { bytesAt, textAt } from './support/cssCascade.js';
 
 const ROOT = fileURLToPath(new URL('..', import.meta.url));
 const KITS_DIR = new URL('../tools/assets/kit/kits/', import.meta.url);
 const KITS = readdirSync(KITS_DIR).filter((f) => /^[a-z]+\.json$/.test(f)).map((f) => f.slice(0, -5));
 const lockOf = (kit) => JSON.parse(readFileSync(new URL(`${kit}.lock.json`, KITS_DIR), 'utf8'));
 const manifestOf = (kit) => JSON.parse(readFileSync(new URL(`${kit}.json`, KITS_DIR), 'utf8'));
-const geoOf = (kit, lod) => decodeKitGeo(new Uint8Array(gunzipSync(readFileSync(`${ROOT}client/src/world/kits/${kit}/${kit}-geo${lod}.gzbin`))));
+const geoOf = (kit, lod) => decodeKitGeo(new Uint8Array(gunzipSync(bytesAt(`${ROOT}client/src/world/kits/${kit}/${kit}-geo${lod}.gzbin`))));
 /** A prop's LOD 0 may not exceed this many triangles (the maps brief: 1.5-6k a prop); LOD 1 is about 40 % of it (a stack of many small parts stops the simplifier near half). */
 const LOD0_MAX = 6000;
 const FIT = 0.03;
@@ -70,7 +71,7 @@ for (const kit of KITS) {
     const sources = new Set();
     for (const p of manifest.props) for (const part of p.parts || [{ source: p.source }]) sources.add(part.source);
     for (const s of manifest.surfaces || []) sources.add(s.source);
-    const licence = readFileSync(`${ROOT}client/src/world/kits/${kit}/LICENSE-CC0.txt`, 'utf8');
+    const licence = textAt(`${ROOT}client/src/world/kits/${kit}/LICENSE-CC0.txt`);
     assert.match(licence, /"Our assets are all licensed as CC0, which is effectively Public Domain/);
     assert.match(licence, /CC0 1\.0 Universal/);
     for (const id of sources) {

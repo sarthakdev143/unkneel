@@ -5,7 +5,8 @@
 // stand-in when the files cannot load.
 import test from 'node:test';
 import assert from 'node:assert/strict';
-import { existsSync, readFileSync } from 'node:fs';
+import { existsSync } from 'node:fs';
+import { textAt } from './support/cssCascade.js';
 import { fileURLToPath } from 'node:url';
 import { SURFACES, SURFACE_IDS } from '../shared/materials.js';
 import { createEventBus } from '../shared/events.js';
@@ -103,7 +104,7 @@ test('photo surfaces: Node has no decoder, so the surfaces generate their stand-
 });
 
 test('photo surfaces: the licence of the sets ships (the Cordon kit licence names each one)', () => {
-  const text = readFileSync(new URL('../client/src/world/kits/cordon/LICENSE-CC0.txt', import.meta.url), 'utf8');
+  const text = textAt(new URL('../client/src/world/kits/cordon/LICENSE-CC0.txt', import.meta.url));
   for (const src of ['brick_wall_006', 'asphalt_02', 'concrete_pavement', 'concrete_wall_008']) assert.ok(text.includes(`(${src})`), src);
 });
 

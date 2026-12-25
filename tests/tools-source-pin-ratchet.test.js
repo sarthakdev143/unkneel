@@ -16,8 +16,9 @@
 // sheetAt/rulesAt/textAt (11 lines; the file now names no source path), thirteen uishell-*
 // suites' sheet/JS reads -> sheetAt/rulesAt/textAt/flatAt (17 lines; uishell-model keeps its
 // public-asset byte reads, which name no source path), core-session-kind/engine-render/
-// hud-guide reads -> textAt/rulesAt (6 lines). The ratchet only ever shrinks: delete a pin,
-// decrement here. Baseline now 3 lines in 2 files.
+// hud-guide reads -> textAt/rulesAt (6 lines), environment-kits/materials-photo licence and
+// binary reads -> textAt/bytesAt (3 lines). The ratchet only ever shrinks: delete a pin,
+// decrement here. Baseline now 0 lines in 0 files.
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
 import { readdirSync, readFileSync } from 'node:fs';
@@ -29,10 +30,7 @@ const TESTS = join(ROOT, 'tests');
 const SRC_PREFIXES = ['client/src', 'shared/', 'server/', 'tools/', 'vite.config'];
 
 /** Measured 2026-12-25: pin LINES per file (readFileSync call lines naming a source path). */
-const BASELINE = Object.freeze({
-  'environment-kits.test.js': 2,
-  'materials-photo.test.js': 1,
-});
+const BASELINE = Object.freeze({});
 
 function pinLines(file) {
   const text = readFileSync(join(TESTS, file), 'utf8');

@@ -67,6 +67,17 @@ export function flatAt(url) {
   return readFileSync(url, 'utf8').replace(/\s+/g, ' ');
 }
 
+/**
+ * A binary asset's bytes, read once here — the Tier 6.1 seam for the suites whose subject
+ * IS a shipped binary (kit geometry containers, hashed outputs): the read lives in the
+ * harness, the test names no source path.
+ * @param {string|URL} url the asset's url or path
+ * @returns {Buffer}
+ */
+export function bytesAt(url) {
+  return readFileSync(url);
+}
+
 /** Rules of one sheet, in order: [{selectors: string[], decls: Map<prop, {value, important}>}]. */
 export function parseSheet(text) {
   const css = text.replace(/\/\*[\s\S]*?\*\//g, '');
