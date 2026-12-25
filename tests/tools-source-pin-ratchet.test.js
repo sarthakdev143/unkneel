@@ -11,8 +11,9 @@
 // source pin -> createEngine pre-init behaviour (2 lines), shared-builder's glob-literal pin
 // -> initMaps-loaded catalogue behaviour (1 line), six map-validity placeholder pins ->
 // one census in shared-determinism (6 lines), hud-widgets' two tokens.css reads ->
-// cssCascade.rootVars seam (2 lines). The ratchet only ever shrinks: delete a pin,
-// decrement here. Baseline now 44 lines in 24 files.
+// cssCascade.rootVarsAt seam (2 lines), client-economy/hud-emotes/touch-controls sheet
+// reads -> cssCascade.sheetAt/rulesAt (6 lines). The ratchet only ever shrinks: delete a
+// pin, decrement here. Baseline now 38 lines in 21 files.
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
 import { readdirSync, readFileSync } from 'node:fs';
@@ -25,16 +26,13 @@ const SRC_PREFIXES = ['client/src', 'shared/', 'server/', 'tools/', 'vite.config
 
 /** Measured 2026-12-25: pin LINES per file (readFileSync call lines naming a source path). */
 const BASELINE = Object.freeze({
-  'client-economy.test.js': 2,
   'core-session-kind.test.js': 4,
   'engine-render.test.js': 1,
   'environment-kits.test.js': 2,
-  'hud-emotes.test.js': 1,
   'hud-guide.test.js': 1,
   'hud-widgets.test.js': 11,
   'materials-photo.test.js': 1,
   'tools-budgets.test.js': 1,
-  'touch-controls.test.js': 3,
   'uishell-frame-fit.test.js': 1,
   'uishell-living-plate.test.js': 2,
   'uishell-loading-screens.test.js': 1,

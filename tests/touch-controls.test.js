@@ -1,6 +1,7 @@
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
 import { readFileSync } from 'node:fs';
+import { sheetAt, rulesAt } from './support/cssCascade.js';
 import { createFakeDom } from './support/fakeDom.js';
 import { createTouchControls } from '../client/src/input/touchControls.js';
 import { createInput } from '../client/src/core/input.js';
@@ -9,8 +10,8 @@ import { BUTTON } from '../shared/constants.js';
 import { hudScaleFor, HUD_TOUCH_MIN_SCALE } from '../shared/hudSize.js';
 import { parseSheet, computed } from './support/cssCascade.js';
 
-const touchCss = readFileSync(new URL('../client/src/ui/hud/hudTouch.css', import.meta.url), 'utf8');
-const mobileCss = readFileSync(new URL('../client/src/ui/shell/mobile.css', import.meta.url), 'utf8');
+const touchCss = sheetAt(new URL('../client/src/ui/hud/hudTouch.css', import.meta.url));
+const mobileCss = sheetAt(new URL('../client/src/ui/shell/mobile.css', import.meta.url));
 
 // Declaration pins that a built element's cascaded value can judge are driven through the harness
 // element + cssCascade (the DS339 hud-widgets / DS344 living-plate pattern): the element must stand
@@ -21,7 +22,7 @@ const mobileCss = readFileSync(new URL('../client/src/ui/shell/mobile.css', impo
 /** Parsed base rules of hudTouch.css (@media blocks left out, as the helper documents). */
 const touchRules = parseSheet(touchCss);
 /** hudVitals.css then hudTouch.css, the load order hud/index.js imports them in (the weapon panel's override). */
-const weaponRules = [...parseSheet(readFileSync(new URL('../client/src/ui/hud/hudVitals.css', import.meta.url), 'utf8')), ...touchRules];
+const weaponRules = [...rulesAt(new URL('../client/src/ui/hud/hudVitals.css', import.meta.url)), ...touchRules];
 
 /** Ancestor chain (hud root first) of a fake-DOM node, as cssCascade nodes. */
 function chainOf(el) {

@@ -13,7 +13,7 @@ import { WEAPONS } from '../shared/weapons.js';
 import { statNumbers } from '../client/src/ui/shell/arsenalModel.js';
 import { installDom, textOf } from './support/v3dom.js';
 import { emOf } from './support/archivo.js';
-import { parseSheet, computed } from './support/cssCascade.js';
+import { parseSheet, computed, sheetAt, rulesAt } from './support/cssCascade.js';
 
 const { createBuyPanel } = canStubCss ? await import('../client/src/ui/shell/panelBuy.js') : { createBuyPanel: null };
 
@@ -289,7 +289,7 @@ test('the balance the player starts with is the one the board shows first', { sk
 // parseSheet skips @-blocks), and the :root design tokens (the helper has no :root to read them
 // on, and a var() value is never resolved — so the token numbers stay sheet reads). The card
 // arithmetic itself is a text-layout measurement either way.
-const sheet = (path) => readFileSync(new URL(path, import.meta.url), 'utf8').replace(/\/\*[\s\S]*?\*\//g, '');
+const sheet = (path) => sheetAt(new URL(path, import.meta.url));
 /** The declarations of the first rule for a selector, as a Map. */
 function ruleDecls(css, selector) {
   const at = css.indexOf(`${selector} {`);
@@ -306,10 +306,8 @@ function mediaDecls(css, query, selector) {
 }
 const uUnit = (v) => Number(/calc\((\d+) \* var\(--u\)\)/.exec(v)[1]);
 const uUnits = (v) => [...v.matchAll(/calc\((\d+) \* var\(--u\)\)/g)].map((m) => Number(m[1]));
-const buyText = readFileSync(new URL('../client/src/ui/shell/buy.css', import.meta.url), 'utf8');
-const shellText = readFileSync(new URL('../client/src/ui/shell/shell.css', import.meta.url), 'utf8');
 /** The sheets in load order: panelBuy imports buy.css; the shell frame brings shell.css. */
-const BUY_RULES = [...parseSheet(buyText), ...parseSheet(shellText)];
+const BUY_RULES = [...rulesAt(new URL('../client/src/ui/shell/buy.css', import.meta.url)), ...rulesAt(new URL('../client/src/ui/shell/shell.css', import.meta.url))];
 /** Ancestor chain (the modal first) of a harness element, as cssCascade nodes (data-* attrs included). */
 function chainOf(el) {
   const chain = [];

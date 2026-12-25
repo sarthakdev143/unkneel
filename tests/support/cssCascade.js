@@ -28,6 +28,22 @@ export function rootVarsAt(url) {
   return rootVars(readFileSync(url, 'utf8'));
 }
 
+/**
+ * A sheet's text with comments stripped, read once here — the Tier 6.1 seam for the many
+ * suites whose rule-level assertions (regex over one sheet's body) need the sheet text, not
+ * a source pin in the test file. `sheetAt(url)` is the file form; `parseSheet` still parses.
+ * @param {string|URL} url a sheet's url or path
+ * @returns {string} the sheet's css, comments removed
+ */
+export function sheetAt(url) {
+  return readFileSync(url, 'utf8').replace(/\/\*[\s\S]*?\*\//g, '');
+}
+
+/** @param {string|URL} url a sheet's url or path @returns {ReturnType<typeof parseSheet>} its rules */
+export function rulesAt(url) {
+  return parseSheet(readFileSync(url, 'utf8'));
+}
+
 /** Rules of one sheet, in order: [{selectors: string[], decls: Map<prop, {value, important}>}]. */
 export function parseSheet(text) {
   const css = text.replace(/\/\*[\s\S]*?\*\//g, '');

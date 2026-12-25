@@ -8,7 +8,8 @@
 import { canStubCss } from './support/cssStub.js';
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
-import { existsSync, readFileSync } from 'node:fs';
+import { existsSync } from 'node:fs';
+import { sheetAt } from './support/cssCascade.js';
 import { createEventBus } from '../shared/events.js';
 import { createFakeDom } from './support/fakeDom.js';
 import { createPlainMockGame } from './support/plainMockGame.js';
@@ -20,7 +21,7 @@ const { createHud } = canStubCss ? await import('../client/src/ui/hud/index.js')
 test('the dead Quick Emote Wheel is gone: no files or CSS rules', () => {
   assert.equal(existsSync(new URL('../client/src/ui/hud/emoteWheel.js', import.meta.url)), false, 'emoteWheel.js deleted');
   assert.equal(existsSync(new URL('../client/src/ui/hud/hudEmote.css', import.meta.url)), false, 'hudEmote.css deleted');
-  const mobile = readFileSync(new URL('../client/src/ui/shell/mobile.css', import.meta.url), 'utf8');
+  const mobile = sheetAt(new URL('../client/src/ui/shell/mobile.css', import.meta.url));
   assert.doesNotMatch(mobile, /hud-emote/, 'no dead touch-target rule');
 });
 
