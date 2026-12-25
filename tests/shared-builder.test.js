@@ -336,7 +336,7 @@ test('room() and building(): shells, slabs, holes and floor heights', () => {
     }
   }
   const wallVol = roomWalls.reduce((a, s) => a + volume(s), 0);
-  near(wallVol, (2 * 4 + 2 * (5 - 0.4)) * 0.2 * 2.8 - 1 * 2.1 * 0.2 - 1.2 * 1.1 * 0.2, 1e-6);
+  near(wallVol, (2 * 4 + 2 * (5 - 0.4)) * 0.2 * 2.8 - 1 * 2.1 * 0.2 - 1.2 * 1.2 * 0.2, 1e-6);
   const west = map.openings.find((o) => o.axis === 'z' && Math.abs(o.x - -5.9) < 1e-6);
   near(west.z, -6 + 2.5, 1e-6);
   assert.ok(map.solids.some((s) => s.kind === 'floor' && s.surface === 'tile' && Math.abs(s.max[1] - 0.08) < 1e-9));

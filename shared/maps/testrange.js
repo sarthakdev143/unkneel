@@ -57,10 +57,12 @@ export function build() {
     stairHole: { min: [9.5, -12.75], max: [13.9, -11.1] },
     openings: [
       {
-        // Ground-floor windows are firing slits: a 1.0 m sill under a 2.1 m head (1.1 m clear) is
-        // tighter than the 1.2 m crouch hull, so nobody exits through them; left unclipped on purpose.
-        s: [{ at: 2.0, width: 1.2 }, { at: 6.5, width: 1.6, sill: 1.0 }],
-        w: [{ at: 2.0, width: 1.2, sill: 1.0 }, { at: 5.5, width: 1.2 }],
+        // Ground-floor windows are firing slits: explicit sill+head keep them 1.1 m clear —
+        // tighter than the 1.2 m crouch hull, so nobody exits through them; left unclipped on
+        // purpose. (The builder default is now crouch-clear, sill + HULL_CROUCH; these two
+        // openings opt out explicitly so the slits stay slits.)
+        s: [{ at: 2.0, width: 1.2 }, { at: 6.5, width: 1.6, sill: 1.0, head: 2.1 }],
+        w: [{ at: 2.0, width: 1.2, sill: 1.0, head: 2.1 }, { at: 5.5, width: 1.2 }],
       },
       {
         s: [{ at: 2.5, width: 1.6, sill: 0.9, clip: true }, { at: 7.0, width: 1.6, sill: 0.9, clip: true }],
@@ -101,8 +103,9 @@ export function build() {
   // jump gets onto them (tests/shared-reach).
   b.wall([-14, 4], [-8, 4], { height: 2.7, topClip: 1.0, thickness: 0.1, surface: 'wood_planks' }); // every weapon passes
   b.wall([-14, 8], [-8, 8], { height: 2.7, topClip: 1.0, thickness: 0.05, surface: 'metal_corrugated' }); // sheet metal
-  // Firing slit, not an exit: 1.0 m sill under the default 2.1 m head is tighter than the 1.2 m crouch hull, left unclipped on purpose.
-  b.wall([-14, 12], [-8, 12], { height: 2.7, topClip: 1.0, thickness: 0.2, surface: 'plaster', tint: 1, openings: [{ at: 3, width: 1.4, sill: 1.0 }] });
+  // Firing slit, not an exit: explicit 2.1 m head keeps it 1.1 m clear — tighter than the 1.2 m
+  // crouch hull (the builder default is now crouch-clear; this opening opts out), left unclipped.
+  b.wall([-14, 12], [-8, 12], { height: 2.7, topClip: 1.0, thickness: 0.2, surface: 'plaster', tint: 1, openings: [{ at: 3, width: 1.4, sill: 1.0, head: 2.1 }] });
   b.wall([-6, 10], [-1, 10], { height: 2.7, topClip: 1.0, thickness: 0.4, surface: 'concrete' }); // nothing passes
 
   // ---- central cover ---------------------------------------------------------
