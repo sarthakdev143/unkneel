@@ -4,11 +4,13 @@
 // descendant and child combinators. A rule that needs a state the test cannot have (:hover, :focus,
 // :root[data-input=...], a pseudo-element) never matches; @media blocks are left out (the desktop
 // view). Not a test file: tests/*.test.js import it.
+import { readFileSync } from 'node:fs';
 
 /**
  * The `:root` custom properties of a sheet (design tokens), as their raw values — the cascade
  * never matches `:root` rules, so a test that needs a token's value (a contrast ratio, a size)
  * reads it here instead of re-reading the file. Later declarations win, as in CSS.
+ * `rootVarsAt(url)` is the file form (the Tier 6.1 seam: tests call this, not readFileSync).
  * @param {string} text the sheet's css
  * @returns {Map<string, string>}
  */
@@ -19,6 +21,11 @@ export function rootVars(text) {
     for (const [prop, d] of rule.decls) if (prop.startsWith('--')) out.set(prop, d.value);
   }
   return out;
+}
+
+/** @param {string|URL} url a sheet's url or path @returns {Map<string, string>} its :root vars */
+export function rootVarsAt(url) {
+  return rootVars(readFileSync(url, 'utf8'));
 }
 
 /** Rules of one sheet, in order: [{selectors: string[], decls: Map<prop, {value, important}>}]. */

@@ -24,7 +24,7 @@ import { hudSizeScale, HUD_TOUCH_MIN_SCALE } from '../shared/hudSize.js';
 import { CONTROLS_LIVE_MS } from '../client/src/ui/hud/controlsCard.js';
 import { PING_HIGH, PING_BAD, PING_SHOW_MS, PING_CLEAR_MS } from '../client/src/ui/hud/netstat.js';
 import { createSessionKind } from '../client/src/core/sessionKind.js';
-import { parseSheet, computed, rootVars } from './support/cssCascade.js';
+import { parseSheet, computed, rootVarsAt } from './support/cssCascade.js';
 
 // Declaration pins that a real element's cascaded value can judge are driven through the harness
 // element + cssCascade (the uishell-loading-screens pattern): the element must be built, in the
@@ -2709,7 +2709,7 @@ test('the weapon corner reads over any world (firstrun-2, polish 7): its lines s
   assert.ok(quiet, 'the quiet words on the chips (AUTO, "/ 120", the idle cards, the keys) are one rule');
   assert.match(quiet.body, /color:\s*var\(--hud-text-2\)/, 'in the second ink, never the third');
   assert.ok(quiet.at > sheet.indexOf('.hud-weapon__card {'), 'after the rules it overrides');
-  const tokens = rootVars(readFileSync(new URL('../shared/ui/tokens.css', import.meta.url), 'utf8'));
+  const tokens = rootVarsAt(new URL('../shared/ui/tokens.css', import.meta.url));
   const ink2 = /rgba\(([^)]+)\)/.exec(tokens.get('--bl-color-text-2'))[1].split(',').map(Number);
   const lin = (v) => ((v /= 255) <= 0.04045 ? v / 12.92 : ((v + 0.055) / 1.055) ** 2.4);
   const lum = (p) => 0.2126 * lin(p[0]) + 0.7152 * lin(p[1]) + 0.0722 * lin(p[2]);
@@ -3708,7 +3708,7 @@ test('top centre: the status line never reaches the compass bearing, at any HUD 
     return Number(m[1]);
   };
   const root = hudRule('hud.css', '.hud-root');
-  const tokens = rootVars(readFileSync(new URL('../shared/ui/tokens.css', import.meta.url), 'utf8'));
+  const tokens = rootVarsAt(new URL('../shared/ui/tokens.css', import.meta.url));
   const size = (v) => Number(root.match(new RegExp(`${v.slice(4, -1)}:\\s*calc\\(var\\(--hud-px\\) \\* (\\d+)\\)`))[1]);
   const lead = (v) => Number(tokens.get(v));
   const box = (sheet, sel) => {
