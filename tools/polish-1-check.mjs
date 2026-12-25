@@ -373,12 +373,18 @@ try {
         }, null, { timeout: deadline - Date.now(), polling: 100 }).then((h) => h.jsonValue(), () => NaN);
       }
       if (!(first > 1)) continue;
-      // The countdown repaints a frame after its second: wait for a smaller one (a fixed dwell has none to show).
-      if (deadline - Date.now() > 0) await B.waitForFunction((n) => {
-        const m = /in (\d+) s/.exec(document.querySelector('.sh-idle.is-on .sh-idle__text')?.textContent || '');
-        return !!m && Number(m[1]) < n && Number(m[1]) >= 1;
-      }, first, { timeout: deadline - Date.now(), polling: 100 }).catch(() => {});
-      later = await readIdleText();
+      // The countdown repaints a frame after its second: wait for a smaller one (a fixed dwell
+      // has none to show), captured IN the same poll that saw it (D3): the old separate
+      // readIdleText() round-trip could land past the floor/kick and read '' — a false
+      // "countdown stopped" on a ticking warning. The poll returns the smaller second itself.
+      if (deadline - Date.now() > 0) {
+        const smaller = await B.waitForFunction((n) => {
+          const m = /in (\d+) s/.exec(document.querySelector('.sh-idle.is-on .sh-idle__text')?.textContent || '');
+          return m && Number(m[1]) < n && Number(m[1]) >= 1 ? Number(m[1]) : false;
+        }, first, { timeout: deadline - Date.now(), polling: 100 }).then((h) => h.jsonValue(), () => NaN);
+        if (Number.isFinite(smaller)) later = `in ${smaller} s`;
+      }
+      if (!later) later = await readIdleText();
     }
     check('the countdown runs', secs(later) < first && secs(later) >= 1, `${first} s, then ${secs(later)} s`);
     // Back to the match and a key: the warning goes, the server's clock with it. The harness's own
