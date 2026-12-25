@@ -113,7 +113,7 @@ test('without a worker, or when it fails, fx paints the sheets itself (in slices
   }
 });
 
-test('a sheet worker that never answers holds the boot at most SHEET_WORKER_MS (4 s at most), then fx paints the sheets itself', async () => {
+test('a sheet worker that never answers holds the boot at most SHEET_WORKER_MS (4 s at most), then fx paints the sheets itself', async (t) => {
   // load-2 review: it was 15 s, all of it the boot's.
   assert.ok(SHEET_WORKER_MS >= 3000 && SHEET_WORKER_MS <= 4000, String(SHEET_WORKER_MS));
   const saved = globalThis.Worker;

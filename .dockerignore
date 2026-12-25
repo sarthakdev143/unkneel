@@ -22,6 +22,8 @@ tools
 !tools/worldAssets.mjs
 # ...and the boot preload policy the Vite config imports.
 !tools/bootPreloads.mjs
+# ...and the world asset tags the Vite config imports (tools/worldAssetTags.mjs).
+!tools/worldAssetTags.mjs
 README.md
 *.log
 *.md

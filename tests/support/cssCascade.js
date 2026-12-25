@@ -20,6 +20,11 @@ export function rootVars(text) {
     if (!rule.selectors.includes(':root')) continue;
     for (const [prop, d] of rule.decls) if (prop.startsWith('--')) out.set(prop, d.value);
   }
+  // Token values often chain (--bl-size-hud-l: var(--bl-size-hud) or a calc); tests that do
+  // arithmetic on them need the resolved number, not the reference. Resolve ONE level of
+  // var() against this same map (a token defined in terms of another token).
+  const resolve = (v) => v.replace(/var\((--[\w-]+)\)/g, (m, name) => out.get(name) ?? m);
+  for (const [k, v] of out) out.set(k, resolve(v));
   return out;
 }
 

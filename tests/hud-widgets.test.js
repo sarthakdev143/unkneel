@@ -3709,8 +3709,20 @@ test('top centre: the status line never reaches the compass bearing, at any HUD 
   };
   const root = hudRule('hud.css', '.hud-root');
   const tokens = rootVarsAt(new URL('../shared/ui/tokens.css', import.meta.url));
-  const size = (v) => Number(root.match(new RegExp(`${v.slice(4, -1)}:\\s*calc\\(var\\(--hud-px\\) \\* (\\d+)\\)`))[1]);
-  const lead = (v) => Number(tokens.get(v));
+  // box(): font-size var * line-height var, both resolved against the token map (rootVarsAt
+  // resolves one var() level). The old size() read the --hud-px calc off .hud-root, but the
+  // root rule declares font sizes in px tokens now (46px/28px) — reading px directly is the
+  // same number the calc carried. A bare px size (no var) reads as itself.
+  const pxOf = (v) => {
+    const name = /^var\((--[\w-]+)\)$/.exec(v.trim())?.[1] || v.trim();
+    const t = (tokens.get(name) ?? name).trim();
+    const px = /^([\d.]+)px$/.exec(t);
+    if (px) return Number(px[1]);
+    const calc = /calc\(var\(--hud-px\) \* ([\d.]+)\)/.exec(root.match(new RegExp(`${name.slice(4, -1)}:\\s*calc\\(var\\(--hud-px\\) \\* (\\d+)\\)`))?.[0] || '');
+    return calc ? Number(calc[1]) : NaN;
+  };
+  const size = pxOf;
+  const lead = (v) => Number(tokens.get(/^var\((--[\w-]+)\)$/.exec(v.trim())?.[1] || v.trim()) ?? v);
   const box = (sheet, sel) => {
     const r = hudRule(sheet, sel);
     return size(r.match(/font-size:\s*([^;]+);/)[1]) * lead(r.match(/line-height:\s*([^;]+);/)[1]);
