@@ -1,4 +1,4 @@
-import { clamp } from '../../../shared/math.js';
+import { clamp, smoothstep } from '../../../shared/math.js';
 // Small shared helpers of the environment module: cooperative time slicing,
 // deterministic random numbers and colour conversion. No three.js, no DOM.
 
@@ -183,10 +183,7 @@ export function scaleHex(hex, k) {
   return (ch(16) << 16) | (ch(8) << 8) | ch(0);
 }
 
-export const smoothstep = (a, b, x) => {
-  const t = clamp((x - a) / (b - a), 0, 1);
-  return t * t * (3 - 2 * t);
-};
+export { smoothstep };
 
 /** Cheap 2D value noise in 0..1 (bilinear over a hashed lattice), deterministic. */
 export function valueNoise(x, y, seed = 0) {

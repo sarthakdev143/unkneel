@@ -9,6 +9,7 @@
 // mesh, the ropes and the eyelets all sit on the same function.
 
 import { rawMesh } from './lib/townMesh.js';
+import { smoothstep as smooth } from '../../../../shared/math.js';
 
 export const meta = {
   variantTint: { olive: 0x626a48, blue: 0x3f5f7a, tan: 0x94805a },
@@ -36,10 +37,6 @@ const LINES_A = [
 ];
 const LINES_B = [...EDGE.map((v) => -v).reverse(), -0.6, -0.3, 0, 0.3, 0.6, ...EDGE];
 
-const smooth = (a, b, x) => {
-  const t = Math.min(1, Math.max(0, (x - a) / (b - a)));
-  return t * t * (3 - 2 * t);
-};
 const metric = (xn, zn) => Math.pow(Math.pow(Math.abs(xn), POWER) + Math.pow(Math.abs(zn), POWER), 1 / POWER);
 
 export function build(kit) {

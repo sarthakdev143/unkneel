@@ -2,11 +2,9 @@
 // envelopes, no GPU. `update(dt)` advances them and fills `out`, which the
 // final post pass reads as uniforms.
 
+import { smoothstep } from '../../../shared/math.js';
+
 const clamp01 = (v) => (v > 0 ? (v < 1 ? v : 1) : 0);
-const smoothstep = (a, b, x) => {
-  const t = clamp01((x - a) / (b - a));
-  return t * t * (3 - 2 * t);
-};
 
 const PULSE_SECONDS = 0.6;
 const SUPPRESS_SECONDS = 0.9;

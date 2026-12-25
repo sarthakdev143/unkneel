@@ -9,6 +9,8 @@
 // Tint mask: the rubber takes the tint; the dust keeps its own colour, which
 // is what makes a near-black tyre readable at all.
 
+import { smoothstep as smooth } from '../../../../shared/math.js';
+
 export const meta = {
   tile: 1, // 512 px over 1 m on high: a 12 mm groove is 6 texels
   res: 0.5,
@@ -24,11 +26,6 @@ const BANDS = 4;
 const PITCHES = 16;
 const DUST = [132, 122, 106];
 
-const smooth = (a, b, x) => {
-  let t = (x - a) / (b - a);
-  t = t < 0 ? 0 : t > 1 ? 1 : t;
-  return t * t * (3 - 2 * t);
-};
 /** Triangle wave -1..1 with period 1. */
 const tri = (x) => {
   const f = x - Math.floor(x);

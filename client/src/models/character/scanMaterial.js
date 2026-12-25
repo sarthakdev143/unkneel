@@ -7,6 +7,7 @@
 
 import * as THREE from 'three';
 import { KIT_RIM_GLSL, KIT_LIFT_GLSL, ANCHOR_LIFT } from './kitMaterial.js';
+import { smoothstep as smooth } from '../../../../shared/math.js';
 
 const FRAG_PARS = /* glsl */ `
 uniform float kitFade;
@@ -35,10 +36,6 @@ if ( kitFade < 0.999 ) {
  */
 export const DESERT = Object.freeze({ lead: 0.94, leadRamp: 0.02, sat: Object.freeze([0.07, 0.13]), bright: Object.freeze([0.15, 0.2]), tan: Object.freeze([1.32, 1.06, 0.7]) });
 
-const smooth = (a, b, t) => {
-  const u = b > a ? Math.max(0, Math.min(1, (t - a) / (b - a))) : t >= a ? 1 : 0;
-  return u * u * (3 - 2 * u);
-};
 
 /** DESERT on one linear colour, as the shader does it (tests, tools). @param {number[]} out */
 export function desertShift(r, g, b, out) {

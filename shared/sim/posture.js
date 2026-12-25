@@ -12,10 +12,10 @@
 // culled before the respawn) seeds the state from its first two rows: the pose the second row's stance
 // and speed hold. A row withheld by PVS culling is not a reset: the next row steps across the gap by
 // the elapsed ticks, as the server stepped every snapshot in between (CONTRACT 5.5).
-// Plain arithmetic, Math.sqrt and detSinCos only (identical on every engine); allocation-free.
+// Plain arithmetic, Math.sqrt, detSinCos and shared smoothstep only (identical on every engine); allocation-free.
 
 import { PFLAG, MOVE, DT, SNAPSHOT_EVERY } from '../constants.js';
-import { detSinCos } from '../math.js';
+import { detSinCos, smoothstep as smooth } from '../math.js';
 
 /**
  * Metres per second the offset moves toward a crouch-walk's lean and back out of it: as close to the drawn lean's
@@ -64,11 +64,6 @@ export function resetPosture(p) {
   p.tick = -1;
   p.slid = 0;
   p.rows = 0;
-}
-
-function smooth(a, b, x) {
-  const t = x <= a ? 0 : x >= b ? 1 : (x - a) / (b - a);
-  return t * t * (3 - 2 * t);
 }
 
 /**

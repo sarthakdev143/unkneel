@@ -8,6 +8,7 @@
 
 import { Euler, Matrix4, Vector3 } from 'three';
 import { rawMesh } from './lib/townMesh.js';
+import { smoothstep as smooth } from '../../../../shared/math.js';
 
 export const meta = { shapes: 2, shading: { ao: 0.75, radius: 0.2, ground: 0.34, groundHeight: 0.22, mottle: 0.1, bleach: 0.06 } };
 
@@ -20,10 +21,6 @@ const BRICK = [0x7d4a3a, 0x6f4435, 0x85523f];
 /** What settles on every upward face. */
 const DUST = 0x9f998b;
 
-const smooth = (a, b, x) => {
-  const t = Math.min(1, Math.max(0, (x - a) / (b - a)));
-  return t * t * (3 - 2 * t);
-};
 const metric = (x, z, a, b) => Math.pow(Math.pow(Math.abs(x / a), 4) + Math.pow(Math.abs(z / b), 4), 0.25);
 /** Highest a point may be at (x, z). */
 const ceiling = (x, z) => (Math.abs(x) <= HIGH[0] - INSET && Math.abs(z) <= HIGH[1] - INSET ? HIGH[2] : LOW[2]) - INSET;

@@ -3,6 +3,10 @@
 // of side S (a power of two), row 0 at the bottom (v = 0); every operator
 // wraps at the edges. Band functions process the rows [y0, y1).
 
+import { smoothstep } from '../../../../shared/math.js';
+
+export { smoothstep };
+
 /** Horizontal box blur of radius r (running sum, O(1) per texel). */
 export function boxBlurH(dst, src, S, r, y0, y1) {
   const mask = S - 1;
@@ -185,8 +189,3 @@ export function halve(dst, src, S) {
 }
 
 /** Hermite step. */
-export function smoothstep(a, b, x) {
-  let t = (x - a) / (b - a);
-  t = t < 0 ? 0 : t > 1 ? 1 : t;
-  return t * t * (3 - 2 * t);
-}

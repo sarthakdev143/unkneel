@@ -2,7 +2,7 @@
 // bilinearly. The sprite and decal painters read it millions of times at
 // init, so sampling is a table lookup, not an fbm evaluation.
 
-import { mulberry32 } from '../../../shared/math.js';
+import { mulberry32, smoothstep as smooth } from '../../../shared/math.js';
 
 const quintic = (t) => t * t * t * (t * (t * 6 - 15) + 10);
 
@@ -71,7 +71,4 @@ export function createNoiseField(seed, n = 256) {
 
 export const clamp01 = (v) => (v > 0 ? (v < 1 ? v : 1) : 0);
 
-export function smooth(a, b, x) {
-  const t = clamp01((x - a) / (b - a));
-  return t * t * (3 - 2 * t);
-}
+export { smooth };

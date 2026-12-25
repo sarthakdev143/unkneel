@@ -6,14 +6,11 @@
 import { B } from './rig.js';
 import { SURF } from './meshKit.js';
 import { SLOT } from './palette.js';
+import { smoothstep as smooth } from '../../../../shared/math.js';
 
 const TAU = Math.PI * 2;
 const HX = 0.095;
 const SX = 0.2;
-const smooth = (a, b, v) => {
-  const t = Math.min(1, Math.max(0, (v - a) / (b - a)));
-  return t * t * (3 - 2 * t);
-};
 
 /** Helmet shell: brim outline and height by direction (dx to the right, dz to the back). */
 function helmetPoint(u, v, grow = 0) {
