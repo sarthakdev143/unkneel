@@ -56,7 +56,10 @@ export function buildWall(b, from, to, opts) {
     const s1 = o.at + o.width / 2;
     if (s0 < cursor - EPS || s1 > len + EPS) throw new Error(`MapBuilder.wall: opening at ${o.at} (width ${o.width}) overlaps another or leaves the wall (length ${len})`);
     const sill = o.sill || 0;
-    const head = Math.min(height, o.head !== undefined ? o.head : sill > 0 ? sill + 1.1 : 2.1);
+    // A window's default head clears a crouching hull (MOVE.HULL_CROUCH), never the old 1.1 m
+    // that a crouched player could not climb through (Tier 1.4 latent): a wall that forgets its
+    // head gets a crouch-clear window, not a decorative slit.
+    const head = Math.min(height, o.head !== undefined ? o.head : sill > 0 ? sill + MOVE.HULL_CROUCH : 2.1);
     if (head - sill < 0.2) throw new Error('MapBuilder.wall: opening has no height');
     emit(cursor, s0, y, y + height);
     emit(s0, s1, y, y + sill);
