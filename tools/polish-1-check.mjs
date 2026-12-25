@@ -608,13 +608,17 @@ try {
     const bot = [...match.players.values()].find((p) => p.room.isBot && p.hasEntity);
     me.state.spawnProt = 0;
     applyDamage(match, me, bot.id, 500, 'kr7', ZONE.TORSO, me.state.x, me.state.y + 1.2, me.state.z, bot.state.x, bot.state.y + 1.6, bot.state.z);
-    await sleep(1500);
-    const prompt = await E.evaluate(() => {
-      const b = document.querySelector('.hud-death__loadout');
-      const key = b?.querySelector('.hud-key');
-      return b ? { text: b.textContent, prompt: b.classList.contains('is-prompt'), before: key ? getComputedStyle(key, '::before').content : '', border: key ? getComputedStyle(key).borderTopWidth : '' } : null;
-    });
-    check('death card: the key prompt is [L] LOADOUT, no boxed cap', !!prompt && prompt.before === '"["' && prompt.border === '0px', JSON.stringify(prompt));
+    // Wait for the card ITSELF (D8): the previous fixed 1500 ms dwell plus a read of the always-
+    // present .hud-death__loadout passed even if the card never rendered, because the key's '['
+    // ::before and 0 border are unconditional CSS. Judge the ON card with the prompt branch up
+    // (pointer locked here): on + prompt + key L + Loadout label, then the cap details.
+    const prompt = await E.waitForFunction(() => {
+      const card = document.querySelector('.hud-death.is-on .hud-death__loadout');
+      if (!card) return false;
+      const key = card.querySelector('.hud-key');
+      return { on: true, prompt: card.classList.contains('is-prompt'), text: card.textContent, key: key?.textContent ?? '', before: key ? getComputedStyle(key, '::before').content : '', border: key ? getComputedStyle(key).borderTopWidth : '' };
+    }, null, { timeout: waitMs(15000), polling: 100 }).then((h) => h.jsonValue(), () => null);
+    check('death card: the key prompt is [L] LOADOUT, no boxed cap', !!prompt && prompt.on === true && prompt.prompt === true && prompt.key === 'L' && /Loadout/.test(prompt.text) && prompt.before === '"["' && prompt.border === '0px', JSON.stringify(prompt));
     await shot(E, 'looks-death-prompt');
     await E.context().close();
   }
