@@ -718,7 +718,14 @@ try {
         }, null, { timeout: waitMs(8000), polling: 100 });
         gone = await h.jsonValue();
       } catch {
-        gone = await box();
+        // First wait timed out (D11): give the frame one fresh scaled window before judging —
+        // a single box() read races the expiry frame either way (still on -> false FAIL;
+        // already off -> vacuous pass). A line that then goes is judged on that capture.
+        const h2 = await C.waitForFunction(() => {
+          const el = document.querySelector('.hud-status');
+          return el && !el.classList.contains('is-on') ? { on: false } : false;
+        }, null, { timeout: waitMs(8000), polling: 100 }).catch(() => null);
+        gone = h2 ? await h2.jsonValue().catch(() => ({ on: true })) : await box();
       }
       console.log(`INFO ${name}: off ${Date.now() - askedAt} ms after the line was asked for (2 s bound, a slow frame lands it late)`);
       check(`${name}: gone by itself`, !gone.on);
