@@ -23,7 +23,7 @@
 // route. Doors never line up through a house and every lane mouth is a dog-leg,
 // so no sight line runs from one half of the town into the other.
 
-import { MapBuilder, stretchCoord, unstretchCoord } from './builder.js';
+import { MapBuilder, stretchCoord } from './builder.js';
 
 const SH = 3.2; // storey height = the upper walk level
 const TOP = 12; // top of the playable volume
@@ -231,11 +231,6 @@ export const STRETCH = Object.freeze(/** @type {Readonly<{x: ReadonlyArray<reado
 /** Where a point of the plan (the coordinates written in this file) lies in the built map. */
 export function planToWorld(x, z) {
   return [stretchCoord(STRETCH.x, x), stretchCoord(STRETCH.z, z)];
-}
-
-/** The plan point of a world point (inside a seam's new space: the seam line). */
-export function worldToPlan(x, z) {
-  return [unstretchCoord(STRETCH.x, x), unstretchCoord(STRETCH.z, z)];
 }
 
 export function build() {

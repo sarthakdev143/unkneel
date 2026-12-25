@@ -455,7 +455,15 @@ try {
     // loop (interval polling, not rAF, so the detection itself adds no frame of latency). A late
     // count leaves no wind deadline to race: the kick is a fresh IDLE_KICK_MS away, so the paint gets
     // at least waitMs(8000) and a timeout is swallowed for the visibility check below (DS436).
-    await B.waitForFunction(() => !document.querySelector('.sh-idle.is-on'), null, { timeout: Math.max(waitMs(8000), clearDeadline - Date.now()), polling: 100 }).catch(() => {});
+    // Run 51850006139: the server counted the move at 61,900 ms (PASS below) yet the paint had not
+    // landed after one full budget — the step's own log line to the FAIL spans 53 s on that
+    // frame-starved runner (its banners landed 8–14 s after their own 2 s bound). One budget is a
+    // single software frame's patience; retry the paint wait in bounded rounds (each round is one
+    // fresh budget, so a starved frame that lands mid-round is covered) and only then judge. A
+    // genuinely stuck warning still fails: the rounds are finite and the check below is unchanged.
+    for (let round = 0; round < 4 && (await visible(B, '.sh-idle.is-on')); round++) {
+      await B.waitForFunction(() => !document.querySelector('.sh-idle.is-on'), null, { timeout: Math.max(waitMs(8000), clearDeadline - Date.now()), polling: 100 }).catch(() => {});
+    }
     check('moving clears the warning', !(await visible(B, '.sh-idle.is-on')));
     check('and the server counts the move', serverCounted, `${Math.round(idleAtMove)} ms idle at the move`);
     // Idle again, on the Pause this time: the warning, then the removal with its reason.
