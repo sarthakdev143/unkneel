@@ -29,10 +29,7 @@ const SRC_PREFIXES = ['client/src', 'shared/', 'server/', 'tools/', 'vite.config
 
 /** Measured 2026-12-25: pin LINES per file (readFileSync call lines naming a source path). */
 const BASELINE = Object.freeze({
-  'core-session-kind.test.js': 4,
-  'engine-render.test.js': 1,
   'environment-kits.test.js': 2,
-  'hud-guide.test.js': 1,
   'materials-photo.test.js': 1,
 });
 

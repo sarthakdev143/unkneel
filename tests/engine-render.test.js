@@ -5,7 +5,7 @@
 // No WebGL context is needed for any of it.
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
-import { readFileSync } from 'node:fs';
+import { textAt } from './support/cssCascade.js';
 import { fileURLToPath } from 'node:url';
 import * as THREE from 'three';
 import { Sky } from 'three/addons/objects/Sky.js';
@@ -89,7 +89,7 @@ test('Tier 2.5: low draws its reduced sun shadow pass (1024, every third frame),
   assert.equal(engine.sun.shadow.mapSize.x, 1024, 'at the reduced size');
   // Kept as a pin: renderer.shadowMap.enabled is only touched on the WebGLRenderer init()
   // builds, and init() has no headless path — the preset gate on it cannot be driven in Node.
-  const src = readFileSync(fileURLToPath(new URL('../client/src/render/index.js', import.meta.url)), 'utf8');
+  const src = textAt(new URL('../client/src/render/index.js', import.meta.url));
   assert.doesNotMatch(src, /shadowMap\.enabled = presetName !== 'low'/, 'applyQuality must not switch the shadow map off on low');
 });
 

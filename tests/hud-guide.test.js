@@ -8,7 +8,7 @@ import assert from 'node:assert/strict';
 import { STEPS, ACTIONS, MAX_SHOW, DONE_BEAT, GAP, SPACING, MAX_PER_MATCH, createGuide } from '../client/src/ui/hud/guideSteps.js';
 import * as onb from '../client/src/ui/onboarding.js';
 import { readFileSync } from 'node:fs';
-import { parseSheet, computed } from './support/cssCascade.js';
+import { parseSheet, computed, rulesAt } from './support/cssCascade.js';
 import { EV, createEventBus } from '../shared/events.js';
 import { PHASE, TEAM, PFLAG } from '../shared/constants.js';
 import { LETHAL_ID } from '../shared/weapons.js';
@@ -656,7 +656,7 @@ test('widget: the guide latches the server\'s guided flag at MATCH_INCOMING, for
 // What no stood element can judge stays out: the .is-on/.is-done state rules (their classes are
 // driven behaviourally above, but the cascade cannot set them on the built line).
 test('widget CSS: the line sits low in the middle (never on the crosshair), takes no pointer, and moves by opacity and transform', opts, () => {
-  const rules = parseSheet(readFileSync(new URL('../client/src/ui/hud/hudStatus.css', import.meta.url), 'utf8'));
+  const rules = rulesAt(new URL('../client/src/ui/hud/hudStatus.css', import.meta.url));
   const h = hudHarness();
   const chainOf = (el) => {
     const chain = [];
