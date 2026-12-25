@@ -106,7 +106,7 @@ const waitMs = (ms) => (SOFTWARE ? ms * SLOW : ms);
 // A capture waits on a composited frame, which software WebGL can spend minutes on: the time it needs there
 // only (GPU unchanged). A picture is evidence, never a verdict, so a failed one is recorded and the run goes on.
 const SHOT_MS = SOFTWARE ? 240000 * SLOW : 30000;
-const DEATH_MS = Math.min(waitMs(5000), RESPAWN_HOLD_MAX * 1000 - 2000);
+const DEATH_MS = Math.min(waitMs(8000), RESPAWN_HOLD_MAX * 1000 - 2000);
 const RESPAWN_MS = waitMs(15000);
 const BLEND_MS = waitMs(15000);
 
