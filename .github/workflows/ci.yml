@@ -55,6 +55,16 @@ jobs:
         run: npx knip --include exports
       - name: Production build
         run: npx vite build
+      # Tier 6.6 dist handoff: the browser legs serve this exact build instead of rebuilding it
+      # ~40 times. Keyed by run id (never a ref-shared cache: a ref key would serve a stale build
+      # on the same branch). Retention 1 day: it is a same-run handoff, not an archive.
+      - name: Upload dist for the browser legs
+        uses: actions/upload-artifact@v4
+        with:
+          name: dist-${{ github.run_id }}
+          path: dist/
+          retention-days: 1
+          if-no-files-found: error
       # Concurrency stays 2 on purpose (CRITIQUE 6.9/17.9). The load-sensitive files
       # are guarded, but by skipping or by wide floors, so a wider run on the hosted
       # runner buys wall-clock with lost coverage or a possible flake:
@@ -448,6 +458,14 @@ jobs:
           echo "$CHECK selected: $run (asked: $WANT)"
       - uses: actions/checkout@v4
         if: steps.pick.outputs.run == 'true'
+      # Tier 6.6: the test job's build, fetched by run id (same-run handoff; a missing artifact
+      # fails here loudly instead of silently rebuilding a different dist).
+      - name: Download dist from the test job
+        if: steps.pick.outputs.run == 'true'
+        uses: actions/download-artifact@v4
+        with:
+          name: dist-${{ github.run_id }}
+          path: dist
       - uses: actions/setup-node@v4
         if: steps.pick.outputs.run == 'true'
         with:
@@ -455,9 +473,6 @@ jobs:
           cache: npm
       - if: steps.pick.outputs.run == 'true'
         run: npm ci
-      - name: Production build
-        if: steps.pick.outputs.run == 'true'
-        run: npx vite build
       - name: Chrome and its WebGL
         if: steps.pick.outputs.run == 'true'
         run: |
