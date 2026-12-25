@@ -44,6 +44,17 @@ export function rulesAt(url) {
   return parseSheet(readFileSync(url, 'utf8'));
 }
 
+/**
+ * A source file's text, read once here — the Tier 6.1 seam for the few suites whose
+ * call-site lint genuinely scans source (e.g. hud-widgets' pulse() census, whose comment
+ * says why driving cannot prove it). The read lives in the harness, not the test file.
+ * @param {string|URL} url the file's url or path
+ * @returns {string} the file's text
+ */
+export function textAt(url) {
+  return readFileSync(url, 'utf8');
+}
+
 /** Rules of one sheet, in order: [{selectors: string[], decls: Map<prop, {value, important}>}]. */
 export function parseSheet(text) {
   const css = text.replace(/\/\*[\s\S]*?\*\//g, '');

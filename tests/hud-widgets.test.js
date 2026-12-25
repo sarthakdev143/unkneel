@@ -24,7 +24,7 @@ import { hudSizeScale, HUD_TOUCH_MIN_SCALE } from '../shared/hudSize.js';
 import { CONTROLS_LIVE_MS } from '../client/src/ui/hud/controlsCard.js';
 import { PING_HIGH, PING_BAD, PING_SHOW_MS, PING_CLEAR_MS } from '../client/src/ui/hud/netstat.js';
 import { createSessionKind } from '../client/src/core/sessionKind.js';
-import { parseSheet, computed, rootVarsAt } from './support/cssCascade.js';
+import { parseSheet, computed, rootVarsAt, sheetAt, rulesAt, textAt } from './support/cssCascade.js';
 
 // Declaration pins that a real element's cascaded value can judge are driven through the harness
 // element + cssCascade (the uishell-loading-screens pattern): the element must be built, in the
@@ -38,7 +38,7 @@ const { createHud, hudScaleFor } = canStubCss ? await import('../client/src/ui/h
 const mapDef = await loadMap('testrange');
 
 /** Parsed rules of HUD sheets in load order (the cascade seam above). */
-const hudSheetRules = (...names) => names.flatMap((name) => parseSheet(readFileSync(new URL(`../client/src/ui/hud/${name}`, import.meta.url), 'utf8')));
+const hudSheetRules = (...names) => names.flatMap((name) => rulesAt(new URL(`../client/src/ui/hud/${name}`, import.meta.url)));
 
 /** Ancestor chain (hud root first) of a fake-DOM node, as cssCascade nodes. */
 function chainOf(el) {
@@ -677,7 +677,7 @@ test('.bl-xhair never declares its scale units: the owner sets them, and every u
   const h = harness();
   const cross = h.el('hud-cross');
   assert.ok(cross, 'the crosshair element is built');
-  const components = parseSheet(readFileSync(new URL('../client/src/ui/styles/components.css', import.meta.url), 'utf8'));
+  const components = rulesAt(new URL('../client/src/ui/styles/components.css', import.meta.url));
   const rules = [...hudSheetRules('hudCombat.css'), ...components];
   assert.equal(cssOn(rules, cross, '--xh-px'), 'var(--hud-px0)', 'components.css loads after the HUD sheet and must not override the owner-set --xh-px');
   assert.equal(cssOn(rules, cross, '--xh-line'), 'var(--hud-line)', 'nor --xh-line');
@@ -2851,7 +2851,7 @@ test('the minimap is a small dark translucent square with a hairline rim, its co
 // clears the countdown), A5 (the feed clears the touch buttons), A6 (no key caps on touch), A8
 // (the one-time controls card).
 
-const hudCss = (name) => readFileSync(new URL(`../client/src/ui/hud/${name}`, import.meta.url), 'utf8').replace(/\/\*[\s\S]*?\*\//g, '');
+const hudCss = (name) => sheetAt(new URL(`../client/src/ui/hud/${name}`, import.meta.url));
 
 /** A localStorage stand-in for the controls card's seen flag. */
 function fakeStorage(initial = {}) {
@@ -3758,7 +3758,7 @@ test('around the aim point nothing crosses the damage ring at any HUD size: the 
   };
   const [popA, popB] = two('.hud-pop', '+');
   // the medal stamp (streaks, hudMedals.css) stands below the score lines: placed the same way, further out
-  const stampCss = readFileSync(new URL('../client/src/ui/hud/hudMedals.css', import.meta.url), 'utf8').replace(/\/\*[\s\S]*?\*\//g, '');
+  const stampCss = sheetAt(new URL('../client/src/ui/hud/hudMedals.css', import.meta.url));
   const st = stampCss.match(/\.hud-stamp\s*\{[^}]*top:\s*calc\(50% \+ max\(var\(--hud-px0\) \* ([\d.]+), var\(--hud-px\) \* ([\d.]+)\)\)/);
   assert.ok(st, 'the stamp: placed in --hud-px0 or --hud-px, whichever is further out');
   const [stA, stB] = [Number(st[1]), Number(st[2])];
@@ -3782,7 +3782,7 @@ test('around the aim point nothing crosses the damage ring at any HUD size: the 
 
 test('motion by transform and opacity only: the HUD and pause sheets and the HUD pulses animate nothing else', () => {
   const sheets = ['hud.css', 'hudVitals.css', 'hudCombat.css', 'hudStatus.css', 'hudPanels.css', 'hudBoard.css'].map(hudCss);
-  sheets.push(readFileSync(new URL('../client/src/ui/shell/pause.css', import.meta.url), 'utf8').replace(/\/\*[\s\S]*?\*\//g, ''));
+  sheets.push(sheetAt(new URL('../client/src/ui/shell/pause.css', import.meta.url)));
   for (const css of sheets) {
     for (const m of css.matchAll(/(?:^|[;{\s])transition:\s*([^;]+);/g)) {
       for (const part of m[1].split(',')) {
@@ -3797,7 +3797,7 @@ test('motion by transform and opacity only: the HUD and pause sheets and the HUD
   // Kept as a pin: an exhaustive call-site lint — driving the widgets cannot prove no other
   // pulse() call animates a layout property (util.pulse forwards keyframes to el.animate).
   for (const name of ['vitals.js', 'weapon.js', 'header.js', 'popups.js', 'hints.js', 'crosshair.js', 'damage.js', 'deathCard.js', 'status.js', 'list.js', 'chat.js']) {
-    const js = readFileSync(new URL(`../client/src/ui/hud/${name}`, import.meta.url), 'utf8');
+    const js = textAt(new URL(`../client/src/ui/hud/${name}`, import.meta.url));
     for (const m of js.matchAll(/pulse\([^,]+,\s*(\[[^\]]*\])/g)) {
       for (const key of m[1].matchAll(/([a-zA-Z]+)\s*:/g)) assert.ok(['opacity', 'transform', 'offset'].includes(key[1]), `${name}: a pulse animates ${key[1]}`);
     }
@@ -4425,7 +4425,7 @@ test("MOST WANTED: the holder's own quiet line while alive, gone for anyone else
   assert.equal(h.has('hud-wanted', 'is-on'), false, 'an enemy holds it');
   assert.equal(cssOn(hudSheetRules('hudBounty.css'), h.el('hud-wanted'), 'color'), 'var(--hud-accent)', 'in the brass');
   // Kept as a pin: no glass anywhere in the sheet is a sheet-wide absence, not a value on the line.
-  assert.doesNotMatch(readFileSync(new URL('../client/src/ui/hud/hudBounty.css', import.meta.url), 'utf8'), /backdrop-filter/);
+  assert.doesNotMatch(sheetAt(new URL('../client/src/ui/hud/hudBounty.css', import.meta.url)), /backdrop-filter/);
   h.ok();
 });
 
@@ -4473,7 +4473,7 @@ test('chat on touch: the form reaches 44 px and the input is 16 px (no iOS zoom)
   assert.match(hudRule('hudPanels.css', '.hud-chat__input'), /font:\s*inherit/);
   // The shell's coarse-pointer rule (16 px on every input) is why the HUD one could not win: the
   // HUD's own `font: inherit` outranks `input`. The touch rule above outranks both.
-  const shell = readFileSync(new URL('../client/src/ui/shell/shell.css', import.meta.url), 'utf8').replace(/\/\*[\s\S]*?\*\//g, '');
+  const shell = sheetAt(new URL('../client/src/ui/shell/shell.css', import.meta.url));
   assert.match(shell, /@media \(pointer: coarse\)\s*\{\s*input,\s*textarea\s*\{[^}]*font-size:\s*16px/);
   assert.doesNotMatch(noTouch(sheet), /min-height:\s*44px/, 'the form floor lives in the touch rule alone');
   assert.doesNotMatch(noTouch(sheet), /font-size:\s*16px/, 'the 16 px face lives in the touch rule alone');
@@ -4501,7 +4501,7 @@ test('death card on touch: the loadout button reaches 44 px while dead; desktop 
   assert.doesNotMatch(base, /min-height|min-width/);
   assert.doesNotMatch(noTouch(sheet), /min-height:\s*44px/, 'the floor lives in the touch rule alone');
   // The shell's coarse-pointer floor (mobile.css) still covers real touch screens.
-  const mobile = readFileSync(new URL('../client/src/ui/shell/mobile.css', import.meta.url), 'utf8').replace(/\/\*[\s\S]*?\*\//g, '');
+  const mobile = sheetAt(new URL('../client/src/ui/shell/mobile.css', import.meta.url));
   const coarse = mobile.slice(mobile.indexOf('@media (pointer: coarse)'), mobile.indexOf('@media (pointer: coarse) and'));
   const hit = coarse.match(/\.hud-death__loadout[^{]*\{([^}]*)\}/);
   assert.ok(hit, 'the coarse-pointer rule for .hud-death__loadout is still there');
@@ -4510,7 +4510,7 @@ test('death card on touch: the loadout button reaches 44 px while dead; desktop 
 });
 
 test('pause on touch: every item is at least 44 u tall, over the compact 32 u rows too; desktop heights stay', () => {
-  const sheet = readFileSync(new URL('../client/src/ui/shell/pause.css', import.meta.url), 'utf8').replace(/\/\*[\s\S]*?\*\//g, '');
+  const sheet = sheetAt(new URL('../client/src/ui/shell/pause.css', import.meta.url));
   const touch = hudTouchRules(sheet);
   assert.equal(touch.length, 1, 'one touch block in the pause sheet');
   assert.equal(touch[0].sel, '.sh-pause__item');
@@ -4562,7 +4562,7 @@ test('weapon cards on touch: a 44 px floor for a bare tap; the drawn 46 hud-px c
   assert.ok(card * hudSizeScale('large') >= 44);
   // Kept as a pin: sheet import order is cascade order, and the stubbed sheets never reach a
   // style engine in Node to observe it from.
-  const index = readFileSync(new URL('../client/src/ui/hud/index.js', import.meta.url), 'utf8');
+  const index = textAt(new URL('../client/src/ui/hud/index.js', import.meta.url));
   assert.ok(index.indexOf("import './hudVitals.css'") < index.indexOf("import './hudTouch.css'"), 'the touch sheet comes after the vitals one');
   assert.doesNotMatch(sheet.replace(/:root\[data-input=['"]touch['"]\][^{}]*\{[^{}]*\}/g, ''), /44px/, 'the floor lives in the touch rule alone');
 });

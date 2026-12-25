@@ -12,8 +12,9 @@
 // -> initMaps-loaded catalogue behaviour (1 line), six map-validity placeholder pins ->
 // one census in shared-determinism (6 lines), hud-widgets' two tokens.css reads ->
 // cssCascade.rootVarsAt seam (2 lines), client-economy/hud-emotes/touch-controls sheet
-// reads -> cssCascade.sheetAt/rulesAt (6 lines). The ratchet only ever shrinks: delete a
-// pin, decrement here. Baseline now 38 lines in 21 files.
+// reads -> cssCascade.sheetAt/rulesAt (6 lines), hud-widgets' remaining sheet/JS reads ->
+// sheetAt/rulesAt/textAt (11 lines; the file now names no source path). The ratchet only
+// ever shrinks: delete a pin, decrement here. Baseline now 27 lines in 20 files.
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
 import { readdirSync, readFileSync } from 'node:fs';
@@ -30,7 +31,6 @@ const BASELINE = Object.freeze({
   'engine-render.test.js': 1,
   'environment-kits.test.js': 2,
   'hud-guide.test.js': 1,
-  'hud-widgets.test.js': 11,
   'materials-photo.test.js': 1,
   'tools-budgets.test.js': 1,
   'uishell-frame-fit.test.js': 1,
