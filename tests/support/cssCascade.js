@@ -5,6 +5,22 @@
 // :root[data-input=...], a pseudo-element) never matches; @media blocks are left out (the desktop
 // view). Not a test file: tests/*.test.js import it.
 
+/**
+ * The `:root` custom properties of a sheet (design tokens), as their raw values — the cascade
+ * never matches `:root` rules, so a test that needs a token's value (a contrast ratio, a size)
+ * reads it here instead of re-reading the file. Later declarations win, as in CSS.
+ * @param {string} text the sheet's css
+ * @returns {Map<string, string>}
+ */
+export function rootVars(text) {
+  const out = new Map();
+  for (const rule of parseSheet(text)) {
+    if (!rule.selectors.includes(':root')) continue;
+    for (const [prop, d] of rule.decls) if (prop.startsWith('--')) out.set(prop, d.value);
+  }
+  return out;
+}
+
 /** Rules of one sheet, in order: [{selectors: string[], decls: Map<prop, {value, important}>}]. */
 export function parseSheet(text) {
   const css = text.replace(/\/\*[\s\S]*?\*\//g, '');
