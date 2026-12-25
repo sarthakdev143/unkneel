@@ -48,10 +48,9 @@ jobs:
       # scripts) are listed in knip.jsonc; the one baseline dead file is ignored until deleted.
       - name: Dead code (files and dependencies)
         run: npm run knip
-      # Unused exports are reported only: a large baseline left by refactors would fail every
-      # run; print them for a cleanup lane instead of gating on them.
-      - name: Unused exports report
-        continue-on-error: true
+      # Unused exports gate since the Tier 5.9 cleanup landed (9 dead exports removed; the
+      # report-only era ended when that baseline reached zero).
+      - name: Unused exports
         run: npx knip --include exports
       - name: Production build
         run: npx vite build

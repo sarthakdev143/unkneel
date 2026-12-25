@@ -8,7 +8,7 @@
 import { LOADING_BUDGET_MS } from './programQueue.js';
 
 /** Without a frame for this long, a timer steps the program queue (pump). */
-export const PUMP_AFTER_MS = 1000;
+const PUMP_AFTER_MS = 1000;
 
 const clock = () => (typeof performance !== 'undefined' ? performance.now() : Date.now());
 

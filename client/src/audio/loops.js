@@ -12,7 +12,7 @@
 
 import { makePanner, onSourceEnded, stopSource } from './nodes.js';
 
-export const LOOP_SLOTS = Object.freeze(['bed', 'bed2', 'room', 'emit0', 'emit1', 'emit2', 'music', 'aux']);
+const LOOP_SLOTS = Object.freeze(['bed', 'bed2', 'room', 'emit0', 'emit1', 'emit2', 'music', 'aux']);
 const EMITTER_SLOTS = new Set(['emit0', 'emit1', 'emit2']);
 
 /**

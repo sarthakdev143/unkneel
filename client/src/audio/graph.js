@@ -25,7 +25,7 @@ import { outdoorIr, indoorIr } from './synth/ir.js';
 import { createLoops } from './loops.js';
 import { makePanner, onSourceEnded, stopSource } from './nodes.js';
 
-export { LOOP_SLOTS } from './loops.js';
+
 
 /** A stolen voice fades with this time constant and is stopped after STEAL_FADE seconds (-34 dB by then). */
 const STEAL_TC = 0.0015;

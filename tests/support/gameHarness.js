@@ -11,7 +11,7 @@ import { createEventBus, EV } from '../../shared/events.js';
 import { TICK_MS, DT, PHASE, SNAPSHOT_EVERY, TEAM, RESPAWN_DELAY, BUTTON, ZONE, ANGLE_DECIMALS, PITCH_LIMIT } from '../../shared/constants.js';
 import { clamp, roundTo, wrapAngle } from '../../shared/math.js';
 import {
-  decode, S2C, encode, C2S, cmdSlot, createSnapshotReader, writeSnapshot, encodeEvents, packPlayerState, packPublicPlayer, packProjectile, packSmoke,
+  decode, S2C, C2S, cmdSlot, createSnapshotReader, writeSnapshot, encodeEvents, packPlayerState, packPublicPlayer, packProjectile, packSmoke,
   SNAPSHOT_HISTORY,
 } from '../../shared/protocol.js';
 import { ByteWriter } from '../../shared/wire.js';
@@ -522,5 +522,4 @@ export function connectClient({ createGame, world, mapDef, up = 0, down = 0, jit
   };
 }
 
-/** Convenience: encode helper re-exported so tests need one import. */
-export { encode, C2S, S2C };
+export { S2C };

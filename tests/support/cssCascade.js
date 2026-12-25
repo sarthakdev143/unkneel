@@ -14,7 +14,7 @@ import { readFileSync } from 'node:fs';
  * @param {string} text the sheet's css
  * @returns {Map<string, string>}
  */
-export function rootVars(text) {
+function rootVars(text) {
   const out = new Map();
   for (const rule of parseSheet(text)) {
     if (!rule.selectors.includes(':root')) continue;

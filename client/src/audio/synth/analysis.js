@@ -99,7 +99,7 @@ export function bandShare(spec, lo, hi) {
 }
 
 /** Spectral centroid in Hz. */
-export function centroid(spec) {
+function centroid(spec) {
   let num = 0;
   let den = 0;
   for (let i = 1; i < spec.power.length; i++) {
@@ -110,7 +110,7 @@ export function centroid(spec) {
 }
 
 /** Spectral flatness 0 (pure tone) .. 1 (white noise) between lo and hi Hz. */
-export function flatness(spec, lo = 100, hi = 12000) {
+function flatness(spec, lo = 100, hi = 12000) {
   let logSum = 0;
   let sum = 0;
   let n = 0;

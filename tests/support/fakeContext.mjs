@@ -4,7 +4,7 @@
 // (tests/audio-graph.test.js). Only what client/src/audio uses is here.
 
 /** An AudioParam that keeps its automation timeline and can be asked for its value at a time. */
-export class FakeParam {
+class FakeParam {
   constructor(value = 0) {
     this.value = value;
     /** @type {Array<{type: 'set'|'target', value: number, time: number, tc?: number}>} every event still scheduled */
