@@ -695,7 +695,12 @@ try {
    * samples and the best qualifying streak rather than "never recorded".
    */
   const sprintToRecord = async (budget = SPRINT_MS) => {
-    const end = Date.now() + budget;
+    // Match-clock clamp (audit residual): the wall-clock budget can outlive the guided match
+    // (10 min TDM), after which the probe reports "left the match" instead of the sprint
+    // verdict. Clamp to the phase time left (minus a margin for the final re-read) when the
+    // game exposes it; 0 (unknown) leaves the budget untouched.
+    const msLeft = await page.evaluate(() => window.__unkneel.ctx.game.getPhaseTimeLeft?.() || 0).catch(() => 0);
+    const end = Date.now() + (msLeft > 0 ? Math.min(budget, Math.max(0, msLeft - 15000)) : budget);
     /** Headings probed, degrees from the first hold's heading this life. */
     const offsets = [0, 90, -90, 180, 45, -45, 135, -135];
     const wrap = (a) => {
