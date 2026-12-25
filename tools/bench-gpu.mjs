@@ -45,7 +45,7 @@
 // the capture timeout (ci.yml's budgets row pins --slow 3; software also defaults to 3x without it; a GPU
 // is unchanged). Frame-count budgets (--settle / --frames) stay frame counts; dwell sleeps stay raw.
 import { parseFlags, flag } from './lib/argv.mjs';
-import { BUDGETED_PRESETS, budgetBreaches } from './lib/budgets.mjs';
+import { presetBreaches } from './lib/budgets.mjs';
 import { bootToolServer } from './lib/bootServer.mjs';
 import { glArgs, chromePath } from './lib/chrome.mjs';
 import { chromium } from 'playwright-core';
@@ -508,13 +508,10 @@ for (const [key, s] of Object.entries(results.table)) console.log(line(`${key.pa
 // added DS349, bounded by the high ceilings by construction — lib/budgets.mjs): a breach
 // fails the run. `ultra` authors above high and `auto` settles anywhere, so neither asserts.
 let budgetFailed = 0;
-if (BUDGETED_PRESETS.includes(QUALITY)) {
-  const breaches = budgetBreaches(results.table, QUALITY);
-  // The gate trusts the measured preset, not the requested string: a page-side fallback
-  // to another preset would otherwise pass these budgets vacuously.
-  for (const [key, s] of Object.entries(results.table)) {
-    if (s.preset !== QUALITY) breaches.push(`${key}: preset ${s.preset} is not ${QUALITY}`);
-  }
+// The gate (presetBreaches, lib/budgets.mjs) trusts the measured preset, not the requested
+// string: a page-side fallback to another preset would otherwise pass vacuously.
+{
+  const breaches = presetBreaches(results.table, QUALITY);
   if (breaches.length) {
     budgetFailed = 1;
     console.log(`\nDRAW BUDGET BREACHES (CONTRACT 9.4, preset ${QUALITY}):`);

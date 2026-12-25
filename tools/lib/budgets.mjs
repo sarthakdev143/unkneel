@@ -56,6 +56,24 @@ export const PRESET_DRAW_BUDGETS = Object.freeze({
  * @param {string} [preset] budgeted preset whose ceilings apply (default `high`)
  * @returns {string[]}
  */
+/**
+ * The bench's full gate for one requested preset (Tier 6.1 conversion of the old source pin):
+ * a budgeted preset asserts its ceilings on the measured table AND trusts the measured
+ * preset, not the requested string — a page-side fallback to another preset would otherwise
+ * pass vacuously. Unbudgeted presets assert nothing (ultra authors above high, auto settles).
+ * @param {Record<string, Record<string, number>} & Record<string, {preset?: string}>} table bench summary table (`map|exp` -> stats incl. measured preset)
+ * @param {string} preset the requested quality
+ * @returns {string[]} every breach line (empty when the preset asserts nothing or all passes)
+ */
+export function presetBreaches(table, preset) {
+  if (!BUDGETED_PRESETS.includes(preset)) return [];
+  const out = budgetBreaches(table, preset);
+  for (const [key, s] of Object.entries(table)) {
+    if (s.preset !== preset) out.push(`${key}: preset ${s.preset} is not ${preset}`);
+  }
+  return out;
+}
+
 export function budgetBreaches(table, preset = 'high') {
   const limits = PRESET_DRAW_BUDGETS[preset];
   if (!limits) throw new RangeError(`no draw budgets for preset ${String(preset)} (budgeted: ${BUDGETED_PRESETS.join(', ')})`);

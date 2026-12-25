@@ -6,7 +6,7 @@
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
 import { readFileSync } from 'node:fs';
-import { BUDGETED_PRESETS, DRAW_BUDGETS, PRESET_DRAW_BUDGETS, budgetBreaches } from '../tools/lib/budgets.mjs';
+import { BUDGETED_PRESETS, DRAW_BUDGETS, PRESET_DRAW_BUDGETS, budgetBreaches, presetBreaches } from '../tools/lib/budgets.mjs';
 
 const AT_HIGH_LIMIT = { drawCalls: 250, drawCallsMax: 250, triangles: 700000, shadowCalls: 150, shadowTriangles: 350000 };
 
@@ -68,10 +68,18 @@ test("budgets: CI's bench-gpu legs run exactly the budgeted presets, and the ben
   assert.deepEqual([...new Set(ciQualities)].sort(), [...BUDGETED_PRESETS].sort(), 'ci.yml bench-gpu legs and BUDGETED_PRESETS name the same presets');
   assert.equal(ciQualities.length, BUDGETED_PRESETS.length, 'one leg per budgeted preset (no preset runs unbudgeted, none twice)');
 
-  // bench-gpu cannot run under Node tests (Chrome/WebGL), so its wiring is source-pinned:
-  // the gate must apply the requested preset's ceilings and trust the measured preset.
-  const bench = readFileSync(new URL('../tools/bench-gpu.mjs', import.meta.url), 'utf8');
-  assert.match(bench, /BUDGETED_PRESETS\.includes\(QUALITY\)/, 'bench-gpu asserts for every budgeted preset, not high alone');
-  assert.match(bench, /budgetBreaches\(results\.table, QUALITY\)/, 'bench-gpu applies the requested preset\'s ceilings');
-  assert.match(bench, /s\.preset !== QUALITY/, 'bench-gpu refuses a page-side preset fallback for every budgeted preset');
+  // Behavioural (Tier 6.1 conversion): the bench's gate is presetBreaches (lib/budgets.mjs),
+  // which bench-gpu calls with the requested QUALITY — driven here on fixture tables. The
+  // ci.yml read above stays (workflow wiring has no importable seam; the ratchet counts it).
+  const atLimit = { drawCalls: 250, drawCallsMax: 250, triangles: 700000, shadowCalls: 150, shadowTriangles: 350000 };
+  for (const preset of BUDGETED_PRESETS) {
+    assert.deepEqual(presetBreaches({ 'drydock|base': { ...atLimit, preset } }, preset), [], `${preset}: measured at the requested preset passes`);
+    assert.deepEqual(presetBreaches({ 'drydock|base': { ...atLimit, preset: 'low' } }, preset),
+      preset === 'low' ? [] : [`drydock|base: preset low is not ${preset}`], `${preset}: a page-side fallback is refused, not vacuous`);
+    assert.deepEqual(presetBreaches({ 'drydock|base': { ...atLimit, drawCalls: 251, preset } }, preset),
+      ['drydock|base: drawCalls 251 > 250'], `${preset}: the requested preset's ceilings apply`);
+  }
+  for (const preset of ['ultra', 'auto', 'HIGH']) {
+    assert.deepEqual(presetBreaches({ 'drydock|base': { drawCalls: 99999, preset: 'low' } }, preset), [], `${preset}: unbudgeted presets assert nothing`);
+  }
 });
