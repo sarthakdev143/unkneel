@@ -614,6 +614,18 @@ test('widget: sprint (held 1 s moving), crouch (plain), lean (either side), swit
   assert.deepEqual(h.errors, []);
 });
 
+test('widget: sprint held at the dt clamp (ten 0.1 s frames) completes — the float boundary', opts, () => {
+  const h = hudHarness();
+  h.game.phase = PHASE.LIVE;
+  h.frames(2);
+  h.game.state.sprinting = true;
+  h.game.state.vx = 3;
+  // Ten frames at the 0.1 s clamp sum to 0.9999999999999999 in doubles: without the epsilon
+  // the guide needed an 11th frame (the onboarding audit's quirk at ~1 fps SwiftShader).
+  h.frames(10, 100);
+  assert.ok(onb.tipsDone().includes('sprint'), 'sprint completes on exactly ten clamped frames');
+});
+
 test('widget: dead, no guide line over the death card (its own [L] CHANGE LOADOUT is the one)', opts, () => {
   const g = hudHarness();
   g.game.phase = PHASE.LIVE;

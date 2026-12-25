@@ -44,6 +44,9 @@ const MOVE_SPEED = 1;
 const MOVE_SECONDS = 0.5;
 /** Sprint held (while moving, above) that counts as having sprinted. */
 const SPRINT_SECONDS = 1;
+/** Float dust at the sprint threshold: ten clamped 0.1 s frames sum to 0.9999999999999999, one
+ *  frame short of a full second at ≤10 fps (the onboarding audit's 11-frame quirk). */
+const SPRINT_EPSILON = 1e-9;
 /** |lean| (the blend toward a side, CONTRACT 5.2 rule 14) that counts as leaning. */
 const LEAN_MIN = 0.25;
 /** Same-floor tolerance for standing by a downed ally (server/bomb.js, as hud/revive.js). */
@@ -188,7 +191,7 @@ export function createGuidePrompt(hud) {
       // Sprint: held a second while moving (the predicted state says sprinting only at a run).
       if (s.sprinting && moving) sprintTime += S.dt;
       else sprintTime = 0;
-      if (sprintTime >= SPRINT_SECONDS) observe('sprint');
+      if (sprintTime >= SPRINT_SECONDS - SPRINT_EPSILON) observe('sprint');
       // Crouch (a slide is crouching out of a sprint, so the state covers both; a downed player is
       // crouched by the server and taught nothing by it) and lean either way, read off the state.
       if (!s.downed) {
