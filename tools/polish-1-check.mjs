@@ -154,11 +154,16 @@ function fullMatch(code) {
  */
 function windIdle(code, leftMs, keepWarned = false) {
   const match = rooms.get(code)?.match;
-  if (!match) throw new Error(`room ${code}: no match`);
+  // No match (the idle step outlived its room on a starved runner): the caller judges through
+  // its checks below — serverCounted stays false and the run FAILs honestly instead of dying
+  // here with "the run finished" (run 51750500681: the countdown reads consumed the 60 s
+  // rescue budget, the kick landed, and this throw aborted the leg).
+  if (!match) return false;
   for (const p of match.players.values()) if (!p.room.isBot) {
     p.lastInputChangeAt = match.time - (IDLE_KICK_MS - leftMs);
     if (!keepWarned) p.idleWarned = false;
   }
+  return true;
 }
 /** The room's human player: the server object this tool owns. */
 function humanOf(code) {
@@ -382,9 +387,10 @@ try {
     // keepWarned: the client warning is still up, so the server must still know it warned — clearing
     // idleWarned here suppresses the `ms: 0` lift on the move (gated on it in matchPlayers).
     const windAt = Date.now();
-    windIdle(code, 60000, true);
-    // The wind left this human 60 s idle at this match time (the server's count is read against it).
-    const windMatch = rooms.get(code).match.time;
+    const wound = windIdle(code, 60000, true);
+    // The wind left this human 60 s idle at this match time (the server's count is read against
+    // it). No match (wound === false): the kick already landed — judge honestly below.
+    const windMatch = wound ? rooms.get(code).match.time : NaN;
     // The clear wait is bounded by this wind's wall-clock budget (as the countdown deadline above;
     // the in-process server's sim time runs with it): the lift painted by +55 s, well clear of the
     // kick at +60 s; past it, once the move is counted the kick is a fresh IDLE_KICK_MS away. An
