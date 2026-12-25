@@ -655,6 +655,7 @@ try {
         const t = el?.querySelector('.hud-status__title');
         if (!el || !t || !el.classList.contains('is-on')) return;
         const text = t.textContent;
+        (window.__bannerSeq ||= []).push({ text, at: performance.now() });
         if (window.__bannerSeen[text]) return;
         const r = el.getBoundingClientRect();
         const cs = getComputedStyle(el);
@@ -731,16 +732,22 @@ try {
       check(`${name}: gone by itself`, !gone.on);
     }
     check('the tie reads SCORES TIED', /^scores tied$/i.test(said['banner-tied']), said['banner-tied']);
-    // Three at once: one line at a time, the rest after it.
-    const seen = [];
+    // Three at once: one line at a time, the rest after it. The old driver-side loop sampled
+    // box() 30x200 ms raw — under slow frames it ended before the 2nd/3rd line ever showed, and
+    // a frame gap over STALE_MS drops queued lines entirely (a real product rule, so a dropped
+    // line is NOT a pass). Record the sequence in-page instead (D9): the observer stamps every
+    // on-sighting with its time; the judge waits (scaled) for >=2 distinct titles after the
+    // emits, and a dropped queue still fails honestly (fewer than 2 sightings in the window).
+    await C.evaluate(() => { window.__bannerSeq = []; });
     await emit('match:announce', { code: ANNOUNCE.LEAD_TAKEN, team: TEAM.BRAVO, id: 0, relation: 'hostile' });
     await emit('match:sweep', { playerId: 99, team: TEAM.BRAVO, until: 0, friendly: false });
     await emit('match:announce', { code: ANNOUNCE.ONE_MINUTE, team: 0, id: 0, relation: 'neutral' });
-    for (let i = 0; i < 30; i++) {
-      const b = await box();
-      if (b.on && seen[seen.length - 1] !== b.text) seen.push(b.text);
-      await sleep(200);
-    }
+    const seen = await C.waitForFunction(() => {
+      const seq = window.__bannerSeq || [];
+      const distinct = [...new Set(seq.map((s) => s.text))];
+      return distinct.length >= 2 ? distinct : false;
+    }, null, { timeout: waitMs(20000), polling: 100 })
+      .then((h) => h.jsonValue(), async () => (await C.evaluate(() => [...new Set((window.__bannerSeq || []).map((s) => s.text))]).catch(() => [])));
     check('three at once: shown one after another', seen.length >= 2, seen.join(' > '));
     await shot(C, 'hud-nametags-1366');
     await C.context().close();
