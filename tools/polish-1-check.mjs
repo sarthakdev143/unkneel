@@ -451,8 +451,12 @@ try {
     check('moving clears the warning', !(await visible(B, '.sh-idle.is-on')));
     check('and the server counts the move', serverCounted, `${Math.round(idleAtMove)} ms idle at the move`);
     // Idle again, on the Pause this time: the warning, then the removal with its reason.
+    // Open (idempotent) and CONFIRM the panel is up before winding: a fixed 400 ms dwell is
+    // shorter than one starved software frame, so the wind can land while the pause is still
+    // opening and the snapshot below reads panel null (run 51768732704) though the warning is
+    // up and correct. Wait for the panel itself, scaled, then judge.
     await B.evaluate(() => window.__unkneel.ctx.shell.openPanel('pause'));
-    await sleep(400);
+    await B.waitForFunction(() => window.__unkneel.ctx.shell.getPanel() === 'pause', null, { timeout: waitMs(20000), polling: 100 }).catch(() => {});
     const secondWindAt = Date.now();
     windIdle(code, 16000);
     // Confirm in-process that the server said it, then rescue the clock back out (60 s, the warning
