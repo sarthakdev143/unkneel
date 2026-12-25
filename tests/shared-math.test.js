@@ -1,7 +1,7 @@
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
 import {
-  clamp, lerp, damp, approach, wrapAngle, angleDiff, dirFromAngles, rightFromYaw, yawFromDir, pitchFromDir,
+  clamp, lerp, damp, wrapAngle, angleDiff, dirFromAngles, rightFromYaw, yawFromDir, pitchFromDir,
   mulberry32, hash32, hash2, hash3, hashToUnit, hashString, roundTo, v3, v3cross, v3normalize, v3len, distPointSegment, smoothstep,
 } from '../shared/math.js';
 
@@ -11,9 +11,6 @@ test('scalar helpers', () => {
   assert.equal(clamp(5, 0, 1), 1);
   assert.equal(clamp(-5, 0, 1), 0);
   assert.equal(lerp(2, 4, 0.5), 3);
-  assert.equal(approach(0, 1, 0.3), 0.3);
-  assert.equal(approach(0.9, 1, 0.3), 1);
-  assert.equal(approach(1, 0, 0.3), 0.7);
   assert.equal(roundTo(1.234567, 5), 1.23457);
   assert.equal(smoothstep(0, 1, 0.5), 0.5);
   const d = damp(0, 10, 5, 1 / 60);

@@ -34,11 +34,6 @@ export function smoothstep(a, b, v) {
 export function damp(current, target, lambda, dt) {
   return lerp(current, target, 1 - Math.exp(-lambda * dt));
 }
-/** Move `current` toward `target` by at most `maxDelta` (never overshoots). */
-export function approach(current, target, maxDelta) {
-  if (current < target) return Math.min(current + maxDelta, target);
-  return Math.max(current - maxDelta, target);
-}
 /** Exact powers of ten for roundTo (no engine-dependent pow). */
 const POW10 = Object.freeze([1, 10, 100, 1e3, 1e4, 1e5, 1e6, 1e7, 1e8, 1e9, 1e10, 1e11, 1e12]);
 /** Round to `decimals` (0..12) decimal places (used to quantise cmd angles). */
