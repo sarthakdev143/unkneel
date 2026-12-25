@@ -94,11 +94,8 @@ test('the map is 92 x 72 m and the file is final and deterministic', () => {
   assert.equal(b.max[0] - b.min[0], 92);
   assert.equal(b.max[2] - b.min[2], 72);
   assert.equal(b.min[0], -b.max[0], 'centred on the mirror line');
-  // Kept as a pin: placeholder words are comment hygiene with no runtime trace. The
-  // engine-maths ban (CONTRACT 5.6) is censused over every map in tests/shared-determinism,
-  // and determinism itself is pinned by the build-twice test below.
-  const source = readFileSync(new URL('../shared/maps/cordon.js', import.meta.url), 'utf8');
-  assert.ok(!/\bTODO\b|\bFIXME\b|lorem/i.test(source), 'no placeholder text');
+  // Placeholder hygiene is censused once over every map in tests/shared-determinism;
+  // determinism itself is pinned by the build-twice test below.
 });
 
 test('building twice gives the very same map (deterministic, side-effect free)', () => {

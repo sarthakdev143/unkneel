@@ -44,12 +44,8 @@ test('the map is 104 x 80 m and the file is clean, deterministic shared data', (
   const b = def.bounds;
   assert.equal(b.max[0] - b.min[0], 104);
   assert.equal(b.max[2] - b.min[2], 80);
-  // Kept as pins: placeholder words and line endings are file hygiene with no runtime trace.
-  // The maths/clock ban is censused over every map in tests/shared-determinism, and
+  // Placeholder/line-ending hygiene is censused once over every map in shared-determinism;
   // determinism itself is pinned by the build-twice test below.
-  const source = readFileSync(new URL('../shared/maps/bluestone.js', import.meta.url), 'utf8');
-  assert.ok(!/\bTODO\b|\bFIXME\b|lorem/i.test(source), 'no placeholder text');
-  assert.ok(!source.includes('\r'), 'LF only');
 });
 
 test('building twice gives the very same map (deterministic, side-effect free)', () => {

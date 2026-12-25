@@ -9,8 +9,9 @@
 // reads like uishell-report-board's cssText() count once). Conversions so far: world-asset-
 // preload's vite.config pin -> tools/worldAssetTags.mjs (1 line), render-warmdraw's engine
 // source pin -> createEngine pre-init behaviour (2 lines), shared-builder's glob-literal pin
-// -> initMaps-loaded catalogue behaviour (1 line). The ratchet only ever shrinks: delete a
-// pin, decrement here. Baseline now 52 lines in 30 files.
+// -> initMaps-loaded catalogue behaviour (1 line), six map-validity placeholder pins ->
+// one census in shared-determinism (6 lines). The ratchet only ever shrinks: delete a pin,
+// decrement here. Baseline now 46 lines in 24 files.
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
 import { readdirSync, readFileSync } from 'node:fs';
@@ -30,12 +31,6 @@ const BASELINE = Object.freeze({
   'hud-emotes.test.js': 1,
   'hud-guide.test.js': 1,
   'hud-widgets.test.js': 13,
-  'map-beacon-validity.test.js': 1,
-  'map-bluestone-validity.test.js': 1,
-  'map-cordon-validity.test.js': 1,
-  'map-drydock-validity.test.js': 1,
-  'map-foundry-validity.test.js': 1,
-  'map-railyard-validity.test.js': 1,
   'materials-photo.test.js': 1,
   'tools-budgets.test.js': 1,
   'touch-controls.test.js': 3,

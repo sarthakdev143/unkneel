@@ -37,11 +37,7 @@ test('the map is 106 x 86 m (the 86 x 70 m plan, opened up) and the file is fina
   const b = def.bounds;
   assert.equal(b.max[0] - b.min[0], 106);
   assert.equal(b.max[2] - b.min[2], 86);
-  // Kept as pins: placeholder words are comment hygiene with no runtime trace; the
-  // maths/clock ban is censused over every map in tests/shared-determinism.
-  const source = readFileSync(new URL('../shared/maps/drydock.js', import.meta.url), 'utf8');
-  assert.ok(!/SKELETON/.test(source), 'skeleton header removed');
-  assert.ok(!/\bTODO\b|\bFIXME\b|lorem/i.test(source), 'no placeholder text');
+  // Placeholder hygiene is censused once over every map in tests/shared-determinism.
 });
 
 test('building twice gives the very same map (deterministic, side-effect free)', () => {

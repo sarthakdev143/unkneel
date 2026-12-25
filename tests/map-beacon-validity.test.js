@@ -42,12 +42,8 @@ test('the map is 68 x 60 m and the file is final', () => {
   const b = def.bounds;
   assert.equal(b.max[0] - b.min[0], 68);
   assert.equal(b.max[2] - b.min[2], 60);
-  // Kept as pins: placeholder words are comment hygiene with no runtime trace. The
-  // maths/clock ban is censused over every map in tests/shared-determinism, and determinism
-  // itself is pinned by the build-twice test below.
-  const source = readFileSync(new URL('../shared/maps/beacon.js', import.meta.url), 'utf8');
-  assert.ok(!/SKELETON/.test(source), 'skeleton header removed');
-  assert.ok(!/\bTODO\b|\bFIXME\b|lorem/i.test(source), 'no placeholder text');
+  // Placeholder hygiene is censused once over every map in tests/shared-determinism (Tier 6.1);
+  // determinism itself is pinned by the build-twice test below.
 });
 
 test('building twice gives the very same map (deterministic, side-effect free)', () => {

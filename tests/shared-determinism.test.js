@@ -50,6 +50,8 @@ test('the simulation path uses no engine-dependent Math function and no clock or
     assert.deepEqual(src.match(NON_DETERMINISTIC) || [], [], `shared/${f} reads a clock or Math.random`);
   }
   // Map files that exist are held to the same rule: their solids are simulated on both sides.
+  // Placeholder hygiene (Tier 6.1 conversion, ex-six map-validity pins) lives here once: no
+  // SKELETON header, no TODO/FIXME/lorem, LF only — the same census, not six copies.
   for (const id of MAP_IDS) {
     let src = null;
     try {
@@ -59,6 +61,10 @@ test('the simulation path uses no engine-dependent Math function and no clock or
     }
     assert.deepEqual(src.match(ENGINE_DEPENDENT) || [], [], `shared/maps/${id}.js uses an engine-dependent Math function: the collision data would differ between browser and server`);
     assert.deepEqual(src.match(NON_DETERMINISTIC) || [], [], `shared/maps/${id}.js is not deterministic`);
+    const raw = read(`maps/${id}.js`);
+    assert.ok(!/SKELETON/.test(raw), `shared/maps/${id}.js: skeleton header removed`);
+    assert.ok(!/\bTODO\b|\bFIXME\b|lorem/i.test(raw), `shared/maps/${id}.js: no placeholder text`);
+    assert.ok(!raw.includes('\r'), `shared/maps/${id}.js: LF only`);
   }
 });
 
