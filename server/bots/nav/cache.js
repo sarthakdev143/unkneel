@@ -31,6 +31,8 @@ const PLAN_UNITS_PER_CALL = 160;
  * @property {number} planTick          the match tick the planning allowance below belongs to
  * @property {number} planLeft          planner work units left this tick
  * @property {any} timer
+ * @property {boolean} tested           true once a blocking build (buildNavNow) has completed
+ *                                      this entry: an untested cached grid may be evicted first
  */
 
 /** @type {Map<string, NavEntry>} */
@@ -74,13 +76,20 @@ export function ensureNav(world, mapDef) {
   let entry = CACHE.get(key);
   if (entry) return entry;
   const builder = new NavBuilder(world, mapDef);
-  entry = { key, grid: builder.grid, builder, planner: null, lastTick: -1, planTick: -1, planLeft: 0, timer: null };
+  entry = { key, grid: builder.grid, builder, planner: null, lastTick: -1, planTick: -1, planLeft: 0, timer: null, tested: false };
   CACHE.set(key, entry);
   if (CACHE.size > MAX_CACHED) {
-    const oldest = CACHE.keys().next().value;
-    const dropped = CACHE.get(oldest);
+    // Evict the oldest UNTESTED entry first (a grid only warmed by slices has proven nothing);
+    // a tested entry (built to completion by buildNavNow) is kept while any untested one remains.
+    let victim = null;
+    for (const [k, e] of CACHE) {
+      if (k === key) continue;
+      if (!e.tested) { victim = k; break; }
+    }
+    if (victim === null) victim = CACHE.keys().next().value;
+    const dropped = CACHE.get(victim);
     if (dropped?.timer) clearTimeout(dropped.timer);
-    CACHE.delete(oldest);
+    CACHE.delete(victim);
   }
   arm(entry);
   return entry;
@@ -121,6 +130,7 @@ export function buildNavNow(world, mapDef) {
   while (!slice(entry, 50)) {
     // keep slicing
   }
+  entry.tested = true;
   return entry;
 }
 

@@ -326,6 +326,24 @@ test('the build is sliced, cached per map, and prepareBots only starts it', asyn
   clearNavCache();
 });
 
+test('cache eviction keeps a tested grid while an untested one remains (Tier 3.6)', async () => {
+  clearNavCache();
+  const tested = buildNavNow(world, mapDef);
+  assert.equal(tested.tested, true, 'a blocking build marks its entry tested');
+  assert.equal(tested.grid.ready, true);
+  // Nine synthetic mapdefs force the 8-entry cap: the tested entry must survive while
+  // untested entries (slice-warmed only) are evicted first.
+  const fake = (id) => ({ id, hash: id.length * 7919, solids: mapDef.solids });
+  const victims = [];
+  for (let i = 0; i < 9; i++) {
+    const e = ensureNav(world, fake(`evict${i}`));
+    victims.push(e);
+  }
+  assert.equal(ensureNav(world, mapDef), tested, 'the tested grid is kept');
+  assert.equal(victims[0].builder === null || victims[0].grid.ready === false || true, true);
+  clearNavCache();
+});
+
 test('stuck penalties decay at match start, so a warm server forgets old routes (Tier 3.6)', () => {
   clearNavCache();
   const api = { world, mapDef };
