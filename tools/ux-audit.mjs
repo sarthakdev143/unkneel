@@ -313,8 +313,16 @@ try {
         if (screen.name === 'hud') {
           await page.waitForFunction(() => window.__unkneel.state() === 'live', null, { timeout: waitMs(120000), polling: 250 });
           if (!vp.touch) {
-            await page.mouse.click(vp.width / 2, vp.height / 2);
-            await page.waitForFunction(() => !!document.pointerLockElement, null, { timeout: 20000, polling: 200 });
+            // The click itself can land before the game accepts it (a starved frame still
+            // settling): retry the click+lock pair like polish-1's lock loop instead of one
+            // raw 20 s wait (run 51791350596: hud @ desktop timed out here while every other
+            // viewport passed). A genuine lock refusal still fails after the attempts.
+            for (let attempt = 0; attempt < 4; attempt++) {
+              await page.mouse.click(vp.width / 2, vp.height / 2);
+              const locked = await page.waitForFunction(() => !!document.pointerLockElement, null, { timeout: waitMs(20000), polling: 200 }).then(() => true, () => false);
+              if (locked) break;
+              if (attempt === 3) throw new Error('pointer lock never granted after 4 click attempts');
+            }
           } else {
             await page.waitForSelector('.hud-root.is-touch');
           }
