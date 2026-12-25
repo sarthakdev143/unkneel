@@ -188,7 +188,10 @@ if (isMain) {
       await sleep(900);
       check('Debrief: the XP fills', (await phase()) === 'xp', await phase());
       await d.press('KeyX');
-      await sleep(300);
+      // The press lands in a frame; the phase flips on the NEXT painted frame (paintXp). On a
+      // starved runner one frame can span the old fixed 300 ms dwell (run 51755668712: still
+      // 'xp' at the read) — wait for the painted state itself (scaled), then judge.
+      await page.waitForFunction(() => document.querySelector('.sh-post')?.dataset.phase === 'rest', null, { timeout: waitMs(20000), polling: 100 }).catch(() => {});
       check('Debrief: a fresh key skips the XP to the end', (await phase()) === 'rest', await phase());
       // The Match report (CONTRACT 9.12, 2026-11-23) stands on the right: past its 0.6 s guard the same key
       // ends SUMMARY's entrance, which simply stands; B closes nothing (the report never goes).
