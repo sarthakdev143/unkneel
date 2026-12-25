@@ -165,13 +165,13 @@ function windIdle(code, leftMs, keepWarned = false) {
   }
   return true;
 }
-/** The room's human player: the server object this tool owns. */
+/** The room's human player, or null when the room/match is gone (a kick can land mid-step on a
+ *  starved runner — D5-site review): every caller below null-checks instead of dying with
+ *  "the run finished" on a room that left. */
 function humanOf(code) {
   const match = rooms.get(code)?.match;
-  if (!match) throw new Error(`room ${code}: no match`);
-  const p = [...match.players.values()].find((x) => !x.room.isBot);
-  if (!p) throw new Error(`room ${code}: no human`);
-  return p;
+  if (!match) return null;
+  return [...match.players.values()].find((x) => !x.room.isBot) || null;
 }
 const visible = (page, sel) => page.evaluate((s) => [...document.querySelectorAll(s)].some((e) => e.isConnected && e.offsetParent !== null && getComputedStyle(e).visibility !== 'hidden' && Number(getComputedStyle(e).opacity) > 0.5), sel);
 /** Each tab as a player reads it: its number, then its name ("1 · Longbow .338"). */
@@ -311,7 +311,7 @@ try {
     // minutes later (run 51551215979). The snapshot is taken inside the wait (the banners'
     // pattern): a separate evaluate can land seconds later, past a ticking paint's 1[0-9] s.
     const firstWindAt = Date.now();
-    while (Date.now() < firstWindAt + 10000 && rooms.get(code)?.match && !humanOf(code).idleWarned) await sleep(100);
+    while (Date.now() < firstWindAt + 10000 && rooms.get(code)?.match && !humanOf(code)?.idleWarned) await sleep(100);
     const firstRescueAt = Date.now();
     if (rooms.get(code)?.match) windIdle(code, 60000, true);
     let warn = null;
@@ -361,7 +361,7 @@ try {
     for (let attempt = 0; attempt < 3 && !(first > 1); attempt++) {
       const windAt = Date.now();
       windIdle(code, 16000);
-      while (Date.now() < windAt + 10000 && rooms.get(code)?.match && !humanOf(code).idleWarned) await sleep(100);
+      while (Date.now() < windAt + 10000 && rooms.get(code)?.match && !humanOf(code)?.idleWarned) await sleep(100);
       const rescueAt = Date.now();
       if (rooms.get(code)?.match) windIdle(code, 60000, true);
       if (!rooms.get(code)?.match) break;
@@ -421,7 +421,7 @@ try {
       locked = await B.evaluate(() => !!document.pointerLockElement);
       if (!locked) await sleep(450);
     }
-    const from = humanOf(code).lastInputChangeAt;
+    const from = humanOf(code)?.lastInputChangeAt;
     // Capture the server's count the moment it moves, before the release: the warning-clear wait
     // below can dwell for seconds (a software frame, or its full timeout on failure), and no input
     // lands meanwhile, so a clock read after it measures the wait, not the move.
@@ -429,7 +429,7 @@ try {
     let serverCounted = false;
     const noteCounted = () => {
       const m = rooms.get(code)?.match;
-      const at = m && humanOf(code).lastInputChangeAt;
+      const at = m && humanOf(code)?.lastInputChangeAt;
       idleAtMove = m && at !== from ? at - windMatch + 60000 : NaN;
       serverCounted = !!m && at !== from && idleAtMove < IDLE_KICK_MS;
     };
@@ -438,7 +438,7 @@ try {
     // kick could land under the read. The key is held while the match clock is inside the idle limit,
     // so the count lands inside; noteCounted keeps an uncounted/kicked move a FAIL, not a throw.
     const captureCounted = async () => {
-      while (rooms.get(code)?.match && humanOf(code).lastInputChangeAt === from && rooms.get(code).match.time - windMatch < IDLE_KICK_MS) await sleep(100);
+      while (rooms.get(code)?.match && humanOf(code)?.lastInputChangeAt === from && rooms.get(code).match.time - windMatch < IDLE_KICK_MS) await sleep(100);
       noteCounted();
     };
     if (locked) {
@@ -474,7 +474,7 @@ try {
     // warn sets is-on, ROOM_LEFT clears it in the same batch, never painted: CI run 51439040210,
     // warn null and the pause capture already Home). The rescue leaves a 60 s sim budget for a
     // frame to drain and paint in; the poll below runs to its +55 s (the move step's deadline).
-    while (Date.now() < secondWindAt + 10000 && rooms.get(code)?.match && !humanOf(code).idleWarned) await sleep(100);
+    while (Date.now() < secondWindAt + 10000 && rooms.get(code)?.match && !humanOf(code)?.idleWarned) await sleep(100);
     const rescueAt = Date.now();
     if (rooms.get(code)?.match) windIdle(code, 60000, true);
     const warnDeadline = rescueAt + 55000;
