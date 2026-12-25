@@ -15,8 +15,9 @@
 // reads -> cssCascade.sheetAt/rulesAt (6 lines), hud-widgets' remaining sheet/JS reads ->
 // sheetAt/rulesAt/textAt (11 lines; the file now names no source path), thirteen uishell-*
 // suites' sheet/JS reads -> sheetAt/rulesAt/textAt/flatAt (17 lines; uishell-model keeps its
-// public-asset byte reads, which name no source path). The ratchet only ever shrinks: delete
-// a pin, decrement here. Baseline now 9 lines in 5 files.
+// public-asset byte reads, which name no source path), core-session-kind/engine-render/
+// hud-guide reads -> textAt/rulesAt (6 lines). The ratchet only ever shrinks: delete a pin,
+// decrement here. Baseline now 3 lines in 2 files.
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
 import { readdirSync, readFileSync } from 'node:fs';
