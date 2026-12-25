@@ -74,7 +74,7 @@ jobs:
       #                       4-wide run would silently drop the map-build guard
       #   server-static       byte ranges assert headers/body, no wall clock at all
       #   sim-bench           catastrophic-only floors (~50-60% of the slowest dev
-      #                       run): the one throughput assert with no median guard
+      #                       run), judged median-of-3 rates (Tier 6.3 guard)
       # Local `npm test` keeps 2 for the 2-core dev laptop (AGENTS compute rules).
       # Raise only after a measured green CI run at 3 (never straight to 4).
       - name: Full test suite

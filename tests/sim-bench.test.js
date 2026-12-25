@@ -38,6 +38,16 @@ function rate(fn, n) {
 }
 
 /**
+ * Median-of-3 rates (Tier 6.3): a single-shot rate on a loaded runner reads the machine's
+ * mood for one window. Three full runs, median judged — a transient GC/load stall lands in
+ * one sample and the median ignores it, while a real regression slows all three.
+ */
+function rateMedian(fn, n) {
+  const samples = [rate(fn, n), rate(fn, n), rate(fn, n)].sort((a, b) => a - b);
+  return samples[1];
+}
+
+/**
  * Heap bytes allocated per call of `fn(n)`: the median growth of heapUsed
  * over batches small enough that no scavenge runs in between (a batch that a
  * GC shrank is discarded). 0 means the code allocates nothing at all, not even
@@ -96,7 +106,7 @@ test('benchmark: stepPlayer, moveBox and the weapon step', async (t) => {
   const world = createWorld(await loadMap('testrange'));
   const state = resetForSpawn(createPlayerState(1), -9, 0, 14.7, 0, LOADOUT);
   const run = driver(world, state);
-  const steps = rate(run, 400000);
+  const steps = rateMedian(run, 400000);
   const stepBytes = bytesPerOp(run);
 
   const mv = createMoveResult();
@@ -111,7 +121,7 @@ test('benchmark: stepPlayer, moveBox and the weapon step', async (t) => {
       pos[2] = mv.z;
     }
   };
-  const moves = rate(move, 400000);
+  const moves = rateMedian(move, 400000);
   const moveBytes = bytesPerOp(move);
 
   const weaponState = resetForSpawn(createPlayerState(2), 0, 0, 0, 0, LOADOUT);
@@ -134,7 +144,7 @@ test('benchmark: stepPlayer, moveBox and the weapon step', async (t) => {
       }
     }
   };
-  const weaponSteps = rate(weapons, 400000);
+  const weaponSteps = rateMedian(weapons, 400000);
   const weaponBytes = bytesPerOp(weapons);
 
   const idle = resetForSpawn(createPlayerState(3), -9, 0, 14.7, 0, LOADOUT);
@@ -143,7 +153,7 @@ test('benchmark: stepPlayer, moveBox and the weapon step', async (t) => {
   const idleSteps = (n) => {
     for (let i = 0; i < n; i++) stepMovement(idle, iCmd, world, DT, resetSimOut(iOut));
   };
-  const idleRate = rate(idleSteps, 400000);
+  const idleRate = rateMedian(idleSteps, 400000);
   const idleBytes = bytesPerOp(idleSteps);
 
   const lines = [
@@ -221,10 +231,10 @@ test('benchmark: raycast, traceBullet, lineOfSight and hit zones', async (t) => 
     }
   };
   const results = [
-    ['raycast    ', 'rays/s', rate(raycast, 600000), bytesPerOp(raycast)],
-    ['traceBullet', 'traces/s', rate(bullets, 300000), bytesPerOp(bullets)],
-    ['lineOfSight', 'tests/s', rate(sight, 600000), bytesPerOp(sight)],
-    ['hit zones  ', 'tests/s', rate(zones, 600000), bytesPerOp(zones)],
+    ['raycast    ', 'rays/s', rateMedian(raycast, 600000), bytesPerOp(raycast)],
+    ['traceBullet', 'traces/s', rateMedian(bullets, 300000), bytesPerOp(bullets)],
+    ['lineOfSight', 'tests/s', rateMedian(sight, 600000), bytesPerOp(sight)],
+    ['hit zones  ', 'tests/s', rateMedian(zones, 600000), bytesPerOp(zones)],
   ];
   for (const [name, unit, perSec, bytes] of results) {
     const line = `${name}         ${fmt(perSec)} ${unit}, ${fmt(bytes)} heap bytes/call`;
@@ -280,8 +290,8 @@ test('benchmark: a 1900-solid world keeps raycast and moveBox inside their budge
       world.moveBox(rays[o], 8, rays[o + 2], 0.35, 1.8, rays[o + 3] * 0.1, -0.2, rays[o + 5] * 0.1, 0.45, mv);
     }
   };
-  const rayRate = rate(raycast, 400000);
-  const moveRate = rate(move, 400000);
+  const rayRate = rateMedian(raycast, 400000);
+  const moveRate = rateMedian(move, 400000);
   const lines = [
     `raycast on 1900 solids  ${fmt(rayRate)} rays/s (${(1e6 / rayRate).toFixed(2)} us per ray, budget 3 us)`,
     `moveBox on 1900 solids  ${fmt(moveRate)} moves/s (${(1e6 / moveRate).toFixed(2)} us per move, budget 8 us)`,
