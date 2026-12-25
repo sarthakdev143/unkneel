@@ -122,7 +122,8 @@ test('a sheet worker that never answers holds the boot at most SHEET_WORKER_MS (
   try {
     const t0 = performance.now();
     const { stats } = await initFx({ sheetWorkerMs: 60 });
-    assert.ok(performance.now() - t0 < 3000);
+    t.diagnostic(`silent sheet worker gave up in ${Math.round(performance.now() - t0)} ms (budget ${SHEET_WORKER_MS} ms at most)`);
+    assert.ok(performance.now() - t0 < 3000, 'the boot is not held by a silent worker (advisory bound; the behaviour is judged below)');
     assert.equal(stats().sheets, 'main');
     assert.equal(made[0].terminated, true, 'the silent worker is let go');
   } finally {

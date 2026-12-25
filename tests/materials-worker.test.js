@@ -198,7 +198,7 @@ test('a worker that stops answering mid-way is given up on: the textures it held
   await materials.init({ debug: { reportError: (source) => errors.push(source), registerCommand() {} } });
   const t0 = performance.now();
   await materials.warmup(['concrete', 'brick', 'tile']);
-  assert.ok(performance.now() - t0 < 5000, 'not stranded');
+  assert.ok(performance.now() - t0 < 5000, `not stranded (${Math.round(performance.now() - t0)} ms)`);
   const reference = createMaterials({ loaders, textureSize: 128, worker: false });
   await reference.init(null);
   for (const id of ['concrete', 'brick', 'tile']) {

@@ -143,7 +143,7 @@ test('closed for abuse means out at once: a client that ignores the close frame 
   }
   assert.equal(server.rooms.get(host.roomCode).players.size, 1, 'out of its room the moment it was closed');
   await until(() => bad.ended, 1500);
-  assert.ok(performance.now() - closedAt < 1000, 'the socket itself is destroyed within a second, not when the ping reaper gets to it');
+  assert.ok(performance.now() - closedAt < 1000, `the socket itself is destroyed within a second, not when the ping reaper gets to it (${Math.round(performance.now() - closedAt)} ms)`);
   await sleep(50);
   const lines = host.ofType(S2C.CHAT).map((m) => m.text);
   assert.ok(lines.includes('Abuser left'));

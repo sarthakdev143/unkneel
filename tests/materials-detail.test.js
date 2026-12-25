@@ -237,7 +237,7 @@ test('detail: the warm-up counts the detail fetch in its progress, and a fetch t
   assert.ok(Math.max(...seen) < 1, `progress stays under 1 while the detail is out (${Math.max(...seen)})`);
   const t0 = Date.now();
   await warm;
-  assert.ok(Date.now() - t0 < 2000, 'the warm-up gave up waiting');
+  assert.ok(Date.now() - t0 < 2000, `the warm-up gave up waiting (${Date.now() - t0} ms against a 400 ms budget)`);
   assert.equal(seen[seen.length - 1], 1);
   assert.equal(errors.filter((e) => /detail/.test(e) && /time/.test(e)).length, 1, `one report of the timeout (${errors.join(' | ')})`);
   release();

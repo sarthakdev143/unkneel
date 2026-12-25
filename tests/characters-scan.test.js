@@ -317,7 +317,7 @@ test('a stalled soldier download gives up and boots with the procedural soldier'
   const t0 = Date.now();
   const ok = await loadScanSoldier({ fetchImpl: () => new Promise(() => {}), timeoutMs: 40 });
   assert.equal(ok, false);
-  assert.ok(Date.now() - t0 < 2000, 'returned on the timeout');
+  assert.ok(Date.now() - t0 < 2000, `returned on the timeout (${Date.now() - t0} ms against a 40 ms budget)`);
   assert.equal(scanSoldier(), null);
 });
 

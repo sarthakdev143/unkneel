@@ -101,7 +101,7 @@ test('google: a JWKS fetch that hangs gives up after the timeout; an expired cac
   const hanging = createGoogleVerifier({ clientId: CID, fetch: (url, opts) => new Promise((resolve, reject) => opts?.signal?.addEventListener('abort', () => reject(new Error('aborted')))), timeoutMs: 50 });
   const t0 = Date.now();
   assert.equal(await reason(hanging.verify(signer.sign(claims()))), 'jwks');
-  assert.ok(Date.now() - t0 < 2000, 'it did not wait for the network to give up');
+  assert.ok(Date.now() - t0 < 2000, `it did not wait for the network to give up (${Date.now() - t0} ms against a 50 ms budget)`);
 
   const clock = { now: Date.UTC(2026, 10, 14, 12) };
   let down = false;
