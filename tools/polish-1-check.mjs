@@ -622,34 +622,61 @@ try {
     const match = rooms.get(code).match;
     const me = [...match.players.values()].find((p) => !p.room.isBot);
     const bot = [...match.players.values()].find((p) => p.room.isBot && p.hasEntity);
-    me.state.spawnProt = 0;
-    applyDamage(match, me, bot.id, 500, 'kr7', ZONE.TORSO, me.state.x, me.state.y + 1.2, me.state.z, bot.state.x, bot.state.y + 1.6, bot.state.z);
     // Wait for the card ITSELF (D8): the previous fixed 1500 ms dwell plus a read of the always-
     // present .hud-death__loadout passed even if the card never rendered, because the key's '['
     // ::before and 0 border are unconditional CSS. Judge the ON card with the prompt branch up
     // (pointer locked here): on + prompt + key L + Loadout label, then the cap details.
-    // The card's lifetime is the respawn countdown: a 15 s window (even scaled) starts at the
-    // damage and can expire before a starved frame ever paints the card (run 51791350596: prompt
-    // null though the damage landed). The wait polls the ON card to the countdown's own end —
-    // pollMs per frame until the card goes or the match clock runs out the respawn — and the
-    // check below still fails honestly if it truly never showed.
+    // The card lives only for the respawn countdown (RESPAWN_DELAY 4 s, server time): one starved
+    // software frame can span that whole window — the damage lands, the frame that would paint
+    // the card also processes the respawn, and no poll ever sees it ON (runs 51791350596,
+    // 51862889983: prompt null though the damage landed). Two defences, neither of which can
+    // pass a card that never rendered: (1) a MutationObserver recorder (the DS435 banner
+    // pattern below) stamps the first ON sighting with the prompt branch up — a microtask after
+    // the DOM mutation, so it lands inside the very frame that turns the card on; (2) if that
+    // frame jumped clean past the respawn, the kill is simply done again (bounded, 3 deaths),
+    // each judged by the same real render.
+    await E.evaluate(() => {
+      window.__deathSeen = null;
+      window.__deathFirstOn = null;
+      const root = document.querySelector('.hud-death');
+      if (!root) return;
+      const snap = () => {
+        if (!root.classList.contains('is-on')) return;
+        const btn = root.querySelector('.hud-death__loadout');
+        const key = btn?.querySelector('.hud-key');
+        const s = { on: true, prompt: !!btn?.classList.contains('is-prompt'), text: btn?.textContent ?? '', key: key?.textContent ?? '', before: key ? getComputedStyle(key, '::before').content : '', border: key ? getComputedStyle(key).borderTopWidth : '' };
+        window.__deathFirstOn ??= s;
+        if (s.prompt || !window.__deathSeen) window.__deathSeen = s; // latch the prompt branch once seen
+      };
+      new MutationObserver(snap).observe(root, { subtree: true, attributes: true, childList: true, characterData: true });
+      snap();
+    });
     const prompt = await (async () => {
-      const deadline = Date.now() + waitMs(90000);
-      while (Date.now() < deadline) {
+      for (let attempt = 0; attempt < 3; attempt++) {
+        if (attempt > 0) {
+          await E.mouse.click(VIEW.width / 2, VIEW.height / 2).catch(() => {}); // re-lock for the prompt branch
+          await sleep(500);
+          await E.evaluate(() => { window.__deathSeen = null; window.__deathFirstOn = null; }).catch(() => {});
+        }
+        for (const until = Date.now() + waitMs(30000); !me.state.alive && Date.now() < until;) await sleep(200);
+        me.state.spawnProt = 0;
+        applyDamage(match, me, bot.id, 500, 'kr7', ZONE.TORSO, me.state.x, me.state.y + 1.2, me.state.z, bot.state.x, bot.state.y + 1.6, bot.state.z);
         const hit = await E.waitForFunction(() => {
+          if (window.__deathSeen?.prompt) return window.__deathSeen;
           const card = document.querySelector('.hud-death.is-on .hud-death__loadout');
-          if (!card) return false;
+          if (!card?.classList.contains('is-prompt')) return false;
           const key = card.querySelector('.hud-key');
-          return { on: true, prompt: card.classList.contains('is-prompt'), text: card.textContent, key: key?.textContent ?? '', before: key ? getComputedStyle(key, '::before').content : '', border: key ? getComputedStyle(key).borderTopWidth : '' };
-        }, null, { timeout: Math.max(2000, Math.min(waitMs(15000), deadline - Date.now())), polling: 100 })
+          return { on: true, prompt: true, text: card.textContent, key: key?.textContent ?? '', before: key ? getComputedStyle(key, '::before').content : '', border: key ? getComputedStyle(key).borderTopWidth : '' };
+        }, null, { timeout: waitMs(20000), polling: 100 })
           .then((h) => h.jsonValue(), () => null);
         if (hit) return hit;
-        // Scoreboard still held by the click above? Release and re-wait (the board hides the card).
+        // Scoreboard still held by the click above? Release before the next death (the board hides the card).
         await E.keyboard.up('Tab').catch(() => {});
         await sleep(200);
       }
       return null;
     })();
+    if (!prompt) console.log(`INFO death card: first ON sighting across 3 deaths was ${JSON.stringify(await E.evaluate(() => window.__deathFirstOn).catch(() => null))} (null = the card never turned on in any frame)`);
     check('death card: the key prompt is [L] LOADOUT, no boxed cap', !!prompt && prompt.on === true && prompt.prompt === true && prompt.key === 'L' && /Loadout/.test(prompt.text) && prompt.before === '"["' && prompt.border === '0px', JSON.stringify(prompt));
     await shot(E, 'looks-death-prompt');
     await E.context().close();
