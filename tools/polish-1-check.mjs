@@ -463,7 +463,7 @@ try {
     if (warnDeadline - Date.now() > 0) await B.waitForFunction(() => {
       const el = document.querySelector('.sh-idle.is-on');
       return !!el && el.isConnected && el.offsetParent !== null && getComputedStyle(el).visibility !== 'hidden' && Number(getComputedStyle(el).opacity) > 0.5;
-    }, null, { timeout: warnDeadline - Date.now(), polling: 100 });
+    }, null, { timeout: warnDeadline - Date.now(), polling: 100 }).catch(() => {});
     // Judge from this ONE snapshot (the first spell's pattern at the `warn` read above): a second
     // evaluate can straddle the rescued budget's expiry — the frame between drains ROOM_LEFT,
     // idle.clear() drops .is-on, and visible() reads false on a widget the snapshot just proved
