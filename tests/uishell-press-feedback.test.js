@@ -8,10 +8,10 @@
 import { canStubCss } from './support/cssStub.js';
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
-import { readFileSync } from 'node:fs';
+
 import { EV, createEventBus } from '../shared/events.js';
 import { installDom, textOf } from './support/v3dom.js';
-import { parseSheet, computed } from './support/cssCascade.js';
+import { parseSheet, computed, rulesAt, sheetAt } from './support/cssCascade.js';
 import * as onb from '../client/src/ui/onboarding.js';
 import { makeProgress } from '../client/dev/shellFixtures.js';
 import { matchTerms, matchChips, reasonLabel } from '../client/src/ui/shell/model.js';
@@ -23,8 +23,8 @@ const mod = canStubCss
       loading: await import('../client/src/ui/shell/screenLoading.js'),
     }
   : null;
-const sheet = (rel) => parseSheet(readFileSync(new URL(`../client/src/ui/${rel}`, import.meta.url), 'utf8'));
-const raw = (rel) => readFileSync(new URL(`../client/src/ui/${rel}`, import.meta.url), 'utf8').replace(/\/\*[\s\S]*?\*\//g, '');
+const sheet = (rel) => rulesAt(new URL(`../client/src/ui/${rel}`, import.meta.url));
+const raw = (rel) => sheetAt(new URL(`../client/src/ui/${rel}`, import.meta.url));
 /** The declarations of every rule whose selector list holds `selector` exactly, in sheet order (the last wins). */
 function decls(rules, selector) {
   const hits = rules.filter((x) => x.selectors.includes(selector));

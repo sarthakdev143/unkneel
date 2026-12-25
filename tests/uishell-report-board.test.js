@@ -6,7 +6,7 @@
 import { canStubCss } from './support/cssStub.js';
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
-import { readFileSync } from 'node:fs';
+import { textAt } from './support/cssCascade.js';
 import { installDom, textOf } from './support/v3dom.js';
 import { MODE_IDS, TEAM, isTeamMode } from '../shared/constants.js';
 import { scoreUnit } from '../client/src/ui/modeGoal.js';
@@ -14,7 +14,7 @@ import { scoreUnit } from '../client/src/ui/modeGoal.js';
 const opts = canStubCss ? {} : { skip: 'node:module registerHooks is not available in this Node version' };
 const mod = canStubCss ? await import('../client/src/ui/shell/matchReport.js') : null;
 const model = canStubCss ? await import('../client/src/ui/shell/reportModel.js') : null;
-const cssText = () => readFileSync(new URL('../client/src/ui/shell/report.css', import.meta.url), 'utf8');
+const cssText = () => textAt(new URL('../client/src/ui/shell/report.css', import.meta.url));
 
 // ----------------------------------------------------------------- fixtures ---
 

@@ -3,11 +3,12 @@
 // behind a scrim), and the plates the pages paint.
 import test from 'node:test';
 import assert from 'node:assert/strict';
-import { readFileSync, statSync } from 'node:fs';
+import { statSync } from 'node:fs';
+import { sheetAt } from './support/cssCascade.js';
 import { panelGround, panelBackdrop, PANEL_PLATES, OUTCOME_PLATES, stageQuality, createFrameGate, STAGE_FPS } from '../client/src/ui/shell/model.js';
 import { KEY_ART_MAX_BYTES } from '../client/src/ui/shell/keyart.js';
 
-const sheet = (path) => readFileSync(new URL(`../client/src/ui/${path}`, import.meta.url), 'utf8').replace(/\/\*[\s\S]*?\*\//g, '');
+const sheet = (path) => sheetAt(new URL(`../client/src/ui/${path}`, import.meta.url));
 
 /** The selectors of every rule whose backdrop-filter is something other than none. */
 function glassRules(css) {

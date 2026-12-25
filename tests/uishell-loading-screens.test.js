@@ -9,11 +9,11 @@ import assert from 'node:assert/strict';
 import { readFileSync } from 'node:fs';
 import { createEventBus } from '../shared/events.js';
 import { installDom, textOf } from './support/v3dom.js';
-import { parseSheet, computed } from './support/cssCascade.js';
+import { parseSheet, computed, rulesAt, sheetAt } from './support/cssCascade.js';
 
 /** The HUD's sheets in the order hud/index.js loads them: the cascade the browser sees. */
 const HUD_RULES = ['hud.css', 'hudVitals.css', 'hudCombat.css', 'hudStatus.css', 'hudPanels.css', 'hudBoard.css', 'hudTouch.css'].flatMap((f) =>
-  parseSheet(readFileSync(new URL(`../client/src/ui/hud/${f}`, import.meta.url), 'utf8')),
+  rulesAt(new URL(`../client/src/ui/hud/${f}`, import.meta.url)),
 );
 /** A chain of nodes, root first, from "div.a.b > button.c" style steps. */
 const chainOf = (...steps) =>
@@ -39,7 +39,7 @@ function chainOfEl(el) {
 // only the elements stood in it, never rules for elements not built).
 
 const opts = canStubCss ? {} : { skip: 'node:module registerHooks is not available in this Node version' };
-const css = (rel) => readFileSync(new URL(`../${rel}`, import.meta.url), 'utf8').replace(/\/\*[\s\S]*?\*\//g, '');
+const css = (rel) => sheetAt(new URL(`../${rel}`, import.meta.url));
 /** The declarations of the rule whose selector is exactly `selector`. */
 function rule(sheet, selector) {
   for (const m of sheet.matchAll(/([^{}]+)\{([^{}]*)\}/g)) if (m[1].trim().replace(/\s+/g, ' ') === selector) return m[2];

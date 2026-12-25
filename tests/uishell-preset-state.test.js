@@ -5,7 +5,7 @@
 import { canStubCss } from './support/cssStub.js';
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
-import { readFileSync } from 'node:fs';
+import { textAt } from './support/cssCascade.js';
 import { EV, createEventBus } from '../shared/events.js';
 import { installDom } from './support/v3dom.js';
 import { createPresetState, READY_MS } from '../client/src/ui/shell/presetState.js';
@@ -90,6 +90,6 @@ test('Settings shows a preparation in the Quality row beside its options, refres
 });
 
 test('gentle.css: the Quality state is a quiet ink', () => {
-  const css = readFileSync(new URL('../client/src/ui/shell/gentle.css', import.meta.url), 'utf8');
+  const css = textAt(new URL('../client/src/ui/shell/gentle.css', import.meta.url));
   assert.match(css, /\.sh-gentle__state \{[^}]*color: var\(--g-ink-3\)/, 'a quiet ink');
 });

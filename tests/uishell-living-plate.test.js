@@ -18,7 +18,7 @@ import { TEAM } from '../shared/constants.js';
 import { DEFAULT_LOADOUT } from '../shared/loadouts.js';
 import { createSettings } from '../client/src/core/settings.js';
 import { PANEL_PLATES } from '../client/src/ui/shell/model.js';
-import { parseSheet, computed } from './support/cssCascade.js';
+import { parseSheet, computed, rulesAt, textAt } from './support/cssCascade.js';
 
 // Declaration pins a built element's cascaded value can judge are driven through the harness
 // element + cssCascade (the DS339 hud-widgets pattern): the element must stand in its real
@@ -26,7 +26,7 @@ import { parseSheet, computed } from './support/cssCascade.js';
 // ::before curtain copy and :has(...) rules (the cascade helper never matches pseudo-elements
 // or :has), read off the parsed declarations instead of sheet text.
 /** Parsed rules of shell sheets, in the order given (the cascade seam). */
-const shellRules = (...names) => names.flatMap((name) => parseSheet(readFileSync(new URL(`../client/src/ui/shell/${name}`, import.meta.url), 'utf8')));
+const shellRules = (...names) => names.flatMap((name) => rulesAt(new URL(`../client/src/ui/shell/${name}`, import.meta.url)));
 
 /** Ancestor chain (root first) of a harness node, as cssCascade nodes. */
 function chainOf(el) {
@@ -1032,7 +1032,7 @@ function opacityTiming(value) {
 }
 
 test('flyover: the still and the video are never blended: the change dips through the dark ground (polish 5)', async () => {
-  const src = (p) => readFileSync(new URL(`../client/src/ui/shell/${p}`, import.meta.url), 'utf8');
+  const src = (p) => textAt(new URL(`../client/src/ui/shell/${p}`, import.meta.url));
   const css = src('shell.css');
   // Kept as pins below: the curtain is a ::before pseudo-element and the held-frame rules hang
   // on :has(...); cssCascade never matches either (the DS339 kept-pin categories).

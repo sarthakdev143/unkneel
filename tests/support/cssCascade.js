@@ -55,6 +55,18 @@ export function textAt(url) {
   return readFileSync(url, 'utf8');
 }
 
+/**
+ * A sheet's text with whitespace runs collapsed to one space — the raw-text form the
+ * uishell-model pin reads base.css in (its regexes match across line breaks). Same seam
+ * family as sheetAt; kept separate so sheetAt's comment-strip stays the only transform
+ * its callers expect.
+ * @param {string|URL} url a sheet's url or path
+ * @returns {string}
+ */
+export function flatAt(url) {
+  return readFileSync(url, 'utf8').replace(/\s+/g, ' ');
+}
+
 /** Rules of one sheet, in order: [{selectors: string[], decls: Map<prop, {value, important}>}]. */
 export function parseSheet(text) {
   const css = text.replace(/\/\*[\s\S]*?\*\//g, '');

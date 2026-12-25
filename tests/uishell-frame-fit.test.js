@@ -4,9 +4,9 @@
 // harness's. Compact windows are CONTRACT 9.12's: 540 px tall or less and 760 wide or more.
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
-import { readFileSync } from 'node:fs';
+import { sheetAt } from './support/cssCascade.js';
 
-const sheet = (path) => readFileSync(new URL(`../client/src/ui/${path}`, import.meta.url), 'utf8').replace(/\/\*[\s\S]*?\*\//g, '');
+const sheet = (path) => sheetAt(new URL(`../client/src/ui/${path}`, import.meta.url));
 
 /** Does a media query list hold for a window of w x h (orientation, min/max width and height)? */
 function mediaHolds(query, w, h) {

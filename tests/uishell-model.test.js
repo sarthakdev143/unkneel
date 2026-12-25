@@ -60,6 +60,7 @@ import { sanitizeName } from '../shared/protocol.js';
 import { NAME_MAX, GAME_NAME } from '../shared/constants.js';
 import { TIPS, SETTING_NOTES, CALLSIGN_HELP, INVITE_NOTES, REFRESH_HINT } from '../client/src/ui/shell/copy.js';
 import { readFileSync, statSync } from 'node:fs';
+import { flatAt } from './support/cssCascade.js';
 import { MAP_IDS } from '../shared/maps/index.js';
 import { keyArtUrl, KEY_ART_MAX_BYTES } from '../client/src/ui/shell/keyart.js';
 
@@ -124,7 +125,7 @@ test('ownTeamKey: the local player\'s team names the colour remap; none in FFA o
 });
 
 test('team colours follow the relationship: the remap sends your team to friendly and the other to hostile', () => {
-  const css = readFileSync(new URL('../client/src/ui/styles/base.css', import.meta.url), 'utf8').replace(/\s+/g, ' ');
+  const css = flatAt(new URL('../client/src/ui/styles/base.css', import.meta.url));
   const rule = (team) => css.match(new RegExp(`:root\\[data-own-team='${team}'\\] \\{([^}]*)\\}`))?.[1] || '';
   assert.match(rule('alpha'), /--bl-color-alpha: var\(--bl-color-friendly\)/);
   assert.match(rule('alpha'), /--bl-color-bravo: var\(--bl-color-hostile\)/);

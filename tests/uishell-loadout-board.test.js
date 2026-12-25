@@ -13,7 +13,7 @@ import { PRIMARY_IDS, SECONDARY_IDS, TACTICAL_IDS, WEAPONS } from '../shared/wea
 import { LOADOUT_SLOT_DEFAULTS } from '../shared/loadouts.js';
 import { PHASE, TEAM } from '../shared/constants.js';
 import { installDom, textOf, focusName } from './support/v3dom.js';
-import { parseSheet, computed } from './support/cssCascade.js';
+import { parseSheet, computed, sheetAt, textAt } from './support/cssCascade.js';
 
 const opts = canStubCss ? {} : { skip: 'node:module registerHooks is not available in this Node version' };
 const mod = canStubCss
@@ -24,7 +24,7 @@ const mod = canStubCss
       model: await import('../client/src/ui/shell/model.js'),
     }
   : null;
-const css = (rel) => readFileSync(new URL(`../${rel}`, import.meta.url), 'utf8').replace(/\/\*[\s\S]*?\*\//g, '');
+const css = (rel) => sheetAt(new URL(`../${rel}`, import.meta.url));
 
 // Declaration pins that a built element's cascaded value can judge are driven through the harness
 // element + cssCascade (the DS339 hud-widgets / DS344 living-plate / DS352 touch-controls pattern):
@@ -853,7 +853,7 @@ test('arsenal dispose: the stage is let go first, then the cached soldier once',
   assert.equal(chars.calls.disposed, 1, 'withBoard disposes the panel once');
   // The order is kept as a pin: the stage is an internal lazy WebGL host with no injection seam,
   // so stage-before-soldier is only observable in the source (the counts above are driven).
-  const src = readFileSync(new URL('../client/src/ui/shell/panelLoadout.js', import.meta.url), 'utf8');
+  const src = textAt(new URL('../client/src/ui/shell/panelLoadout.js', import.meta.url));
   const at = src.indexOf('dispose() {', src.indexOf('return {'));
   const stageAt = src.indexOf('stage.dispose()', at);
   const soldierAt = src.indexOf('soldierPreview?.dispose()', at);

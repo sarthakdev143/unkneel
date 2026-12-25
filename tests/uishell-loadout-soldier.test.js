@@ -4,7 +4,7 @@
 
 import test from 'node:test';
 import assert from 'node:assert/strict';
-import { readFileSync } from 'node:fs';
+import { textAt } from './support/cssCascade.js';
 import { TEAM } from '../shared/constants.js';
 import { BASE_YAW } from '../client/src/render/studio.js';
 import { createSoldierPreview } from '../client/src/ui/shell/soldierPreview.js';
@@ -84,7 +84,7 @@ test('stage yaw: a preview object turns to its own previewYaw (the soldier), els
   // The stage stores the base on set() and render turns the pivot by it plus the drag angle
   // (angle reset on set()). Kept as a pin: createPreviewStage builds its own WebGLRenderer, so
   // set()/render() have no headless seam here (previewBaseYaw itself is driven above).
-  const src = readFileSync(new URL('../client/src/ui/shell/previewStage.js', import.meta.url), 'utf8');
+  const src = textAt(new URL('../client/src/ui/shell/previewStage.js', import.meta.url));
   assert.match(src, /baseYaw = previewBaseYaw\(object\);/, 'set() takes the base from the object');
   assert.match(src, /pivot\.rotation\.y = baseYaw \+ angle;/, 'render() turns the pivot by base + drag');
   assert.match(src, /angle = 0;/, 'set() still resets the drag angle');

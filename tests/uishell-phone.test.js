@@ -10,11 +10,11 @@ import { readFileSync } from 'node:fs';
 import { createEventBus } from '../shared/events.js';
 import { installDom } from './support/v3dom.js';
 import { emOf } from './support/archivo.js';
-import { parseSheet, computed } from './support/cssCascade.js';
+import { parseSheet, computed, sheetAt, rootVarsAt } from './support/cssCascade.js';
 
 const opts = canStubCss ? {} : { skip: 'node:module registerHooks is not available in this Node version' };
-const css = (name) => readFileSync(new URL(`../client/src/ui/shell/${name}`, import.meta.url), 'utf8').replace(/\/\*[\s\S]*?\*\//g, '');
-const componentsText = () => readFileSync(new URL('../client/src/ui/styles/components.css', import.meta.url), 'utf8').replace(/\/\*[\s\S]*?\*\//g, '');
+const css = (name) => sheetAt(new URL(`../client/src/ui/shell/${name}`, import.meta.url));
+const componentsText = () => sheetAt(new URL('../client/src/ui/styles/components.css', import.meta.url));
 
 // Declaration pins that a built element's cascaded value can judge are driven through the harness
 // element + cssCascade (the DS339 hud-widgets / DS344 living-plate / DS352 touch-controls /
@@ -334,7 +334,7 @@ test('phone: the modes title wraps inside its dialog at 412 and is one line, unc
   // Kept as a pin: the token values live on :root, which the cascade helper never matches; the
   // numbers below are read off the parsed :root declarations (the tokens themselves are contract
   // pins in shared-contract, section 10.2). Everything they feed is judged on the built dialog.
-  const root = ruleDecls(readFileSync(new URL('../shared/ui/tokens.css', import.meta.url), 'utf8').replace(/\/\*[\s\S]*?\*\//g, ''), ':root');
+  const root = rootVarsAt(new URL('../shared/ui/tokens.css', import.meta.url));
   // The dialog's own width and title, driven through the real panel (not read from its source):
   // the box carries --sh-dialog-w, the title element carries the words — and every declaration
   // the box arithmetic needs is the cascaded value on that panel's elements.

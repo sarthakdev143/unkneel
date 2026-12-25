@@ -13,8 +13,10 @@
 // one census in shared-determinism (6 lines), hud-widgets' two tokens.css reads ->
 // cssCascade.rootVarsAt seam (2 lines), client-economy/hud-emotes/touch-controls sheet
 // reads -> cssCascade.sheetAt/rulesAt (6 lines), hud-widgets' remaining sheet/JS reads ->
-// sheetAt/rulesAt/textAt (11 lines; the file now names no source path). The ratchet only
-// ever shrinks: delete a pin, decrement here. Baseline now 27 lines in 20 files.
+// sheetAt/rulesAt/textAt (11 lines; the file now names no source path), thirteen uishell-*
+// suites' sheet/JS reads -> sheetAt/rulesAt/textAt/flatAt (17 lines; uishell-model keeps its
+// public-asset byte reads, which name no source path). The ratchet only ever shrinks: delete
+// a pin, decrement here. Baseline now 9 lines in 5 files.
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
 import { readdirSync, readFileSync } from 'node:fs';
@@ -32,20 +34,6 @@ const BASELINE = Object.freeze({
   'environment-kits.test.js': 2,
   'hud-guide.test.js': 1,
   'materials-photo.test.js': 1,
-  'tools-budgets.test.js': 1,
-  'uishell-frame-fit.test.js': 1,
-  'uishell-living-plate.test.js': 2,
-  'uishell-loading-screens.test.js': 1,
-  'uishell-loadout-board.test.js': 1,
-  'uishell-loadout-soldier.test.js': 1,
-  'uishell-model.test.js': 1,
-  'uishell-modes.test.js': 1,
-  'uishell-onboarding.test.js': 1,
-  'uishell-panels.test.js': 1,
-  'uishell-phone.test.js': 3,
-  'uishell-preset-state.test.js': 1,
-  'uishell-press-feedback.test.js': 2,
-  'uishell-report-board.test.js': 1,
 });
 
 function pinLines(file) {

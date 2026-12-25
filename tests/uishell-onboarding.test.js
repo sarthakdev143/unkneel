@@ -5,7 +5,7 @@
 import { canStubCss } from './support/cssStub.js';
 import { test, beforeEach } from 'node:test';
 import assert from 'node:assert/strict';
-import { readFileSync } from 'node:fs';
+import { textAt } from './support/cssCascade.js';
 import { EV, createEventBus } from '../shared/events.js';
 import { TEAM } from '../shared/constants.js';
 import { installDom, textOf } from './support/v3dom.js';
@@ -207,7 +207,7 @@ test('home: PLAY pulses once, on the first Home of a browser that never loaded a
 });
 
 test('home CSS: the pulse is one run of opacity and transform (never a loop), and still for reduced motion', () => {
-  const css = readFileSync(new URL('../client/src/ui/shell/menu.css', import.meta.url), 'utf8');
+  const css = textAt(new URL('../client/src/ui/shell/menu.css', import.meta.url));
   const on = css.slice(css.indexOf('.sh-home__pulse.is-on {'), css.indexOf('}', css.indexOf('.sh-home__pulse.is-on {')));
   assert.match(on, /animation: sh-home-pulse [^;]* 1 both/);
   const keys = css.slice(css.indexOf('@keyframes sh-home-pulse'), css.indexOf('@media (prefers-reduced-motion', css.indexOf('@keyframes sh-home-pulse')));
