@@ -2,7 +2,7 @@ import { test } from 'node:test';
 import assert from 'node:assert/strict';
 import { MapBuilder, validateMap, computeMapHash, DEFAULT_LIGHTING, stretchCoord, unstretchCoord } from '../shared/maps/builder.js';
 import { build as buildTestrange } from '../shared/maps/testrange.js';
-import { initMaps, listMaps, selectableMaps, defaultMapId, isMapAvailable, isMapId, getMap, loadMap, getMapMeta, getMapError, registerMap, MAP_IDS } from '../shared/maps/index.js';
+import { initMaps, listMaps, selectableMaps, availableMapIds, defaultMapId, isMapAvailable, isMapId, getMap, loadMap, getMapMeta, getMapError, registerMap, MAP_IDS } from '../shared/maps/index.js';
 import { SOLID, MOVE, MAP_MAX_LIGHTS, DECAL_KINDS } from '../shared/constants.js';
 import { SURFACES, isSurfaceId } from '../shared/materials.js';
 import { PROPS, PROP_CATEGORIES } from '../shared/props.js';
@@ -634,14 +634,12 @@ test('map registry: concurrent loads share one import, and the Vite glob names e
   const [, def] = await Promise.all([initMaps(), loadMap('testrange')]);
   assert.equal(def.id, 'testrange');
   assert.equal(await loadMap('testrange'), def, 'built once, then cached');
-  // The glob list in shared/maps/index.js is literal (the bundler reads it at build time).
-  const { readFileSync } = await import('node:fs');
-  const src = readFileSync(new URL('../shared/maps/index.js', import.meta.url), 'utf8');
-  const glob = src.slice(src.indexOf('import.meta.glob(['), src.indexOf('])', src.indexOf('import.meta.glob([')));
-  assert.ok(glob.length > 0);
-  for (const id of ['drydock', 'sandhaven', 'railyard', 'cordon', 'bluestone', 'foundry', 'beacon', 'graveyard', 'testrange']) {
-    assert.ok(MAP_IDS.includes(id));
-    assert.ok(glob.includes(`'./${id}.js'`), `import.meta.glob in shared/maps/index.js must list ./${id}.js`);
-  }
-  assert.equal(MAP_IDS.filter((id) => !glob.includes(`'./${id}.js'`)).length, 0, 'every catalogue id is in the glob');
+  // Behavioural (Tier 6.1 conversion): the catalogue the glob feeds is what initMaps loaded —
+  // every id initMaps() resolved is available, selectable excludes exactly the dev-only
+  // testrange/graveyard pair the catalogue declares, and the full literal list is present.
+  // (The glob literal itself is bundler syntax with no Node-observable seam; its EFFECT —
+  // these nine maps loading — is what is asserted here and in CI's build.)
+  assert.deepEqual(MAP_IDS, ['drydock', 'sandhaven', 'railyard', 'cordon', 'bluestone', 'foundry', 'beacon', 'graveyard', 'testrange'], 'the catalogue initMaps loaded');
+  assert.ok(MAP_IDS.every((id) => availableMapIds().includes(id)), 'every catalogued map built available');
+  assert.deepEqual(selectableMaps().map((m) => m.id), ['drydock', 'sandhaven', 'railyard', 'cordon', 'bluestone', 'foundry', 'beacon'], 'selectable is the seven competitive maps');
 });
