@@ -6,9 +6,10 @@
 // the baseline below WITH a reason in the same commit. Baseline measured 2026-12-25 at
 // HEAD ff52adb4 (before 3e844253): 56 pin lines in 32 files (19 JS-source, 23 CSS, 2 asset,
 // 12 other-regex; the census regex keys on the call line naming the path, so helper-wrapped
-// reads like uishell-report-board's cssText() count once). First conversion 2026-12-25:
-// world-asset-preload's vite.config pin -> tools/worldAssetTags.mjs seam driven behaviourally
-// (its 1 line left the baseline). The ratchet only ever shrinks: delete a pin, decrement here.
+// reads like uishell-report-board's cssText() count once). Conversions so far: world-asset-
+// preload's vite.config pin -> tools/worldAssetTags.mjs (1 line), render-warmdraw's engine
+// source pin -> createEngine pre-init behaviour (2 lines). The ratchet only ever shrinks:
+// delete a pin, decrement here. Baseline now 53 lines in 31 files.
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
 import { readdirSync, readFileSync } from 'node:fs';
@@ -35,7 +36,6 @@ const BASELINE = Object.freeze({
   'map-foundry-validity.test.js': 1,
   'map-railyard-validity.test.js': 1,
   'materials-photo.test.js': 1,
-  'render-warmdraw.test.js': 2,
   'shared-builder.test.js': 1,
   'tools-budgets.test.js': 1,
   'touch-controls.test.js': 3,

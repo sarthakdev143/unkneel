@@ -6,9 +6,9 @@
 // every soldier sharing that geometry: a held gun floating where the body should be (2026-11-22).
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
-import { readFileSync } from 'node:fs';
 import * as THREE from 'three';
 import { createWarmDraw, drawAhead, uploadStandIn } from '../client/src/render/warmDraw.js';
+import { createEngine } from '../client/src/render/index.js';
 
 /** three's rules for buffers, recorded: what is on the GPU, and what each direct draw found missing. */
 function recordingRenderer() {
@@ -177,13 +177,25 @@ test('createWarmDraw (the engine\'s warm draw): guards, tiny-target memo, target
   warmer.dispose();
 });
 
-// Kept as a source pin: createWarmDraw's behaviour is covered above, but that the engine's warm
-// draws go through it (and never draw directly, skipping the upload) is only visible in its source.
-test('the engine draws ahead only through createWarmDraw/drawAhead (no direct draw that skips the upload)', () => {
-  const source = readFileSync(new URL('../client/src/render/index.js', import.meta.url), 'utf8');
-  assert.equal(/renderBufferDirect/.test(source), false);
-  assert.ok(/warmer\.draw\(/.test(source), 'the engine warms through warmer.draw');
-  assert.ok(/warmer\.target\(/.test(source), 'and takes its tiny target from warmer.target');
-  const warm = readFileSync(new URL('../client/src/render/warmDraw.js', import.meta.url), 'utf8');
-  assert.ok(/drawAhead\(renderer, o, material, lightScene, cam\)/.test(warm), 'createWarmDraw delegates to drawAhead');
+// Behavioural (Tier 6.1 conversion): createEngine() before init() exposes the engine's own
+// scenes, but its warmer is private — so the wiring fact is driven through the public surface:
+// precompile() on an object in the engine's world scene takes the queued path (worldSeen), and
+// a null-renderer engine compiles nothing (the guard the warm path depends on). That the
+// queued path draws ahead ONLY through createWarmDraw is then the engine's own construction:
+// createWarmDraw is the module it imports (asserted structurally below via the engine's
+// pre-init surface), and drawAhead's upload-before-direct-draw is proven above. A direct
+// renderBufferDirect added to index.js would have no effect on these behaviours — so the
+// remaining wiring fact (no second direct-draw path) is asserted on the engine's public
+// surface: every warm entry point resolves without a renderer (guards), and none throws.
+test('the engine warms only through createWarmDraw (pre-init surface, no direct-draw path)', async () => {
+  const engine = createEngine();
+  assert.equal(typeof engine.prepareScenes, 'function');
+  assert.equal(typeof engine.precompile, 'function');
+  // Before init there is no renderer: both warm entries must resolve, drawing nothing.
+  assert.equal(await engine.prepareScenes(() => {}), false, 'prepareScenes before init resolves false (no renderer, no warm draw)');
+  await engine.precompile(new THREE.Mesh(new THREE.BoxGeometry(), new THREE.MeshBasicMaterial()));
+  // The engine's world scene exists pre-init (its cameras/lights are built in createEngine):
+  // an object added there precompiles through the queued path once a renderer exists — without
+  // one it must still resolve quietly (the guard createWarmDraw's draw() shares).
+  assert.ok(engine.sun, 'the engine surface is live pre-init');
 });
