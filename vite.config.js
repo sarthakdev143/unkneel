@@ -14,6 +14,7 @@ import { WORLD_ASSET_FORMAT, WORLD_ASSET_META } from './client/src/world/worldAs
 import { assetPreloadScript } from './client/src/world/assetPreload.js';
 import { QUALITY } from './client/src/render/quality.js';
 import { bootPreloadHrefs } from './tools/bootPreloads.mjs';
+import { worldAssetTags } from './tools/worldAssetTags.mjs';
 import { validateMap } from './shared/maps/validate.js';
 
 const SERVER_PORT = Number(process.env.PORT || 3000);
@@ -220,13 +221,9 @@ function worldAssets() {
     transformIndexHtml: {
       order: 'post',
       handler(html) {
-        if (!made) return html;
-        const content = JSON.stringify(made.manifest).replaceAll('&', '&amp;').replaceAll('"', '&quot;').replaceAll('<', '&lt;');
-        // And, after it, the first world's files asked for as the page starts (coldstart: world/assetPreload.js).
-        const rays = Object.fromEntries(Object.entries(QUALITY).map(([name, q]) => [name, q.aoBakeSamples]));
-        return html.replace('</head>', `  <meta name="${WORLD_ASSET_META}" content="${content}">
-  <script>${assetPreloadScript(WORLD_ASSET_META, made.defaultMap, rays)}</script>
-  </head>`);
+        // And, after the manifest, the first world's files asked for as the page starts
+        // (coldstart: world/assetPreload.js). worldAssetTags is the tested pure seam.
+        return made ? worldAssetTags(html, made.manifest, made.defaultMap) : html;
       },
     },
     generateBundle() {

@@ -3,9 +3,8 @@
 // a preset it can know, with the request worldAsset.js's fetch() makes (as=fetch, CORS anonymous).
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
-import { readFileSync } from 'node:fs';
-import { fileURLToPath } from 'node:url';
 import { assetPreloadScript } from '../client/src/world/assetPreload.js';
+import { worldAssetTags } from '../tools/worldAssetTags.mjs';
 import { WORLD_ASSET_META } from '../client/src/world/worldAsset.js';
 import { QUALITY } from '../client/src/render/quality.js';
 
@@ -62,16 +61,32 @@ test('the site: the backdrop\'s mesh (?map= when it names a map), its light only
 });
 
 test('the build writes it after the manifest, with the default map and every preset\'s rays', () => {
-  // Kept as a pin: the plugin hook bakes every map from the real public/ assets, so driving it
-  // here would rebuild the worlds; the script it writes is driven behaviourally above.
-  const vite = readFileSync(fileURLToPath(new URL('../vite.config.js', import.meta.url)), 'utf8');
-  assert.match(vite, /<meta name="\$\{WORLD_ASSET_META\}" content="\$\{content\}">\n  <script>\$\{assetPreloadScript\(WORLD_ASSET_META, made\.defaultMap, rays\)\}<\/script>/);
-  assert.match(vite, /const rays = Object\.fromEntries\(Object\.entries\(QUALITY\)\.map\(\(\[name, q\]\) => \[name, q\.aoBakeSamples\]\)\);/);
-  // The maps module itself (an absolute URL: the config's bundler inlined a relative import, a copy whose map imports
-  // did not resolve, so the first builds preloaded testrange), initialised as the client's boot does.
-  assert.match(vite, /const mapsModule = await import\(pathToFileURL\(resolve\(import\.meta\.dirname, 'shared\/maps\/index\.js'\)\)\.href\);/);
-  // initMaps is now the DS319 validation entry (build+validate every shipped map before the bake);
-  // the manifest is still written after it with the default map.
-  assert.match(vite, /await assertShippedMapsValid\(mapsModule\);/);
-  assert.match(vite, /made = \{ files, manifest: \{ format: WORLD_ASSET_FORMAT, maps \}, defaultMap: mapsModule\.defaultMapId\(\) \};/);
+  // Behavioural (Tier 6.1 conversion): worldAssetTags (the pure seam the plugin's
+  // transformIndexHtml feeds) is driven with a fixture manifest; the script it writes is then
+  // driven through the fake page above, exactly as a player's browser would run it. The bake
+  // itself (buildWorldAssets) is not re-run here — its output shape is the fixture's.
+  const html = worldAssetTags('<html><head><title>x</title></head><body></body></html>', MANIFEST, 'drydock');
+  assert.match(html, /<meta name="unkneel-world" content="\{&quot;format&quot;:1/);
+  const script = html.match(/<script>([\s\S]*?)<\/script>/)?.[1] || '';
+  assert.ok(script.length > 100, 'a real preload script was written');
+  const written = [];
+  const document = {
+    querySelector: (sel) => (sel === `meta[name="${WORLD_ASSET_META}"]` ? { getAttribute: () => JSON.stringify(MANIFEST) } : null),
+    createElement: () => ({}),
+    head: { appendChild: (el) => written.push(el) },
+  };
+  new Function('location', 'document', 'window', script)({ search: '?portal=crazygames' }, document, {});
+  assert.deepEqual(written.map((l) => l.href), ['/assets/d-mesh.gzbin', '/assets/d-l8.gzbin'], 'the written script preloads the default map at low on a first CrazyGames visit');
+  // Every preset's rays are in the script the build writes (the RAYS table assetPreloadScript
+  // reads), so a chosen preset preloads its own light bake — driven, not pinned.
+  const at = (search, stored) => {
+    const links = [];
+    const doc = { querySelector: document.querySelector, createElement: () => ({}), head: { appendChild: (el) => links.push(el) } };
+    const win = {};
+    Object.defineProperty(win, 'localStorage', { get: () => ({ getItem: (k) => (k in stored ? stored[k] : null) }) });
+    new Function('location', 'document', 'window', script)({ search }, doc, win);
+    return links.map((l) => l.href);
+  };
+  assert.deepEqual(at('?portal=crazygames', settings('high')), ['/assets/d-mesh.gzbin', '/assets/d-l16.gzbin']);
+  assert.deepEqual(at('?portal=crazygames&quality=medium', {}), ['/assets/d-mesh.gzbin', '/assets/d-l12.gzbin']);
 });
