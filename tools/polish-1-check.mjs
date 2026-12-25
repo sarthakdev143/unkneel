@@ -336,6 +336,8 @@ try {
     // does the same with 60000), or the kick lands during the capture, the room goes with its last
     // human, and the re-wind after it finds no match (CI run 51428361588: the checks printed, then
     // 14 s in the capture, then `room 25E3W: no match` here). keepWarned: the warning is still up.
+    // (D5: windIdle no longer throws when the room is already gone — it returns false and the
+    // checks below judge a kicked room honestly instead of aborting the leg.)
     windIdle(code, 60000, true);
     await shot(B, 'idle-warning-over-board');
     // The second spell below's convention, applied to the countdown itself: confirm in-process that
