@@ -227,6 +227,7 @@ async function measure(page, opts) {
     const tris = [];
     let shadowCalls = 0;
     let shadowTriangles = 0;
+    let viewCalls = 0;
     // engine.render's own CPU time per frame (it includes any wait on the GPU's command queue).
     const renderMs = [];
     // Actual render timestamps: the RAF intervals above also count callbacks the
@@ -256,6 +257,10 @@ async function measure(page, opts) {
           tris.push(s.triangles);
           shadowCalls = Math.max(shadowCalls, s.shadowCalls);
           shadowTriangles = Math.max(shadowTriangles, s.shadowTriangles);
+          // Rig-exact viewmodel calls (CONTRACT 9.8 ≤12): getStats() has no view split, so
+          // read the rig's own counter (the one viewmodel-rig.test.js asserts); absent in a
+          // menu-only frame it reads 0 and the run max still comes from match frames.
+          viewCalls = Math.max(viewCalls, ctx.viewmodel?._dev?.stats?.().calls ?? 0);
           const more = o.sweep || !o.pose ? t < o.seconds : intervals.length < o.frames;
           if (more) requestAnimationFrame(step);
           else done();
@@ -291,6 +296,7 @@ async function measure(page, opts) {
       triangles: Math.round(avg(tris)),
       shadowCalls,
       shadowTriangles,
+      viewCalls,
       cpuSteps: cpu ? cpu.ms : null,
       pixelRatio: info.pixelRatio,
       preset: info.preset,
@@ -422,6 +428,7 @@ function summarise(samples) {
     triangles: Math.round(pick((s) => s.triangles)),
     shadowCalls: Math.max(...samples.map((s) => s.shadowCalls)),
     shadowTriangles: Math.max(...samples.map((s) => s.shadowTriangles || 0)),
+    viewCalls: Math.max(...samples.map((s) => s.viewCalls || 0)),
     pixelRatio: r2(pick((s) => s.pixelRatio)),
     preset: samples[0]?.preset,
     programsAdded: samples.reduce((n, s) => n + (s.programsAdded || 0), 0),
@@ -436,7 +443,8 @@ function line(label, s) {
     (g ? `gpu ${String(g.total).padStart(5)} [sh ${g.shadow} w ${g.world} v ${g.view} l ${g.lens} p ${g.post}]  ` : '') +
     `render ${s.renderMs} ms  ${s.drawCalls}/${s.drawCallsMax} calls  sh ${s.shadowCalls}  ${Math.round(s.triangles / 1000)}k tris  pr ${s.pixelRatio} ${s.preset}` +
     (s.longestMs ? `  longest ${s.longestMs} ms` : '') +
-    (s.programsAdded ? `  +${s.programsAdded} programs` : '')
+    (s.programsAdded ? `  +${s.programsAdded} programs` : '') +
+    (s.viewCalls ? `  view ${s.viewCalls}` : '')
   );
 }
 

@@ -8,7 +8,7 @@ import assert from 'node:assert/strict';
 import { readFileSync } from 'node:fs';
 import { BUDGETED_PRESETS, DRAW_BUDGETS, PRESET_DRAW_BUDGETS, budgetBreaches, presetBreaches } from '../tools/lib/budgets.mjs';
 
-const AT_HIGH_LIMIT = { drawCalls: 250, drawCallsMax: 250, triangles: 700000, shadowCalls: 150, shadowTriangles: 350000 };
+const AT_HIGH_LIMIT = { drawCalls: 250, drawCallsMax: 250, triangles: 700000, shadowCalls: 150, shadowTriangles: 350000, viewCalls: 12 };
 
 test('budgets: the CONTRACT 9.4 high-preset numbers', () => {
   assert.deepEqual({ ...DRAW_BUDGETS }, AT_HIGH_LIMIT);
@@ -25,18 +25,19 @@ test('budgets: low and medium carry the high ceilings, and exactly the budgeted 
 
 test('budgets: breaches name the map, the field and both numbers; numbers at the limit pass', () => {
   const table = {
-    'drydock|base': { drawCalls: 250, drawCallsMax: 250, triangles: 700000, shadowCalls: 150, shadowTriangles: 350000 },
-    'sandhaven|base': { drawCalls: 251, drawCallsMax: 260, triangles: 100, shadowCalls: 150, shadowTriangles: 350001 },
+    'drydock|base': { drawCalls: 250, drawCallsMax: 250, triangles: 700000, shadowCalls: 150, shadowTriangles: 350000, viewCalls: 12 },
+    'sandhaven|base': { drawCalls: 251, drawCallsMax: 260, triangles: 100, shadowCalls: 150, shadowTriangles: 350001, viewCalls: 13 },
   };
   assert.deepEqual(budgetBreaches(table), [
     'sandhaven|base: drawCalls 251 > 250',
     'sandhaven|base: drawCallsMax 260 > 250',
     'sandhaven|base: shadowTriangles 350001 > 350000',
-  ], 'the per-view maximum is gated too, not just the median (critic MEDIUM)');
+    'sandhaven|base: viewCalls 13 > 12',
+  ], 'the per-view maximum is gated too, not just the median (critic MEDIUM); CONTRACT 9.8 viewmodel ≤12 gates with it');
 });
 
 test('budgets: per-preset ceilings apply at low and medium — a measurement over the ceiling fails there too', () => {
-  const over = { 'cordon|base': { drawCalls: 251, drawCallsMax: 250, triangles: 700001, shadowCalls: 150, shadowTriangles: 0 } };
+  const over = { 'cordon|base': { drawCalls: 251, drawCallsMax: 250, triangles: 700001, shadowCalls: 150, shadowTriangles: 0, viewCalls: 12 } };
   for (const preset of ['low', 'medium', 'high']) {
     assert.deepEqual(budgetBreaches(over, preset), [
       'cordon|base: drawCalls 251 > 250',
@@ -55,10 +56,10 @@ test('budgets: an unbudgeted preset throws instead of passing vacuously', () => 
 });
 
 test('budgets: an unmeasured entry is a breach, not a pass', () => {
-  const breaches = budgetBreaches({ 'cordon|base': { drawCalls: NaN, drawCallsMax: 0, triangles: 10, shadowCalls: 0, shadowTriangles: 0 } });
+  const breaches = budgetBreaches({ 'cordon|base': { drawCalls: NaN, drawCallsMax: 0, triangles: 10, shadowCalls: 0, shadowTriangles: 0, viewCalls: 0 } });
   assert.equal(breaches.length, 1);
   assert.match(breaches[0], /cordon\|base: drawCalls unmeasured/);
-  const lowBreaches = budgetBreaches({ 'cordon|base': { drawCalls: 10, drawCallsMax: 0, triangles: 10, shadowCalls: 0 } }, 'low');
+  const lowBreaches = budgetBreaches({ 'cordon|base': { drawCalls: 10, drawCallsMax: 0, triangles: 10, shadowCalls: 0, viewCalls: 5 } }, 'low');
   assert.deepEqual(lowBreaches, ['cordon|base: shadowTriangles unmeasured'], 'a missing field breaches at low too');
 });
 
@@ -71,7 +72,7 @@ test("budgets: CI's bench-gpu legs run exactly the budgeted presets, and the ben
   // Behavioural (Tier 6.1 conversion): the bench's gate is presetBreaches (lib/budgets.mjs),
   // which bench-gpu calls with the requested QUALITY — driven here on fixture tables. The
   // ci.yml read above stays (workflow wiring has no importable seam; the ratchet counts it).
-  const atLimit = { drawCalls: 250, drawCallsMax: 250, triangles: 700000, shadowCalls: 150, shadowTriangles: 350000 };
+  const atLimit = { drawCalls: 250, drawCallsMax: 250, triangles: 700000, shadowCalls: 150, shadowTriangles: 350000, viewCalls: 12 };
   for (const preset of BUDGETED_PRESETS) {
     assert.deepEqual(presetBreaches({ 'drydock|base': { ...atLimit, preset } }, preset), [], `${preset}: measured at the requested preset passes`);
     assert.deepEqual(presetBreaches({ 'drydock|base': { ...atLimit, preset: 'low' } }, preset),

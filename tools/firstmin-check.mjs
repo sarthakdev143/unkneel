@@ -17,8 +17,10 @@
 // screen did not change during the boot and during the match load (the screencast's gaps), and any
 // clipped text (an element whose words run past its box) in the pre-round, the first seconds of play and
 // the loading screen. Exits 1 when the run itself fails or on what is wrong at any machine speed: a page
-// error, or words that run out of their box; the timings (the screencast's gaps, the card's moment, the
-// first prompt) stay reported only. --strict (CI) is accepted and changes nothing: this is always on.
+// error, words that run out of their box, or — with accounts on (the guided match, never --no-accounts
+// Quick Play) — the first guided prompt never appearing. The timings (the screencast's gaps, the card's
+// moment) stay reported only; prompt PRESENCE gates, its moment does not. --strict (CI) is accepted and
+// changes nothing: this is always on.
 import { chromium } from 'playwright-core';
 import { mkdirSync, writeFileSync } from 'node:fs';
 import { resolve, dirname } from 'node:path';
@@ -69,7 +71,15 @@ const MOCK_SDK = String.raw`(() => {
 // take a press (on screen, not covered by the boot splash, its layer not inert).
 const PROBE = String.raw`(() => {
   const T = () => Math.round(performance.now());
-  window.__fm = { states: [], homeUp: [], lastHome: null };
+  window.__fm = { states: [], homeUp: [], lastHome: null, guideSeen: null };
+  // First guided-prompt sighting, stamped in a microtask after the DOM mutation (the DS435
+  // banner recorder in polish-1-check.mjs): a starved software frame can span the prompt's
+  // whole 20 s on-screen rest, so a poll alone can miss a prompt that genuinely showed.
+  new MutationObserver(() => {
+    if (window.__fm.guideSeen) return;
+    const text = document.querySelector('.hud-guide.is-on')?.textContent.replace(/\s+/g, ' ').trim();
+    if (text) window.__fm.guideSeen = { text, at: T() };
+  }).observe(document.documentElement, { subtree: true, attributes: true, childList: true, characterData: true });
   setInterval(() => {
     const bl = window.__unkneel;
     const st = bl && bl.state ? bl.state() : 'boot';
@@ -238,12 +248,16 @@ try {
   await shot('live-4s');
   await cdp.send('Page.stopScreencast').catch(() => {});
 
-  // The first guided prompt (MOVE after two still seconds once the cards have gone).
+  // The first guided prompt (MOVE after two still seconds once the cards have gone). The poll is
+  // the live read; if a starved frame spanned the prompt's whole rest, the PROBE recorder's
+  // latched sighting stands in (it stamps in a microtask after the mutation, so it cannot pass
+  // a prompt that never showed) — presence gates below, the moment never does.
   const guide = await page
     .waitForFunction(() => document.querySelector('.hud-guide.is-on')?.textContent || '', null, { timeout: PROMPT_MS, polling: 100 })
     .then((h) => h.jsonValue())
-    .catch(() => '');
+    .catch(async () => (await page.evaluate(() => window.__fm.guideSeen).catch(() => null))?.text || '');
   report.firstPrompt = guide;
+  report.firstPromptAt = (await page.evaluate(() => window.__fm.guideSeen).catch(() => null))?.at ?? null;
   if (guide) await shot('guide');
 
   // The ping corner: a steady 40, 260 and 420 ms for 6.5 s each (the page's own net, read by the HUD).
@@ -303,8 +317,11 @@ try {
   await qa.close().catch(() => {});
 }
 console.log(JSON.stringify({ name: NAME, keyArt: report.keyArt, homeEverPressable: report.homeEverPressable, gaps: report.gaps, clipped: Object.fromEntries(Object.entries(report.clipped).map(([k, v]) => [k, (v || []).map((c) => c.text)])), firstPrompt: report.firstPrompt, ping: report.ping, errors: (report.errors || []).slice(0, 5) }, null, 1));
-// What is wrong at any machine speed fails the run: the page's errors and clipped words. Timings stay reported only.
-const wrong = failed ? [] : [...(report.errors || []).map((e) => `page error: ${e}`), ...Object.entries(report.clipped).flatMap(([at, list]) => (list || []).map((c) => `clipped in ${at}: "${c.text}"`))];
+// What is wrong at any machine speed fails the run: the page's errors, clipped words, and — with
+// accounts on, where PLAY is the guided match — the first guided prompt never appearing (seen by
+// poll or recorder). With --no-accounts PLAY is ordinary Quick Play: no prompt is ever expected.
+// Timings (gaps, the prompt's moment) stay reported only.
+const wrong = failed ? [] : [...(report.errors || []).map((e) => `page error: ${e}`), ...Object.entries(report.clipped).flatMap(([at, list]) => (list || []).map((c) => `clipped in ${at}: "${c.text}"`)), ...(ACCOUNTS && !report.firstPrompt ? ['no first guided prompt (.hud-guide.is-on never seen)'] : [])];
 for (const w of wrong) console.log(`FAIL  ${w}`);
 console.log(failed || wrong.length ? `\nFAIL (${failed ? 'the run failed' : wrong.length})` : '\nPASS');
 process.exit(failed || wrong.length ? 1 : 0);

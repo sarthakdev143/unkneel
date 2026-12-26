@@ -290,6 +290,23 @@ try {
   await joinRoom(B2);
   await waitState(B2, ['lobby'], waitMs(60000));
   await A.page.waitForFunction(() => window.__unkneel.ctx.game.getRoom().players.filter((p) => !p.isBot).length === 2, null, { timeout: rosterMs(30000), polling: 250 });
+  // Killfeed sighting recorder (before match 2 starts, so no match-1 row can latch): the feed
+  // row lives 6.5 s (client/src/ui/hud/feed.js LIFE_MS) and expires per frame, so one starved
+  // software frame can show+expire it between polls (run 51959774105: bare 45 s wait timeout
+  // after a 214 s frame gap). The recorder stamps in a microtask after the row mutation; it
+  // cannot pass a feed that never rendered. Pattern: polish-1-check.mjs death-card recorder.
+  await Promise.all([A, B2].map((p) => p.page.evaluate(() => {
+    window.__feedSeen = '';
+    const root = document.querySelector('.hud-feed');
+    if (!root) return;
+    const snap = () => {
+      const s = [...root.querySelectorAll('.hud-feed__row:not(.is-free) .hud-feed__box:not(.is-note) .hud-feed__name:not(.is-hidden)')]
+        .map((n) => n.textContent.trim()).filter(Boolean).join(' ');
+      if (s) window.__feedSeen = s;
+    };
+    new MutationObserver(snap).observe(root, { subtree: true, attributes: true, childList: true, characterData: true });
+    snap();
+  })));
   await A.page.getByRole('button', { name: /Start match/ }).click();
   await Promise.all([waitState(A, ['live'], undefined, WS_CLOSE.ABUSE), waitState(B2, ['live'], undefined, WS_CLOSE.ABUSE)]);
   log('match 2 live; waiting for kills');
@@ -304,12 +321,18 @@ try {
   await B2.page.waitForFunction((n) => (window.__unkneel.ctx.game.getScores() || []).reduce((t, r) => t + r.kills, 0) >= n, kills, { timeout: waitMs(60000), polling: 250 });
   const scoresB = await B2.page.evaluate(() => (window.__unkneel.ctx.game.getScores() || []).reduce((n, r) => n + r.kills, 0));
   // A kill row in the feed: a live, non-note row with a visible name (the killfeed outlives a kill by 6.5 s).
-  // The text is read inside the wait predicate (an atomic snapshot, as in firstmin-check): wait and
-  // read are the same instant, so a freeze between a wait-then-evaluate pair cannot let the row
-  // expire by wall clock before the read lands (run 51592920432: A"" at read, B fresh).
-  const feedKills = () => [...document.querySelectorAll('.hud-feed__row:not(.is-free) .hud-feed__box:not(.is-note) .hud-feed__name:not(.is-hidden)')]
-    .map((n) => n.textContent.trim()).filter(Boolean).join(' ') || false;
-  const feeds = await Promise.all([A, B2].map(async (p) => (await p.page.waitForFunction(feedKills, null, { timeout: waitMs(15000), polling: 250 })).jsonValue()));
+  // Wait on the recorder's latched sighting (installed above): the predicate references only
+  // window.__feedSeen, so it serializes cleanly, and the catch→evaluate fallback reads the latch
+  // even if the driver timeout fires during the very frame that stamped it (polish-1 pattern).
+  // The string format matches the old feedKills read, so match2Verdict needs no change; an empty
+  // latch still fails honestly there — it cannot pass a feed that never rendered.
+  const feeds = await Promise.all([A, B2].map(async (p) => {
+    try {
+      return await (await p.page.waitForFunction(() => window.__feedSeen || false, null, { timeout: waitMs(60000), polling: 250 })).jsonValue();
+    } catch {
+      return await p.page.evaluate(() => window.__feedSeen || '').catch(() => '');
+    }
+  }));
   log('killfeed A:', JSON.stringify(feeds[0].slice(0, 160)), 'B:', JSON.stringify(feeds[1].slice(0, 160)));
   const m2 = match2Verdict({ killsA: kills, killsB: scoresB, feeds });
   check(m2.ok, `match 2: ${m2.why}`);

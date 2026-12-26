@@ -34,6 +34,11 @@ const HIGH_BUDGETS = Object.freeze({
   triangles: 700000,
   shadowCalls: 150,
   shadowTriangles: 350000,
+  // CONTRACT 9.8: the first-person rig (viewmodel) at rest draws ≤ 12 calls. Measured per
+  // run as the max of ctx.viewmodel._dev.stats().calls (the rig's own counter, the same one
+  // tests/viewmodel-rig.test.js asserts ≤12) — rig-exact, fx flash batch excluded. Same at
+  // low/medium by the construction bounds above (preset changes pools/LOD, not the rig).
+  viewCalls: 12,
 });
 
 /** CONTRACT 9.4's preset-`high` ceilings (the original, back-compatible name). */
