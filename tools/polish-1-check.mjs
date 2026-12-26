@@ -200,7 +200,7 @@ try {
     if (ONLY.has('debrief')) {
       const code = await playToLive(A);
       await A.evaluate(() => window.__unkneel.ctx.shell.openPanel('pause'));
-      await sleep(400);
+      await A.waitForFunction(() => window.__unkneel.ctx.shell.getPanel() === 'pause', null, { timeout: waitMs(20000), polling: 100 }).catch(() => {}); // a 400 ms dwell is shorter than one starved frame (cf. :475)
       await press(A, '.sh-pause__item:nth-child(2)');
       await A.waitForFunction(() => window.__unkneel.ctx.shell.getPanel() === 'loadout', null, { timeout: waitMs(30000) });
       await sleep(400);
@@ -230,7 +230,7 @@ try {
       const code2 = await roomOf(A);
       for (let i = 0; i < 300 && rooms.get(code2)?.match?.phase !== PHASE.LIVE; i++) await sleep(100); // server poll: raw
       await A.evaluate(() => window.__unkneel.ctx.shell.openPanel('pause'));
-      await sleep(400);
+      await A.waitForFunction(() => window.__unkneel.ctx.shell.getPanel() === 'pause', null, { timeout: waitMs(20000), polling: 100 }).catch(() => {}); // a 400 ms dwell is shorter than one starved frame (cf. :475)
       await press(A, '.sh-pause__item:nth-child(3)');
       await A.waitForFunction(() => window.__unkneel.ctx.shell.getPanel() === 'settings', null, { timeout: waitMs(30000) });
       await sleep(400);
@@ -296,7 +296,7 @@ try {
     const B = await openPage('idle');
     const code = await playToLive(B);
     await B.evaluate(() => window.__unkneel.ctx.shell.openPanel('pause'));
-    await sleep(400);
+    await B.waitForFunction(() => window.__unkneel.ctx.shell.getPanel() === 'pause', null, { timeout: waitMs(20000), polling: 100 }).catch(() => {}); // a 400 ms dwell is shorter than one starved frame (cf. :475)
     await press(B, '.sh-pause__item:nth-child(2)');
     await B.waitForFunction(() => window.__unkneel.ctx.shell.getPanel() === 'loadout', null, { timeout: waitMs(30000) });
     await sleep(500);
@@ -560,8 +560,10 @@ try {
     check('Profile: a 16-letter callsign of wide capitals is whole at 100 %', prof.whole, prof.name);
     check('Profile: the CAREER tab keeps its marker; CHANGE CALLSIGN takes none', prof.careerTick === 1 && prof.renameTick === 0, JSON.stringify(prof));
     check('Profile: its foot reads [ESC] BACK (capitals, as Settings)', prof.foot === 'uppercase', prof.foot);
-    // Timed dwell: the note's own lifetime (raw wall-clock).
-    await sleep(2600);
+    // The note's timer (SAVED_MS=2400, panelProfile.js) is delivered on the page's main thread,
+    // so a starved software frame can hold it past a raw sleep(2600); wait for the hidden state
+    // itself (scaled), then judge by the same read. Shown-ness was judged above ('Callsign saved').
+    await D.waitForFunction(() => document.querySelector('.sh-prof__namenote')?.hidden === true, null, { timeout: waitMs(10000), polling: 100 }).catch(() => {});
     check('Profile: the note goes by itself', await D.evaluate(() => document.querySelector('.sh-prof__namenote').hidden));
     await D.context().close();
   }
