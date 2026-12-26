@@ -88,6 +88,13 @@ export const MUTATIONS = Object.freeze([
     replace: 'const cost = price;',
     tests: ['tests/shared-economy.test.js'],
   },
+  {
+    name: 'projectiles: fuse burns at half rate (explodes at twice the fuse)',
+    file: 'shared/sim/projectiles.js',
+    find: 'p.fuse -= dt;',
+    replace: 'p.fuse -= dt * 0.5;',
+    tests: ['tests/shared-projectiles.test.js'],
+  },
 ]);
 
 function load(file) {
