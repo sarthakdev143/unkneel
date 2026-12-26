@@ -6,7 +6,7 @@
 // they stay uncompressed here and the server still compresses the filled-in
 // bytes on the fly. A file that is a gzip stream already (the world assets)
 // gets no sibling.
-import { readdir, readFile, stat, writeFile } from 'node:fs/promises';
+import { open, readdir, readFile, stat, writeFile } from 'node:fs/promises';
 import { basename, extname, join } from 'node:path';
 import { brotliCompress, constants as zlib } from 'node:zlib';
 import { promisify } from 'node:util';
@@ -53,6 +53,15 @@ async function collect(dir, out) {
     if (!COMPRESSIBLE_EXTENSIONS.has(ext)) continue;
     const info = await stat(file);
     if (info.size < PRECOMPRESS_MIN_BYTES || info.size > COMPRESS_MAX_BYTES) continue;
+    // A gzip stream already (world assets) gets no sibling (compressOne skips it by magic);
+    // peek here too so collectPrecompressible predicts the writer exactly â€” at the portal
+    // file cap a conservative over-count is a false red (1498 + 3 predicted = 1501, run 51867393864).
+    const fh = await open(file, 'r');
+    try {
+      const magic = Buffer.alloc(2);
+      await fh.read(magic, 0, 2, 0);
+      if (magic[0] === 0x1f && magic[1] === 0x8b) continue;
+    } finally { await fh.close(); }
     out.push(file);
   }
   return out;
@@ -75,8 +84,8 @@ async function compressOne(file) {
 /**
  * Eligible files under `dir` without writing anything (the build-size portal test counts
  * predicted siblings this way, since its own build skips precompress). Same rules as the
- * writer; note collect() does not peek at gzip magic, so a gzip-stream .bin over the floor
- * is counted here but skipped by compressOne — conservative by ≤ the world assets.
+ * writer, including the gzip-magic peek in collect() (a gzip-stream .bin over the floor
+ * is skipped here exactly as compressOne skips it).
  * @param {string} dir
  * @returns {Promise<string[]>}
  */
