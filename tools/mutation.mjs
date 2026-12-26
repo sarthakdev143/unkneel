@@ -109,6 +109,13 @@ export const MUTATIONS = Object.freeze([
     replace: 'let mul = 0;',
     tests: ['tests/sim-world.test.js'],
   },
+  {
+    name: 'boxMove: step-up and ground snap disabled for every move',
+    file: 'shared/sim/boxMove.js',
+    find: 'const step = stepUp > 0 ? stepUp : 0;',
+    replace: 'const step = 0;',
+    tests: ['tests/sim-world.test.js'],
+  },
 ]);
 
 function load(file) {
