@@ -116,6 +116,31 @@ export const MUTATIONS = Object.freeze([
     replace: 'const step = 0;',
     tests: ['tests/sim-world.test.js'],
   },
+  {
+    name: 'grid: queryBox ignores the flag mask',
+    file: 'shared/sim/grid.js',
+    find: 'if (stamp[i] === sid) continue;\n            stamp[i] = sid;\n            if ((flags[i] & mask) !== 0) continue;',
+    replace: 'if (stamp[i] === sid) continue;\n            stamp[i] = sid;\n            if (false) continue;',
+    tests: ['tests/sim-world.test.js'],
+  },
+  {
+    name: 'throwPreview: lost/exploded landing branches swapped',
+    file: 'shared/sim/throwPreview.js',
+    find: 'out.hasLanding = !_pOut.lost;',
+    replace: 'out.hasLanding = _pOut.lost;',
+    tests: ['tests/sim-throw-preview.test.js'],
+  },
+  {
+    // CI-only trial (characters-hitbox-pose imports three, absent on the dev box): the slide
+    // sphere's ahead-target zeroed puts it 32 cm ahead of the drawn head for the whole slide.
+    // The animator cannot servo to it (slideIn→1 zeroes the head-fix weight), so the absolute
+    // head-tracking/recall asserts must kill it; a survivor exits 1 and this entry comes out.
+    name: 'posture: slide-ahead target zeroed',
+    file: 'shared/sim/posture.js',
+    find: '_t[0] = POSTURE_SLIDE[0];',
+    replace: '_t[0] = 0;',
+    tests: ['tests/characters-hitbox-pose.test.js'],
+  },
 ]);
 
 function load(file) {
