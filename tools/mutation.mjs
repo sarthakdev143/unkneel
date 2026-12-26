@@ -102,6 +102,13 @@ export const MUTATIONS = Object.freeze([
     replace: 'const left = state.spawnProt - dt;',
     tests: ['tests/sim-determinism.test.js'],
   },
+  {
+    name: 'world: traceDamageMul starts at zero damage before the first impact',
+    file: 'shared/sim/world.js',
+    find: 'let mul = 1;',
+    replace: 'let mul = 0;',
+    tests: ['tests/sim-world.test.js'],
+  },
 ]);
 
 function load(file) {
