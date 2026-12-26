@@ -211,11 +211,14 @@ async function shootTarget() {
     const dz = d ? d.z - sp.z : -Math.cos(sp.yaw) * 1.6;
     const dist = Math.hypot(dx, dz) || 1.6;
     bl.ctx.game.teleport(sp.x, s.y, sp.z, Math.atan2(-dx, -dz), Math.atan2((d ? d.y : s.y) + 1.2 - (s.y + 1.62), dist));
-    window.__fire = 0;
+    // Hold FIRE until the sim counts the hit, then release in the listener: no wall-clock
+    // window for a starved frame to miss (touch-training-check's touchStart/touchEnd shape).
+    // The old setTimeout(700) pulse could land relative to frame boundaries and never be
+    // sampled by the input override at all. The timeout path is cleared by the cleanup below.
+    window.__fire = fire;
     bl.ctx.input.setOverride(() => ({ buttons: window.__fire, dx: 0, dy: 0, slot: 0 }));
     window.__hits = 0;
-    window.__hitOff = bl.ctx.events.on('combat:hitdealt', () => window.__hits++);
-    setTimeout(() => (window.__fire = fire), 700);
+    window.__hitOff = bl.ctx.events.on('combat:hitdealt', () => { window.__hits++; if (window.__hits > 0) window.__fire = 0; });
     return Math.round(off * 100) / 100;
   }, BUTTON.FIRE);
   await until(() => (window.__hits || 0) > 0 && Number(document.querySelector('.hud-practice__hits')?.textContent || 0) > 0, null, waitMs(15000), 'the shot and tally').catch(() => {});
