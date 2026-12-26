@@ -1,3 +1,4 @@
+import { createFakeGraph } from './support/fakeGraph.js';
 // audio: the life-streak ladder's own sound (the board's five steps, 2026-12-07). Every kill of
 // a life from the 2nd on carries the step's own recorded sound: the ladder is heard before it is
 // read. The steps rise in weight and in level (the board's mass family); the 6th kill replays
@@ -15,29 +16,12 @@ import { buildCatalogue } from '../client/src/audio/synth/catalogue.js';
 import { SOUND_INDEX } from '../client/src/audio/soundIndex.js';
 
 /** A graph that records what it is asked to start instead of making sound. */
-function fakeGraph() {
-  const g = {
-    ac: { currentTime: 10, sampleRate: 48000, createBuffer: (ch, len, sr) => ({ numberOfChannels: ch, length: len, sampleRate: sr, duration: len / sr, copyToChannel() {} }) },
-    listenerPos: { x: 0, y: 1.6, z: 0 },
-    started: [],
-    released: [],
-    start(buffer, bus, when, gain, rate, lpHz, send, prio, spatial, x, y, z, group, fall, low = null) {
-      g.started.push({ buffer, bus, when, gain, rate, lpHz, send, prio, spatial, x, y, z, group, fall, low });
-      return g.started.length - 1;
-    },
-    release() {},
-    releaseGroup() {},
-    dropPending() {},
-    releaseAll() {},
-  };
-  return g;
-}
 
 const steady = () => 0.5;
 
 /** The wiring against the real event bus, with the sound bank and the player. */
 function wire() {
-  const graph = fakeGraph();
+  const graph = createFakeGraph();
   const bank = createRecipeBank();
   const clock = { wall: 0 };
   const player = createPlayer({ graph, bank, isRunning: () => true, getWorld: () => null, random: steady, force: true, wallClock: () => clock.wall });

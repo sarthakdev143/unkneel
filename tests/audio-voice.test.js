@@ -1,3 +1,4 @@
+import { createFakeGraph } from './support/fakeGraph.js'; // a graph that records what it is asked to start instead of making sound
 // audio: the announcer's voice (the recorded lines, 2026-12-07): the life-streak ladder speaks
 // at 5, 6, 7, 10, 15 and 20 kills of a life, and the match's own moments speak the two lines
 // below. Every line is a real recorded voice: the table marks them `synth: false`, so a line
@@ -18,30 +19,11 @@ import { VOICE_RECIPES } from '../tools/sfx/voice.mjs';
 const ROOT = resolve(dirname(fileURLToPath(import.meta.url)), '..');
 const AUDIO = join(ROOT, 'client', 'public', 'audio');
 
-/** A graph that records what it is asked to start instead of making sound. */
-function fakeGraph() {
-  const g = {
-    ac: { currentTime: 10, sampleRate: 48000, createBuffer: (ch, len, sr) => ({ numberOfChannels: ch, length: len, sampleRate: sr, duration: len / sr, copyToChannel() {} }) },
-    listenerPos: { x: 0, y: 1.6, z: 0 },
-    started: [],
-    released: [],
-    start(buffer, bus, when, gain, rate, lpHz, send, prio, spatial, x, y, z, group, fall, low = null) {
-      g.started.push({ buffer, bus, when, gain, rate, lpHz, send, prio, spatial, x, y, z, group, fall, low });
-      return g.started.length - 1;
-    },
-    release() {},
-    releaseGroup() {},
-    dropPending() {},
-    releaseAll() {},
-  };
-  return g;
-}
-
 const steady = () => 0.5;
 
 /** The wiring against the real event bus, with the sound bank and the player. */
 function wire() {
-  const graph = fakeGraph();
+  const graph = createFakeGraph();
   const bank = createRecipeBank();
   const clock = { wall: 0 };
   const player = createPlayer({ graph, bank, isRunning: () => true, getWorld: () => null, random: steady, force: true, wallClock: () => clock.wall });
