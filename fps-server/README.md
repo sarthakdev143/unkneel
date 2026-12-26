@@ -193,13 +193,13 @@ Missing (deliberate, follow-ups):
   the object reports its loop alive and its last tick recent, accepting one billed
   DO request per probe. Until then, read this host's `/healthz` as "the Worker
   deployed", not "the game is playable".
-- **Room name validation.** `?room=` goes straight into `idFromName` with no check
-  (`src/index.js`). Node only ever sees a room code as a validated message field —
-  five characters from `ROOM_CODE_ALPHABET` (`shared/constants.js`), shape-checked
-  in `server/validate.js` — while here any string of any length mints its own
-  object, and every connection cap and rate limit is per object, so fresh names
-  mint fresh buckets and fresh billed instances (CRITIQUE §15.9, verify-15 N2).
-  The fix is a length/alphabet allowlist before `idFromName`; not done.
+- **Room name validation — done.** `roomName()` (`src/index.js:25-29`) holds `?room=`
+  to a bounded word (`/^[a-z0-9_-]{1,32}$/`, lower-cased; null/empty is the default
+  object, anything else is refused) before `idFromName`, so one caller cannot mint
+  fresh per-object caps/buckets by varying the name (CRITIQUE §15.9, verify-15 N2).
+  Node only ever sees a room code as a validated message field — five characters
+  from `ROOM_CODE_ALPHABET` (`shared/constants.js`), shape-checked in
+  `server/validate.js`.
 - **Accounts**: no Google sign-in, progression or unlocks here. The socket
   plays as a degraded guest (the `accounts: null` server shape) and `/api/*`
   answers 404. On a hello with no (or a malformed) guest token, `GameRoom`
