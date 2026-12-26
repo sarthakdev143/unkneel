@@ -15,16 +15,18 @@ import { COMPRESSIBLE_EXTENSIONS, COMPRESS_MAX_BYTES } from './static.js';
 const brotliAsync = promisify(brotliCompress);
 
 /**
- * Build-time siblings only from 192 KiB up (the portal dist file budget: every .br counts
+ * Build-time siblings only from 512 KiB up (the portal dist file budget: every .br counts
  * toward CrazyGames' 1,500-file cap). Raised from 32 KiB on 2026-12-26 with measurement: the
- * 32 KiB floor minted 21 siblings over a 1,498-file base (1,519 shipped vs the cap), while
- * the build-size test — which skips precompress for CPU reasons — stayed green. At 192 KiB
- * only the largest chunks (three.js, world) keep q11 siblings; everything else is compressed
+ * 32 KiB floor minted 21 siblings over a 1,498-file base (1,519 shipped vs the cap).
+ * the build-size test — which skips precompress for CPU reasons — stayed green. A first raising to 192 KiB still predicted 3 siblings in CI
+ * (run 51867393864: 1,498 + 3 = 1,501): three.js (657,759 B), soldier.bin (504,280 B),
+ * world chunk (317,690 B); soldier.bin was the missed third file. At 512 KiB
+ * only three.js keeps a q11 sibling (1,499 predicted); soldier.bin and the world chunk are compressed
  * on the fly by the static server (brotli q5, cached in memory), at no measurable cost. The
  * build-size portal test now counts predicted siblings honestly (collectPrecompressible).
  * The serving threshold itself (COMPRESS_MIN_BYTES) is unchanged.
  */
-const PRECOMPRESS_MIN_BYTES = 192 * 1024;
+const PRECOMPRESS_MIN_BYTES = 512 * 1024;
 
 const SKIP = new Set(['index.html', 'site.webmanifest']);
 
@@ -54,8 +56,8 @@ async function collect(dir, out) {
     const info = await stat(file);
     if (info.size < PRECOMPRESS_MIN_BYTES || info.size > COMPRESS_MAX_BYTES) continue;
     // A gzip stream already (world assets) gets no sibling (compressOne skips it by magic);
-    // peek here too so collectPrecompressible predicts the writer exactly â€” at the portal
-    // file cap a conservative over-count is a false red (1498 + 3 predicted = 1501, run 51867393864).
+    // peek here too so collectPrecompressible predicts the writer exactly: at the portal
+    // file cap a prediction must not count files the writer skips.
     const fh = await open(file, 'r');
     try {
       const magic = Buffer.alloc(2);

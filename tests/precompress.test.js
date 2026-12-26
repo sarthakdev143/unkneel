@@ -30,7 +30,7 @@ test('writePrecompressed: only eligible files gain a q11 brotli sibling (never a
     await writeFile(join(root, 'assets', 'app.js'), raw);
     await writeFile(join(root, 'index.html'), '<!doctype html><title>x</title>');
     await writeFile(join(root, 'assets', 'tiny.js'), 'export const n = 1;\n');
-    // 128 KiB: over the old 32 KiB floor, under the portal-budget 192 KiB floor — no sibling.
+    // 128 KiB: over the old 32 KiB floor, under the portal-budget 512 KiB floor — no sibling.
     await writeFile(join(root, 'assets', 'mid.js'), Buffer.alloc(128 * 1024, 97));
     await writeFile(join(root, 'assets', 'song.mp3'), raw);
     await writeFile(join(root, 'assets', 'world-x-mesh.bin'), gzipSync(raw));
@@ -48,12 +48,12 @@ test('writePrecompressed: only eligible files gain a q11 brotli sibling (never a
   }
 });
 
-test('collectPrecompressible: prediction matches the writer â€” a gzip-stream .bin over the floor is not counted', async () => {
+test('collectPrecompressible: prediction matches the writer — a gzip-stream .bin over the floor is not counted', async () => {
   const root = await mkdtemp(join(tmpdir(), 'unkneel-pre-count-'));
   try {
     const raw = payload();
-    const gz = Buffer.alloc(256 * 1024, 97);
-    gz[0] = 0x1f; gz[1] = 0x8b; // gzip magic, over the 192 KiB floor: compressOne skips it
+    const gz = Buffer.alloc(640 * 1024, 97);
+    gz[0] = 0x1f; gz[1] = 0x8b; // gzip magic, over the 512 KiB floor: compressOne skips it
     await mkdir(join(root, 'assets'), { recursive: true });
     await writeFile(join(root, 'assets', 'app.js'), raw);
     await writeFile(join(root, 'assets', 'world-big.bin'), gz);
