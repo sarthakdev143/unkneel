@@ -175,7 +175,9 @@ test('phone: the lobby is one scrolling column, the room (START on top of its me
 test('phone: roster rows drop the loadout column so names keep their width', opts, async () => {
   await withLobby([lobbyPlayer(1, 1, true)], async (screen) => {
     const q = (s) => screen.el.querySelector(s);
-    const narrow = mediaRules(css('lobbyRoster.css'), '@media (max-width: 1000px)');
+    // Roster rules sit at lobby.css's tail (Tier 5.5 merge); slice there so mediaRules' first
+    // '@media (max-width: 1000px)' match still finds the lobby narrow block above (line 155).
+    const narrow = mediaRules(css('lobby.css').slice(css('lobby.css').indexOf('.sh-roster {')), '@media (max-width: 1000px)');
     assert.equal(cssOn(narrow, q('.sh-roster__kit'), 'display'), 'none');
     // Your row and the host's keep the same four tracks as every other row (avatar, name, the
     // weapon's place, kick), and the name's track is never narrower than the callsign.
@@ -462,7 +464,7 @@ test('phone: the lobby host remove (×) is a thumb target (>= 44 px) on coarse p
     assert.equal(cssOn(coarse, kick, 'min-height'), '44px', 'the remove is at least 44 px tall on touch');
     assert.equal(cssOn(coarse, kick, 'min-width'), '44px', 'and 44 px wide on touch');
     // Desktop density unchanged: the drawn button stays 16 u and carries no floor of its own.
-    const base = parseSheet(css('lobbyRoster.css'));
+    const base = parseSheet(css('lobby.css').slice(css('lobby.css').indexOf('.sh-roster {'))); // Tier 5.5 tail slice
     assert.equal(cssOn(base, kick, 'width'), 'calc(16 * var(--u))');
     assert.equal(cssOn(base, kick, 'height'), 'calc(16 * var(--u))');
     assert.equal(cssOn(base, kick, 'min-width'), '');
@@ -476,7 +478,7 @@ test('phone: the lobby host remove (×) is a thumb target (>= 44 px) on coarse p
 test('phone: the roster Join and Invite buttons are thumb targets (>= 44 px) on coarse pointers', opts, async () => {
   await withLobby([lobbyPlayer(1, 1, true)], async (screen) => {
     const coarse = mediaRules(css('mobile.css'), '@media (pointer: coarse)');
-    const base = parseSheet(css('lobbyRoster.css'));
+    const base = parseSheet(css('lobby.css').slice(css('lobby.css').indexOf('.sh-roster {'))); // Tier 5.5 tail slice
     for (const sel of ['.sh-roster__join', '.sh-roster__invite']) {
       const el = screen.el.querySelector(sel);
       assert.ok(el, `the roster builds ${sel}`);

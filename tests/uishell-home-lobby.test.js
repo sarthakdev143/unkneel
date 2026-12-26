@@ -776,7 +776,7 @@ test('the clean language: square shapes with one notch, hairlines, no glass, no 
   assert.match(brand, /\.sh-tile::after\s*\{[^}]*width:\s*var\(--sh-notch\);[^}]*background:\s*var\(--sh-accent\);[^}]*clip-path:\s*polygon\(0 0, 100% 0, 0 100%\)/);
   assert.match(brand, /\.sh-tile:focus::after,[^{]*\{[^}]*transform:\s*scale\(1\)/);
   assert.match(brand, /--sh-accent:\s*#c9a66b/, 'the brass of the shipped tokens');
-  for (const rel of ['client/src/ui/shell/brand.css', 'client/src/ui/shell/menu.css', 'client/src/ui/shell/challenges.css', 'client/src/ui/shell/lobby.css', 'client/src/ui/shell/lobbyRoster.css']) {
+  for (const rel of ['client/src/ui/shell/brand.css', 'client/src/ui/shell/menu.css', 'client/src/ui/shell/challenges.css', 'client/src/ui/shell/lobby.css']) { // roster rules ride lobby.css's tail (Tier 5.5)
     const sheet = css(rel);
     assert.doesNotMatch(sheet, /backdrop-filter/, `${rel}: no glass`);
     assert.doesNotMatch(sheet, /--bl-color-(tile|accent|cta|panel)/, `${rel}: no old tiles, no teal, no white slab`);
@@ -801,7 +801,7 @@ test('the clean language: square shapes with one notch, hairlines, no glass, no 
   assert.match(lobby, /\.sh-set:focus \.sh-set__step\s*\{[^}]*display:\s*inline/);
   assert.match(lobby, /:root\[data-input='touch'\] \.sh-set__step\s*\{[^}]*display:\s*inline/);
   assert.match(lobby, /\.sh-lobby__side\s*\{[^}]*left:\s*max\(calc\(var\(--sh-l-edge\) \+ var\(--sh-l-col\) \+ 48 \* var\(--u\)\)/);
-  const roster = css('client/src/ui/shell/lobbyRoster.css');
+  const roster = lobby.slice(lobby.indexOf('.sh-roster {')); // Tier 5.5 tail slice
   assert.match(roster, /\.sh-roster__kick\s*\{[^}]*opacity:\s*0/);
   assert.match(roster, /\.sh-roster__kick:focus\s*\{[^}]*opacity:\s*1/);
   assert.match(roster, /:root\[data-input='touch'\] \.sh-roster__kick\s*\{[^}]*opacity:\s*1/);

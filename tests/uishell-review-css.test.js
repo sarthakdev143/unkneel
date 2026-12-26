@@ -8,7 +8,8 @@ import { fileURLToPath } from 'node:url';
 
 const read = (rel) => readFile(fileURLToPath(new URL(rel, import.meta.url)), 'utf8');
 const lobby = await read('../client/src/ui/shell/lobby.css');
-const roster = await read('../client/src/ui/shell/lobbyRoster.css');
+// Tier 5.5: the roster rules live at the tail of lobby.css now (same sheet, one file less).
+const roster = lobby.slice(lobby.indexOf('.sh-roster {'));
 const post = await read('../client/src/ui/shell/postmatch.css');
 
 function block(css, selector) {

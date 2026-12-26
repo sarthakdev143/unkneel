@@ -7,8 +7,9 @@
 // on a hovered or focused row, always on touch). Open places are "+ Invite a friend" rows (two a
 // group at most) that copy the room's link. Rows are rebuilt only when the roster really changed;
 // pings are patched in place, so the two-second ping refresh never disturbs hover or focus.
+// Styling: lobby.css's tail (Tier 5.5 merge — lobby.css loads before this module at screenLobby).
 
-import './lobbyRoster.css';
+
 import { EV } from '../../../../shared/events.js';
 import { TEAM, TEAM_KEYS, isTeamMode } from '../../../../shared/constants.js';
 import { sanitizeLoadout } from '../../../../shared/loadouts.js';

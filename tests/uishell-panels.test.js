@@ -29,7 +29,7 @@ test('no glass: the panel sheets and the form controls never blur what is behind
 });
 
 test('no glass: the lobby and the post-match screen stand on their art, and no shared component blurs', () => {
-  for (const path of ['shell/lobby.css', 'shell/lobbyRoster.css', 'shell/postmatch.css', 'styles/components.css']) {
+  for (const path of ['shell/lobby.css', 'shell/postmatch.css', 'styles/components.css']) { // roster rules ride lobby.css's tail (Tier 5.5)
     assert.deepEqual(glassRules(sheet(path)), [], path);
   }
 });
