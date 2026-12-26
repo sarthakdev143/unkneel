@@ -95,6 +95,13 @@ export const MUTATIONS = Object.freeze([
     replace: 'p.fuse -= dt * 0.5;',
     tests: ['tests/shared-projectiles.test.js'],
   },
+  {
+    name: 'playerSim: attacking keeps spawn protection instead of giving it up at once',
+    file: 'shared/sim/playerSim.js',
+    find: 'const left = out.fired || out.meleeStart || out.thrown ? 0 : state.spawnProt - dt;',
+    replace: 'const left = state.spawnProt - dt;',
+    tests: ['tests/sim-determinism.test.js'],
+  },
 ]);
 
 function load(file) {

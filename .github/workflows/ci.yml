@@ -79,7 +79,7 @@ jobs:
       - name: Full test suite
         run: node --test --test-concurrency=2 tests/*.test.js
       # Tier 6.4 mutation gate (DS403): tools/mutation.mjs breaks one load-bearing line per
-      # mutation (10 total) and requires its focused suite to go red; a survivor exits 1.
+      # mutation (12 total) and requires its focused suite to go red; a survivor exits 1.
       # Each run restores its file byte-for-byte. Sequential focused suites (seconds each),
       # capped like coverage so a hung suite fails here, not at the job timeout.
       - name: Mutation gate
