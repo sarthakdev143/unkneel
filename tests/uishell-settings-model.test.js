@@ -359,7 +359,10 @@ test('backdrop: Settings and Controls stand on the scene, like the Pause: no scr
 });
 
 test('sheet: hairlines and one brass tick; motion by opacity and transform only; no glass; phones and short screens have their own layout', () => {
-  const sheet = css('client/src/ui/shell/gentle.css');
+  // Post-merge (Tier 5.5) gentle.css ends with the profile tail, whose own rules carry
+  // `backdrop-filter: none` resets (profile.css:35,301-302 pre-merge) — the no-glass census
+  // over the whole merged sheet would flag those resets, so scope it to the gentle rules.
+  const sheet = css('client/src/ui/shell/gentle.css').slice(0, css('client/src/ui/shell/gentle.css').indexOf('.sh-modal.sh-prof'));
   assert.doesNotMatch(sheet, /backdrop-filter/);
   for (const m of sheet.matchAll(/transition(?:-property)?\s*:\s*([^;]+);/g)) {
     for (const part of m[1].split(',')) {
