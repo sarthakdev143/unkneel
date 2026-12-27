@@ -150,11 +150,12 @@ const shot = async (name) => {
 };
 /** page.evaluate that survives a document on its way (an older build reloads into and out of Training). */
 async function evalSafe(fn, a) {
-  for (let i = 0; ; i++) {
+  const deadline = Date.now() + waitMs(30000);
+  for (;;) {
     try {
       return await page.evaluate(fn, a);
     } catch (err) {
-      if (i > 200 || !/context|navigat|destroyed|Target/i.test(String(err?.message))) throw err;
+      if (Date.now() > deadline || !/context|navigat|destroyed|Target/i.test(String(err?.message))) throw err;
       await sleep(25);
     }
   }
