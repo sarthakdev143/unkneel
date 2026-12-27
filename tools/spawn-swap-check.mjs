@@ -639,6 +639,13 @@ try {
       before = await windowOpenBeforeShot({ frameMs, drawClear, extended, shotsBefore });
     }
   }
+  // The server closes its window in the same step that counts the shot, but the client's
+  // spawnSwap message is queued behind its next snapshot: on a starved software frame the
+  // page can still show the old countdown after human.shots has advanced (run
+  // 52060411320: shots=1, swap=1425, chip still up). Wait for the client to consume the
+  // closure (bounded by one frame span) instead of asserting from a lagging frame; the
+  // server-side swapUntil === 0 half of the check below stays the authority.
+  await waitPage(() => window.__unkneel.ctx.game.getSpawnSwap() <= 0, waitMs(8000)).catch(() => {});
   await sleep(250);
   st = await page$.state();
   await shot('fired-1-after-shot');
