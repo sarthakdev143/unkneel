@@ -94,11 +94,12 @@ const browser = await chromium.launch({
     '--disable-renderer-backgrounding', '--disable-backgrounding-occluded-windows'],
 });
 
+const pageFailed = new WeakMap(); // per-page pageerror latch (the global `failed` stays the exit code)
 async function openPlayer(tag, path, { width = W, height = H } = {}) {
   const context = await browser.newContext({ viewport: { width, height }, deviceScaleFactor: 1 });
   const page = await context.newPage();
   page.on('console', (m) => { if (m.type() === 'error' || m.type() === 'warning') log(`[${tag} console.${m.type()}]`, m.text().slice(0, 300)); });
-  page.on('pageerror', (e) => { failed = true; log(`[${tag} pageerror]`, (e.stack || e.message).slice(0, 600)); });
+  page.on('pageerror', (e) => { failed = true; pageFailed.set(page, true); log(`[${tag} pageerror]`, (e.stack || e.message).slice(0, 600)); });
   // Playwright's default 30 s actionability timeout is the one that trips under software load
   // (join dialog, Start match, setup stepper clicks); waits with their own timeout are unaffected.
   page.setDefaultTimeout(waitMs(30000));
@@ -117,20 +118,34 @@ async function openPlayer(tag, path, { width = W, height = H } = {}) {
 // once the room is joined (getRoom set) — the normal path menu→loading never passes through lobby,
 // so lobby-after-join means the match ended under the load and no MATCH_START is coming.
 async function waitState(p, states, timeout = waitMs(240000), failOnClose = 0, deadState = null, deadAfterJoin = false) {
+  // Driver-side wedge budget: a page wedged in its world load may never evaluate the
+  // predicate at all (main thread stuck, socket 1006 auto-reconnecting so failOnClose
+  // never fires), so the wait would burn the full timeout before any diag exists (run
+  // 52060411320's 900s). Race the wait against a scaled budget; on wedge, fail with a
+  // pingDeath-shaped diag so the caller's bounded reopen can act on it.
+  const WEDGE_MS = waitMs(300000);
+  let wedgeTimer = null;
+  const wedge = new Promise((resolve) => { wedgeTimer = setTimeout(() => resolve('wedge'), WEDGE_MS); });
   try {
-    await p.page.waitForFunction(({ states, failOnClose, deadState, deadAfterJoin }) => {
-      const s = window.__unkneel.state();
-      if (states.includes(s)) return true;
-      if (deadState && s === deadState) throw new Error(`reached ${deadState} while waiting for ${states.join('|')} (the match ended before this player went live)`);
-      if (deadAfterJoin && s === 'lobby' && window.__unkneel.ctx.game?.getRoom?.()) throw new Error(`reached lobby after joining while waiting for ${states.join('|')} (the match ended before this player went live)`);
-      if (failOnClose && s === 'disconnected') {
-        let code = 0;
-        try { code = window.__unkneel.exec('net.stats')?.lastCloseCode || 0; } catch { /* no stats: keep polling */ }
-        if (code === failOnClose) throw new Error(`disconnected after final close ${code}, waiting for ${states.join('|')}`);
-      }
-      return false;
-    }, { states, failOnClose, deadState, deadAfterJoin }, { timeout, polling: 500 });
+    const outcome = await Promise.race([
+      p.page.waitForFunction(({ states, failOnClose, deadState, deadAfterJoin }) => {
+        const s = window.__unkneel.state();
+        if (states.includes(s)) return true;
+        if (deadState && s === deadState) throw new Error(`reached ${deadState} while waiting for ${states.join('|')} (the match ended before this player went live)`);
+        if (deadAfterJoin && s === 'lobby' && window.__unkneel.ctx.game?.getRoom?.()) throw new Error(`reached lobby after joining while waiting for ${states.join('|')} (the match ended before this player went live)`);
+        if (failOnClose && s === 'disconnected') {
+          let code = 0;
+          try { code = window.__unkneel.exec('net.stats')?.lastCloseCode || 0; } catch { /* no stats: keep polling */ }
+          if (code === failOnClose) throw new Error(`disconnected after final close ${code}, waiting for ${states.join('|')}`);
+        }
+        return false;
+      }, { states, failOnClose, deadState, deadAfterJoin }, { timeout, polling: 500 }).then(() => 'ok'),
+      wedge,
+    ]);
+    clearTimeout(wedgeTimer);
+    if (outcome === 'wedge') throw Object.assign(new Error(`wait wedged ${WEDGE_MS}ms without reaching ${states.join('|')} (page main thread starved in load?)`), { diag: { wedged: true, state: null, netStats: { closes: 1 }, room: null, loaded: false, roomPhase: null } });
   } catch (err) {
+    clearTimeout(wedgeTimer);
     const diag = await p.page.evaluate(() => ({
       state: window.__unkneel.state(),
       net: window.__unkneel.ctx.net?.getStatus?.(),
@@ -387,9 +402,19 @@ try {
         const { data } = await cdp.send('Page.captureScreenshot', { format: 'png', fromSurface: true, clip: { ...target.clip, scale: 1 } });
         writeFileSync(join(OUT, `${tag}-05b-killfeed.png`), Buffer.from(data, 'base64'));
       } finally { await cdp.detach().catch(() => {}); }
-      const still = await p.page.evaluate((t) =>
-        [...document.querySelectorAll('.hud-feed__row:not(.is-free):not(.is-leaving) .hud-feed__box:not(.is-note) .hud-feed__name:not(.is-hidden)')]
-          .map((n) => n.textContent.trim()).filter(Boolean).join(' ').includes(t), target.text).catch(() => false);
+      const still = await p.page.evaluate(({ t, clip }) => {
+        // Same-row re-check: a row whose rect still overlaps the captured clip AND carries
+        // the target text. A repeat same-pair kill lands in a NEW row (bottom slot), so a
+        // whole-feed text search would claim true over an empty clip — rect overlap cannot.
+        const rows = [...document.querySelectorAll('.hud-feed__row:not(.is-free):not(.is-leaving)')];
+        return rows.some((row) => {
+          const names = [...row.querySelectorAll('.hud-feed__box:not(.is-note) .hud-feed__name:not(.is-hidden)')]
+            .map((n) => n.textContent.trim()).filter(Boolean).join(' ');
+          if (names !== t) return false;
+          const r = row.getBoundingClientRect();
+          return r.x < clip.x + clip.width && r.x + r.width > clip.x && r.y < clip.y + clip.height && r.y + r.height > clip.y;
+        });
+      }, { t: target.text, clip: target.clip }).catch(() => false);
       log(`killfeed clip ${tag}: feedClipHasRow=${still} (row at rect: ${JSON.stringify(target.text.slice(0, 80))})`);
     } catch { /* evidence only */ }
   };
@@ -421,9 +446,11 @@ try {
   // clock re-gated): a wedged load is retried ONCE as a fresh cold link-join; anything else
   // (reached live, match over) throws untouched so the verdict bar cannot soften.
   async function attemptC(tag) {
-    const failedBefore = failed;
-    const p = await openPlayer(tag, `/?room=${code}&${Q}`, { width: 640, height: 360 });
+    let p = null;
     try {
+      // openPlayer INSIDE the try: a goto/boot wedge is the same failure class as a load
+      // wedge and must be reopenable too (its context never leaks — closed in catch).
+      p = await openPlayer(tag, `/?room=${code}&${Q}`, { width: 640, height: 360 });
       await fillCallsign(p, 'CHARLIE', true);
       await joinRoom(p);
       // deadState: postmatch (clock ran out); deadAfterJoin: lobby once joined (the normal
@@ -432,8 +459,12 @@ try {
       await waitState(p, ['live'], waitMs(300000), WS_CLOSE.ABUSE, 'postmatch', true);
       return p;
     } catch (e) {
-      await p.context.close().catch(() => {});
-      if (failed !== failedBefore) failed = failedBefore; // a discarded attempt must not poison the exit code; its cause stays in the log
+      // Restore `failed` only if THIS page errored (per-page latch): an A/B2 pageerror
+      // during the attempt must survive the discard (review LOW). The global flag then
+      // reflects only the surviving players + a successful retry.
+      const ownFailed = p ? pageFailed.get(p.page) : false;
+      if (p) await p.context.close().catch(() => {});
+      if (ownFailed && !pageFailed.get(A.page) && !pageFailed.get(B2.page)) failed = false;
       throw e;
     }
   }
