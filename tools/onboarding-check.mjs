@@ -975,7 +975,7 @@ try {
     if (window.__unkneel.ctx.shell.getPanel?.() !== 'pause') return false;
     const words = [...document.querySelectorAll('.sh-pause__item')].map((b) => b.textContent.trim());
     return words.length ? words : false;
-  }, null, { timeout: 5000, polling: 100 })).jsonValue();
+  }, null, { timeout: waitMs(5000), polling: 100 })).jsonValue();
   await shot('pause-skip-tips');
   check('Pause offers SKIP TIPS while tips are pending', pauseWords.includes('Skip tips'), pauseWords.join(' | '));
   await page.evaluate(() => window.__unkneel.ctx.shell.closeAll());

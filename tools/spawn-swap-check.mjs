@@ -149,11 +149,11 @@ try {
     } catch {}
   });
   await page.goto(`http://127.0.0.1:${port}/?mute=1&quality=${quality}`);
-  await page.waitForFunction(() => window.__unkneel?.ctx?.app?.getState?.() === 'menu' && window.__unkneel.ctx.net?.getStatus?.() === 'open', null, { timeout: 180000, polling: 250 });
+  await page.waitForFunction(() => window.__unkneel?.ctx?.app?.getState?.() === 'menu' && window.__unkneel.ctx.net?.getStatus?.() === 'open', null, { timeout: waitMs(180000), polling: 250 });
   await sleep(800);
   const press = async (sel) => {
     const el = page.locator(sel).first();
-    await el.waitFor({ state: 'visible', timeout: 30000 });
+    await el.waitFor({ state: 'visible', timeout: waitMs(30000) });
     await page.bringToFront();
     const b = await el.boundingBox();
     await page.mouse.click(b.x + b.width / 2, b.y + b.height / 2);
@@ -161,15 +161,15 @@ try {
   // A private room from Home (Home's own way in), on the test range, started by its host.
   await press('.sh-home__tile--private');
   await press('.sh-room__create');
-  await page.waitForFunction(() => window.__unkneel.ctx.app.getState() === 'lobby', null, { timeout: 30000, polling: 100 });
+  await page.waitForFunction(() => window.__unkneel.ctx.app.getState() === 'lobby', null, { timeout: waitMs(30000), polling: 100 });
   const code = await page.evaluate(() => window.__unkneel.ctx.game.getRoom()?.code || null);
   const room = server.rooms.get(code);
   if (!room) throw new Error('no room on the server');
   room.updateSettings(room.hostId, { mapId: 'testrange', mode: 'tdm', botCount: 2 });
   await sleep(600);
   await press('.sh-lobby__start');
-  await page.waitForFunction(() => window.__unkneel.ctx.app.getState() === 'live', null, { timeout: 180000, polling: 250 });
-  await page.waitForFunction(() => window.__unkneel.ctx.game.getLocalView().alive, null, { timeout: 30000, polling: 100 });
+  await page.waitForFunction(() => window.__unkneel.ctx.app.getState() === 'live', null, { timeout: waitMs(180000), polling: 250 });
+  await page.waitForFunction(() => window.__unkneel.ctx.game.getLocalView().alive, null, { timeout: waitMs(30000), polling: 100 });
   // Death latch for dieAndRespawn (installed once, before any kill): counts local:died
   // edges in-page, so a death whose only frame straddles the hold cap still registers.
   await page.evaluate(() => {
