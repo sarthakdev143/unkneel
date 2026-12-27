@@ -162,7 +162,9 @@ const capture = async (page, name) => {
 /** The page script of a browser that plays this mode (the browser's own choice, CONTRACT 4.2). */
 const chooses = (mode) => `try { localStorage.setItem('unkneel.homeMode', '${mode}'); } catch {}`;
 
-const base = `http://127.0.0.1:${PORT}/`;
+// Pinned low + botplay: every scenario's match cells count at the low preset, played by the
+// bot-driven local (the low-preset playthrough matrix pins these cells — modes/graveyard rows).
+const base = `http://127.0.0.1:${PORT}/?quality=low&botplay=1&mute=1`;
 
 // ------------------------------------------------------------------ 1: the picker --
 {
@@ -380,6 +382,40 @@ const base = `http://127.0.0.1:${PORT}/`;
       check('graveyard: the wipe records wave, time and eliminations',
         !!zres && zres.waveReached >= 1 && zres.survivalMs > 0 && Array.isArray(zres.survivors),
         zres ? `wave ${zres.waveReached}, ${zres.survivalMs} ms, ${zres.eliminated} eliminated` : 'no survival result');
+    }
+  }
+  await page.close();
+}
+
+// ------------------------------------------------- 6: bomb + sitehold live cells --
+// The two modes the picker/lobby scenarios above never dwell in: create a private room on
+// the strip's mode, pin drydock via the room-settings event (twoplayer's pattern), START
+// with real clicks, and dwell to LIVE asserting the mode's own live state ticks.
+for (const mode of ['bomb', 'sitehold']) {
+  const before = roomCodes();
+  const page = await newPage(chooses('tdm'));
+  await page.goto(base, { waitUntil: 'load', timeout: waitMs(120000) });
+  await page.waitForSelector('[data-id="private"]', { timeout: waitMs(60000) });
+  await page.click('[data-id="private"]');
+  await page.waitForSelector('.sh-modal--room [data-id="create"]', { timeout: waitMs(15000) });
+  await page.click(`.sh-modal--room [data-id="mode-${mode}"]`);
+  await page.click('.sh-modal--room [data-id="create"]');
+  const room = await waitForRoom(before);
+  check(`live cells: a ${mode} room on the strip`, !!room && room.settings.mode === mode,
+    room ? `room mode ${room.settings.mode}` : 'no room');
+  if (room) {
+    await page.waitForSelector('.sh-lobby__start', { timeout: waitMs(60000) });
+    await page.evaluate(() => window.__unkneel.ctx.events.emit('ui:roomsettings', { settings: { mapId: 'drydock' } }));
+    await sleep(1500);
+    await page.click('.sh-lobby__start');
+    const playing = await waitForMatch(room);
+    check(`live cells: ${mode} opens live on drydock`, !!playing && playing.match.mode.id === mode && room.settings.mapId === 'drydock',
+      playing ? `match mode ${playing.match.mode.id}, map ${room.settings.mapId}` : 'no match');
+    if (playing) {
+      const live = await page.waitForFunction(() => window.__unkneel?.ctx?.app?.getState?.() === 'live'
+        && (window.__unkneel.ctx.game.getMatch()?.tick || 0) > 0, null, { timeout: waitMs(120000) }).then(() => true, () => false);
+      check(`live cells: ${mode} ticks live on drydock`, live, `state ${await page.evaluate(() => window.__unkneel?.state?.() || '?')}`);
+      await page.screenshot({ path: path.resolve(SHOTS, `mode-live-${mode}.png`), timeout: SHOT_MS }).catch(() => {});
     }
   }
   await page.close();
