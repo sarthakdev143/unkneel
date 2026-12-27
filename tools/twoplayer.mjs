@@ -411,9 +411,10 @@ try {
   // outlast the remaining clock, and a postmatch/lobby landing then burns the full wait
   // (run 52060411320: C wedged twice in load, the clock expired, 900s in lobby).
   const aClock = await A.page.evaluate(() => ({ state: window.__unkneel.state(), leftMs: window.__unkneel.ctx.game.getPhaseTimeLeft() }));
-  // Scaled like every other wait here: on software GL the match clock is sim ms while C's
-  // load is wall-costly, so an unscaled 240s gate can spuriously fail a healthy leg.
-  check(aClock.state === 'live' && aClock.leftMs > waitMs(240000), `A is live with time for C to join (${JSON.stringify(aClock)})`);
+  // leftMs is SIM time (the match clock); only C's load is wall-costly on software GL, so the
+  // gate scales the load allowance, never the sim reading. (Scaling leftMs's threshold by
+  // --slow 3 turned 240s into 720s and failed a healthy 526s — run 52075113280.)
+  check(aClock.state === 'live' && aClock.leftMs > waitMs(240000) / SLOW, `A is live with time for C to join (${JSON.stringify(aClock)})`);
   // C opens at 640x360 (third software renderer: -36% raster vs the 800x450 others, the one
   // load lever that exists — quality is already the low floor, deviceScaleFactor already 1).
   // Bounded reopen on a provable ping-death (socket died, never loaded, match still live with
@@ -444,7 +445,7 @@ try {
     const clock = await A.page.evaluate(() => ({ state: window.__unkneel.state(), leftMs: window.__unkneel.ctx.game.getPhaseTimeLeft() }));
     const pingDeath = (d.netStats?.closes >= 1 || d.netStats?.timeouts >= 1) && d.loaded !== true
       && d.roomPhase !== 'lobby' && d.state !== 'live';
-    if (!pingDeath || clock.state !== 'live' || !(clock.leftMs > waitMs(240000))) throw e1;
+    if (!pingDeath || clock.state !== 'live' || !(clock.leftMs > waitMs(240000) / SLOW)) throw e1;
     log('[C] attempt 1 ping-death, match still live — reopening once:', JSON.stringify(d));
     C = await attemptC('C2');
   }
