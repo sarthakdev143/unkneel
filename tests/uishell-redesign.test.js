@@ -166,7 +166,7 @@ test('tokens: the shell scales the new radii with its UI scale, like every other
 // Kept as a pin (the sheet half): the old gold's absence from ANY rule of 18 sheets is a
 // whole-sheet census no stood element can judge; the canvas half below is driven behaviourally.
 test('no stale gold: every accent tint in the UI sheets and the HUD canvases follows the token', () => {
-  const sheets = ['hud/hud.css', 'hud/hudVitals.css', 'hud/hudStatus.css', 'hud/hudTouch.css', 'hud/hudCombat.css', 'hud/hudPanels.css', 'hud/hudBoard.css', 'shell/postmatch.css', 'shell/profile.css', 'shell/progress.css', 'shell/shell.css', 'shell/panels.css', 'shell/loadout.css', 'shell/pause.css', 'shell/loading.css', 'styles/components.css', 'styles/controls.css', 'styles/base.css'];
+  const sheets = ['hud/hud.css', 'hud/hudVitals.css', 'hud/hudStatus.css', 'hud/hudTouch.css', 'hud/hudCombat.css', 'hud/hudPanels.css', 'hud/hudBoard.css', 'shell/postmatch.css', 'shell/progress.css', 'shell/shell.css', 'shell/panels.css', 'shell/loadout.css', 'shell/pause.css', 'shell/loading.css', 'styles/components.css', 'styles/controls.css', 'styles/base.css'];
   for (const s of sheets) {
     const text = css(`client/src/ui/${s}`);
     assert.doesNotMatch(text, /242,\s*184,\s*75|#f2b84b/i, `${s} still paints the old gold`);

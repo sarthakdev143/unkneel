@@ -304,7 +304,7 @@ test('profile v4: leaving the callsign field (blur) with a refused name says the
 });
 
 test('profile polish 1: the action lines (Change callsign, Sign out, Sign in) never take the page tab\'s marker', () => {
-  const sheet = css('client/src/ui/shell/profile.css');
+  const sheet = css('client/src/ui/shell/gentle.css').slice(css('client/src/ui/shell/gentle.css').indexOf('.sh-modal.sh-prof'));
   // Focused (a key, or the mouse over it: a line takes the focus on pointermove), an action line shows
   // its wash and full ink but never the brass tick; the tab of the page on show keeps the tick.
   assert.match(sheet, /\.sh-prof__menu \.sh-vi--quiet:focus::before\s*\{[^}]*opacity:\s*0/);
@@ -313,7 +313,7 @@ test('profile polish 1: the action lines (Change callsign, Sign out, Sign in) ne
 });
 
 test('profile v3 sheet: no plates, no teal, no glass; four sizes; one scrolling column below 1000 px', () => {
-  const sheet = css('client/src/ui/shell/profile.css');
+  const sheet = css('client/src/ui/shell/gentle.css').slice(css('client/src/ui/shell/gentle.css').indexOf('.sh-modal.sh-prof'));
   // No glass: the shared challenge card's blur is switched off here.
   for (const m of sheet.matchAll(/backdrop-filter:\s*([^;]+);/g)) assert.equal(m[1].trim(), 'none', 'no glass');
   assert.doesNotMatch(sheet, /--bl-color-(accent|tile|cta|good)\b/);
@@ -327,7 +327,7 @@ test('profile v3 sheet: no plates, no teal, no glass; four sizes; one scrolling 
 // (<html data-input>, core/input), Profile's own buttons never go under it. The desktop keeps its
 // dense heights: the touch rules raise the floor and never set a height.
 test('profile touch floors: every tap target is 44 u or more while touch drives; the desktop heights stay', () => {
-  const sheet = css('client/src/ui/shell/profile.css');
+  const sheet = css('client/src/ui/shell/gentle.css').slice(css('client/src/ui/shell/gentle.css').indexOf('.sh-modal.sh-prof'));
   const v3 = css('client/src/ui/shell/column.css');
   const touch = [...sheet.matchAll(/([^{}]+)\{([^{}]*)\}/g)]
     .filter((m) => m[1].includes("data-input='touch'"))
@@ -354,7 +354,7 @@ test('profile touch floors: every tap target is 44 u or more while touch drives;
 
 test('profile sheet (firstrun-2): below 1000 px the BACK foot is fixed to the window, on a band of shade under the column', () => {
   // coldeyes-4 111: at 907 x 510 the only BACK stood at y 779 of a 510 px frame, with nothing saying the page scrolls.
-  const sheet = css('client/src/ui/shell/profile.css');
+  const sheet = css('client/src/ui/shell/gentle.css').slice(css('client/src/ui/shell/gentle.css').indexOf('.sh-modal.sh-prof'));
   const narrow = sheet.slice(sheet.indexOf('@media (max-width: 999px)'));
   const rules = [...narrow.matchAll(/\.sh-prof \.sh-v3__foot\s*\{([^}]*)\}/g)].map((m) => m[1]);
   const last = rules.at(-1) || '';
@@ -382,7 +382,7 @@ test('profile sheet (firstrun-2): below 1000 px the BACK foot is fixed to the wi
 // the old two-axis clip check (4b65c7b1). The geometry itself fits: at every narrow viewport the two
 // minmax(0, 1fr) stat columns and their contents stay inside the modal's inner width.
 test('profile narrow stats: the two-column career figures fit the modal inner width at 907, 915 and 412 (uxaudit cut)', () => {
-  const sheet = css('client/src/ui/shell/profile.css');
+  const sheet = css('client/src/ui/shell/gentle.css').slice(css('client/src/ui/shell/gentle.css').indexOf('.sh-modal.sh-prof'));
   const shell = css('client/src/ui/shell/shell.css');
   const narrow = sheet.slice(sheet.indexOf('@media (max-width: 999px)'));
   const phone = narrow.slice(narrow.indexOf('@media (max-width: 700px)'));
@@ -456,7 +456,7 @@ test('profile polish 1: a long callsign is shown whole, scaled down to its colum
   assert.ok(Math.abs(callsignFit(600, 290) - 288 / 600) < 1e-3, 'sixteen Ws: about half');
   assert.equal(callsignFit(2000, 290), 0.4, 'never under 0.4 of the title');
   assert.equal(callsignFit(100, 0), 1, 'nothing laid out yet (a test, a hidden page): no change');
-  const sheet = css('client/src/ui/shell/profile.css');
+  const sheet = css('client/src/ui/shell/gentle.css').slice(css('client/src/ui/shell/gentle.css').indexOf('.sh-modal.sh-prof'));
   assert.match(sheet, /\.sh-prof__callsign\s*\{[^}]*zoom:\s*var\(--sh-name-fit, 1\)/, 'the fit scales the title as a whole (no fifth type size)');
 });
 

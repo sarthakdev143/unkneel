@@ -8,7 +8,7 @@
 // in the foot.
 
 import './column.css';
-import './profile.css';
+// Profile's sheet rides gentle.css's tail (Tier 5.5 merge; gentle loads with the shell entry).
 import { EV } from '../../../../shared/events.js';
 import { NAME_MAX } from '../../../../shared/constants.js';
 import { sanitizeName } from '../../../../shared/protocol.js';

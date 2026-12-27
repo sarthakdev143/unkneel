@@ -2,7 +2,7 @@
 // The status line says "Signing in…" or why it failed (ACCOUNT_STATUS); the
 // panel closes itself once the profile is an account, with a toast.
 
-import './profile.css';
+// (No sheet import: the sign-in panel's rules ride gentle.css's tail — Tier 5.5 merge.)
 import { EV } from '../../../../shared/events.js';
 import { h, icon, setText, setClass } from './dom.js';
 import { dialog } from './frame.js';

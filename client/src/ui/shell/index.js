@@ -34,11 +34,12 @@ import './mobile.css';
 import { createPausePanel } from './panelPause.js';
 import { warmLayout } from './warm.js';
 import { createJoinPanel } from './panelJoin.js';
-// Profile is a chunk of its own (LAZY_PANELS), but not its sheets: Sign in is styled by profile.css,
-// and progress.css holds tokens and rules the whole shell uses (the card backgrounds on .sh-root, the
-// camo swatches, the Google button). Imported here, where panelProfile.js was, so the cascade keeps
-// its order.
-import './profile.css';
+// Profile is a chunk of its own (LAZY_PANELS), but not its sheet: the profile rules ride
+// gentle.css's tail (Tier 5.5 merge), and progress.css holds tokens and rules the whole shell
+// uses (the card backgrounds on .sh-root, the camo swatches, the Google button). Progress is
+// imported here, where panelProfile.js was, so the cascade keeps its order. (The old comment
+// claimed Sign in is styled by profile.css — vestigial: .sh-signin__* has no rules anywhere.)
+
 import './progress.css';
 // Challenges and the Private room are chunks of their own too (firstrun-2); their one sheet is here.
 import './challenges.css';

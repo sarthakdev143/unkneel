@@ -23,7 +23,7 @@ function ruleBody(css, selector) {
 test('dialogs: one scroll rule, a fade only while more is below, no permanent mask', () => {
   const shell = sheet('client/src/ui/shell/shell.css');
   const panels = sheet('client/src/ui/shell/panels.css');
-  const profile = sheet('client/src/ui/shell/profile.css');
+  const profile = sheet('client/src/ui/shell/gentle.css').slice(sheet('client/src/ui/shell/gentle.css').indexOf('.sh-modal.sh-prof')); // Tier 5.5 tail
   assert.match(shell, /\.sh-scroll\b/);
   const scroll = ruleBody(shell, '.sh-scroll');
   assert.match(scroll, /overflow-y:\s*auto/);

@@ -421,7 +421,8 @@ test('the Match report is lazy: its code and its sheet are a chunk of their own,
 
 test('Profile is lazy: its code is a chunk of its own, in the total, not in the first load; its sheets stay in the first load', async () => {
   // The shell import()s panelProfile.js (with progressKit.js) the first time Profile is asked for, and while a match loads
-  // (CONTRACT 9.12). profile.css (Sign in uses it too) and progress.css (shell-wide tokens) stay in the shell's sheet.
+  // (CONTRACT 9.12). The profile rules ride gentle.css's tail and progress.css (shell-wide
+  // tokens) stay in the shell's first-load sheet (Tier 5.5; Sign in has no rules of its own).
   const chunk = (files, ext) => files.some((f) => new RegExp(`[\\\\/]panelProfile-[\\w-]+\\.${ext}$`).test(f));
   const first = await reachable(DIST, { firstLoad: true });
   const all = await initialAssets();
