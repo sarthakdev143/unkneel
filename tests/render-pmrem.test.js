@@ -7,30 +7,10 @@ import * as THREE from 'three';
 import { DEFAULT_LIGHTING } from '../shared/maps/builder.js';
 import { pmremFor, releasePmrem } from '../client/src/render/pmrem.js';
 import { createSky } from '../client/src/render/sky.js';
+import { createFakeRenderer } from './support/fakeRenderer.js';
 
 /** A renderer as far as the real PMREM generator's capture touches it: the cube faces it draws into. */
-function fakeRenderer() {
-  let target = null;
-  return {
-    coordinateSystem: THREE.WebGLCoordinateSystem,
-    reversedDepthBuffer: false,
-    isWebGLRenderer: false,
-    xr: { enabled: true },
-    autoClear: false,
-    autoClearColor: false,
-    autoClearDepth: false,
-    autoClearStencil: false,
-    getRenderTarget: () => target,
-    setRenderTarget(t) {
-      target = t;
-    },
-    getActiveCubeFace: () => 0,
-    getActiveMipmapLevel: () => 0,
-    getClearColor: (c) => c,
-    clear() {},
-    render() {},
-  };
-}
+const fakeRenderer = () => createFakeRenderer();
 
 test('pmremFor: one generator per renderer, kept until released; released with dispose it is disposed, without (a lost context) only dropped', () => {
   const a = {};

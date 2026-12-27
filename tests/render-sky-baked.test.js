@@ -7,53 +7,13 @@ import { DEFAULT_LIGHTING } from '../shared/maps/builder.js';
 import { initMaps, loadMap, MAP_IDS } from '../shared/maps/index.js';
 import { createSky, SKY_TO_SUN, SKY_IRRADIANCE_DEFAULT } from '../client/src/render/sky.js';
 import { releasePmrem } from '../client/src/render/pmrem.js';
+import { createFakeRenderer } from './support/fakeRenderer.js';
 
 /**
  * A renderer as far as apply() touches it: the sky's measurement (a float target, five read-backs) and the
  * real PMREM generator's capture (cube faces drawn into targets). Nothing here reaches WebGL.
  */
-function fakeRenderer({ floatReadback = true, hot = false } = {}) {
-  let target = null;
-  let readbacks = 0;
-  return {
-    get readbacks() {
-      return readbacks;
-    },
-    coordinateSystem: THREE.WebGLCoordinateSystem,
-    reversedDepthBuffer: false,
-    isWebGLRenderer: false,
-    xr: { enabled: true },
-    autoClear: false,
-    autoClearColor: false,
-    autoClearDepth: false,
-    autoClearStencil: false,
-    extensions: { has: (name) => floatReadback && name === 'EXT_color_buffer_float' },
-    getRenderTarget: () => target,
-    setRenderTarget(t) {
-      target = t;
-    },
-    getActiveCubeFace: () => 0,
-    getActiveMipmapLevel: () => 0,
-    getClearColor: (c) => c,
-    clear() {},
-    render() {},
-    readRenderTargetPixels(t, x, y, w, h, buf) {
-      readbacks++;
-      // A sky of one hue, 0.4 : 0.5 : 0.6. `hot` makes the first (zenith) texel ~1000x the dome: the aureole.
-      for (let i = 0; i < buf.length; i += 4) {
-        if (hot && i === 0) {
-          buf[i] = 480;
-          buf[i + 1] = 470;
-          buf[i + 2] = 460;
-        } else {
-          buf[i] = 0.4;
-          buf[i + 1] = 0.5;
-          buf[i + 2] = 0.6;
-        }
-      }
-    },
-  };
-}
+const fakeRenderer = (opts) => createFakeRenderer(opts);
 
 const withoutBaked = () => {
   const preset = { ...DEFAULT_LIGHTING };

@@ -9,6 +9,7 @@ import { viewProbeLevels, lockToCamera, VIEW_PROBE, VIEW_KEY_DIR } from '../clie
 import { createSky } from '../client/src/render/sky.js';
 import { releasePmrem } from '../client/src/render/pmrem.js';
 import { DEFAULT_LIGHTING } from '../shared/maps/builder.js';
+import { createFakeRenderer } from './support/fakeRenderer.js';
 
 const lum = (c) => 0.2126 * c[0] + 0.7152 * c[1] + 0.0722 * c[2];
 
@@ -69,49 +70,7 @@ test('view probe: locked to the camera, a camera-space direction samples the sam
  * what the studio capture draws: the studio scene's material, render target and render count, so the
  * studio's own capture can be read back without WebGL.
  */
-function fakeRenderer({ floatReadback = true } = {}) {
-  let target = null;
-  const targets = new Set();
-  const studio = { renders: 0, material: null, target: null };
-  const renderer = {
-    studio,
-    targets,
-    coordinateSystem: THREE.WebGLCoordinateSystem,
-    reversedDepthBuffer: false,
-    isWebGLRenderer: false,
-    xr: { enabled: true },
-    autoClear: false,
-    autoClearColor: false,
-    autoClearDepth: false,
-    autoClearStencil: false,
-    extensions: { has: (name) => floatReadback && name === 'EXT_color_buffer_float' },
-    getRenderTarget: () => target,
-    setRenderTarget(t) {
-      target = t;
-      if (t) targets.add(t);
-    },
-    getActiveCubeFace: () => 0,
-    getActiveMipmapLevel: () => 0,
-    getClearColor: (c) => c,
-    clear() {},
-    render(scene) {
-      scene.traverse((o) => {
-        if (!o.isMesh || !o.material?.uniforms?.uZenith) return;
-        studio.renders++;
-        studio.material = o.material;
-        studio.target = target;
-      });
-    },
-    readRenderTargetPixels(t, x, y, w, h, buf) {
-      for (let i = 0; i < buf.length; i += 4) {
-        buf[i] = 0.4;
-        buf[i + 1] = 0.5;
-        buf[i + 2] = 0.6;
-      }
-    },
-  };
-  return renderer;
-}
+const fakeRenderer = (opts) => createFakeRenderer({ studio: true, ...opts });
 
 const BAKED = { irradiance: 4, median: 0.1, rgb: [1, 2, 3] };
 const fog = () => new THREE.Color(0.5, 0.55, 0.6);

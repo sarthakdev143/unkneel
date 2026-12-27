@@ -10,6 +10,7 @@ import { fileURLToPath } from 'node:url';
 import { createSky } from '../client/src/render/sky.js';
 import { releasePmrem } from '../client/src/render/pmrem.js';
 import { DEFAULT_LIGHTING } from '../shared/maps/builder.js';
+import { createFakeRenderer } from './support/fakeRenderer.js';
 
 const source = (path) => readFileSync(fileURLToPath(new URL(path, import.meta.url)), 'utf8');
 const body = (text, start, end) => {
@@ -20,26 +21,7 @@ const body = (text, start, end) => {
 };
 
 /** A renderer as far as the sky's stand-in and warm-up touch it: the target it sets, and what it compiles. */
-function fakeRenderer() {
-  let target = null;
-  const compiled = [];
-  return {
-    compiled,
-    targets: [],
-    getRenderTarget: () => target,
-    setRenderTarget(t) {
-      target = t;
-      this.targets.push(t);
-    },
-    compileAsync(object, camera) {
-      compiled.push({ object, camera, target });
-      return Promise.resolve();
-    },
-    render() {
-      throw new Error('the warm-up draws nothing');
-    },
-  };
-}
+const fakeRenderer = () => createFakeRenderer({ renderThrows: true });
 
 test('three r187: PMREMGenerator.fromScene allocates its target with _setSize(size) then _allocateTarget(), the stand-in\'s own steps', () => {
   // Driven, not read: the real fromScene runs against a recording renderer and its own allocation
@@ -100,7 +82,7 @@ test('warmCapture asks for the lighting sky\'s, the studio\'s and the PMREM\'s t
   const renderer = fakeRenderer();
   const before = { tag: 'scene target' };
   renderer.setRenderTarget(before);
-  renderer.targets.length = 0;
+  renderer.targets.clear(); // Set in the shared factory (was an array here)
   const sky = createSky(/** @type {any} */ (renderer));
   try {
     await sky.warmCapture();

@@ -8,30 +8,10 @@ import assert from 'node:assert/strict';
 import * as THREE from 'three';
 import { createPreviewStage } from '../client/src/render/previewStage.js';
 import { applyShaderFeatures } from '../client/src/materials/shader.js';
+import { createFakeRenderer } from './support/fakeRenderer.js';
 
 /** A renderer stub just real enough for the stage's PMREM pass and one render. */
-function fakeRenderer(scenes) {
-  return {
-    coordinateSystem: THREE.WebGLCoordinateSystem,
-    xr: { enabled: false },
-    capabilities: { maxTextureSize: 8192 },
-    outputColorSpace: THREE.SRGBColorSpace,
-    getClearColor: (c) => c.setHex(0),
-    getClearAlpha: () => 1,
-    getRenderTarget: () => null,
-    getActiveCubeFace: () => 0,
-    getActiveMipmapLevel: () => 0,
-    setRenderTarget() {},
-    setClearColor() {},
-    clear() {},
-    setViewport() {},
-    setScissor() {},
-    setScissorTest() {},
-    render(scene) {
-      scenes.push(scene);
-    },
-  };
-}
+const fakeRenderer = (scenes) => createFakeRenderer({ scenes });
 
 const rect = (width, height) => ({
   isConnected: true,
