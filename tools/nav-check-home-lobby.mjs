@@ -227,7 +227,9 @@ if (isMain) {
   const before = await page.evaluate(() => document.activeElement.querySelector('.sh-set__value')?.textContent);
   await pad('ArrowRight');
   await sleep(500);
-  const botSkillChanged = (prev) => document.activeElement?.dataset?.id === 'Bot skill' && document.activeElement.querySelector('.sh-set__value')?.textContent !== prev;
+  // Row identity is data-key='botDifficulty' (the 'Bot skill' NAME comes from the aria-label
+  // fallback in activeName): dataset.id never equals it, so the old wait could never succeed.
+  const botSkillChanged = (prev) => document.activeElement?.dataset?.key === 'botDifficulty' && document.activeElement.querySelector('.sh-set__value')?.textContent !== prev;
   await until(botSkillChanged, before);
   const after = await page.evaluate(() => document.activeElement.querySelector('.sh-set__value')?.textContent);
   check('PAD: d-pad Right steps the Bots row', (await active()) === 'Bot skill' && before === 'Regular' && after === 'Veteran', `${before} -> ${after} @ ${await active()}`);

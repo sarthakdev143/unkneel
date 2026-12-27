@@ -464,11 +464,12 @@ test('settings and controls panels: gentle pages, no old dialog; Esc steps back 
 
 test('motion: every transition and animation on the page is 160-220 ms on the one ease-out curve; it leaves on it too', () => {
   // Full merged sheet (Tier 5.5): the appended tails' motion is judged here too, per-token —
-  // the whole-sheet doesNotMatch(/--bl-dur-fast/) would flag the column tail's one token
-  // *definition* (a token definition is not motion), so assert on declarations instead:
-  // no transition/animation may name the fast duration or an ease-in curve.
+  // the whole-sheet doesNotMatch(/--bl-dur-fast/) would flag a token *definition*, so assert
+  // on motion declarations instead (shorthand AND longhands): no declaration may name the
+  // fast duration or an ease-in curve. (The column tail's one dur-fast use was a tick
+  // transition, retokened to dur-base when this census first covered the merged sheet.)
   const sheet = css('client/src/ui/shell/gentle.css');
-  const motionDecls = [...sheet.matchAll(/(?:transition|animation|transition-timing-function)\s*:\s*([^;]+);/g)].map((m) => m[1]);
+  const motionDecls = [...sheet.matchAll(/(?:transition|animation|transition-duration|animation-duration|transition-timing-function|animation-timing-function)\s*:\s*([^;]+);/g)].map((m) => m[1]);
   for (const v of motionDecls) {
     assert.doesNotMatch(v, /--bl-dur-fast/, `no 120 ms motion: ${v.trim()}`);
     assert.doesNotMatch(v, /--bl-ease-in\b/, `no ease-in: ${v.trim()}`);

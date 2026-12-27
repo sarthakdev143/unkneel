@@ -103,8 +103,16 @@ async function openPlayer(tag, path, { width = W, height = H } = {}) {
   // Playwright's default 30 s actionability timeout is the one that trips under software load
   // (join dialog, Start match, setup stepper clicks); waits with their own timeout are unaffected.
   page.setDefaultTimeout(waitMs(30000));
-  await page.goto(`${BASE}${path}`, { waitUntil: 'load', timeout: waitMs(120000) });
-  await page.waitForFunction(() => window.__unkneel && window.__unkneel.state && window.__unkneel.state() !== 'boot', null, { timeout: waitMs(180000), polling: 250 });
+  try {
+    await page.goto(`${BASE}${path}`, { waitUntil: 'load', timeout: waitMs(120000) });
+    await page.waitForFunction(() => window.__unkneel && window.__unkneel.state && window.__unkneel.state() !== 'boot', null, { timeout: waitMs(180000), polling: 250 });
+  } catch (err) {
+    // Boot wedge: mark it reopenable BEFORE closing (the caller cannot see this page object
+    // otherwise) and close the context here so a throw never leaks it.
+    err.diag = { wedged: true, netStats: { closes: 1 }, loaded: false, roomPhase: null, state: null };
+    await context.close().catch(() => {});
+    throw err;
+  }
   return { tag, page, context };
 }
 // failOnClose: a wait whose only way forward is a socket that must stay up passes the close code that
@@ -146,7 +154,9 @@ async function waitState(p, states, timeout = waitMs(240000), failOnClose = 0, d
     if (outcome === 'wedge') throw Object.assign(new Error(`wait wedged ${WEDGE_MS}ms without reaching ${states.join('|')} (page main thread starved in load?)`), { diag: { wedged: true, state: null, netStats: { closes: 1 }, room: null, loaded: false, roomPhase: null } });
   } catch (err) {
     clearTimeout(wedgeTimer);
-    const diag = await p.page.evaluate(() => ({
+    // A wedged page cannot evaluate: keep the synthetic ping-death diag instead of
+    // clobbering it with {evalFailed} (review MEDIUM — that erased the reopen signature).
+    const diag = err.diag?.wedged ? err.diag : await p.page.evaluate(() => ({
       state: window.__unkneel.state(),
       net: window.__unkneel.ctx.net?.getStatus?.(),
       netStats: (() => { try { return window.__unkneel.exec('net.stats'); } catch { return null; } })(),
@@ -446,6 +456,7 @@ try {
   // clock re-gated): a wedged load is retried ONCE as a fresh cold link-join; anything else
   // (reached live, match over) throws untouched so the verdict bar cannot soften.
   async function attemptC(tag) {
+    const failedBefore = failed;
     let p = null;
     try {
       // openPlayer INSIDE the try: a goto/boot wedge is the same failure class as a load
@@ -459,12 +470,13 @@ try {
       await waitState(p, ['live'], waitMs(300000), WS_CLOSE.ABUSE, 'postmatch', true);
       return p;
     } catch (e) {
-      // Restore `failed` only if THIS page errored (per-page latch): an A/B2 pageerror
-      // during the attempt must survive the discard (review LOW). The global flag then
-      // reflects only the surviving players + a successful retry.
+      // Snapshot/restore (not recompute): a discarded attempt restores `failed` to its
+      // pre-attempt value, so earlier check() failures and A/B2 pageerrors survive the
+      // discard while C1's own pageerror (which only this attempt caused) does not poison
+      // the exit code after a successful reopen. The cause stays in the log either way.
       const ownFailed = p ? pageFailed.get(p.page) : false;
       if (p) await p.context.close().catch(() => {});
-      if (ownFailed && !pageFailed.get(A.page) && !pageFailed.get(B2.page)) failed = false;
+      if (ownFailed) failed = failedBefore;
       throw e;
     }
   }
