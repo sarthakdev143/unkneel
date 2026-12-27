@@ -4,6 +4,7 @@
 // embedded, never stored or broadcast for a public room, and STUN team voice is unchanged.
 import { canStubCss } from './support/cssStub.js';
 import { installDom, textOf } from './support/v3dom.js';
+import { createShellGame } from './support/shellGame.js';
 import { test, before } from 'node:test';
 import assert from 'node:assert/strict';
 import { createHarness } from '../server/testkit.js';
@@ -180,17 +181,7 @@ function lobbyScreen({ host = true, isPublic = false, voiceLink = '', portal = n
       { id: 3, name: 'Marlow', team: TEAM.ALPHA, isBot: true, isHost: false, ping: 0, loaded: true, ready: false, level: 0, title: '', card: 'card_basic', supporter: false, loadout: botLoadout(3), onSummary: false },
     ],
   };
-  const game = {
-    room,
-    getRoom: () => game.room,
-    getLocalId: () => 1,
-    getPlayerName: (id) => game.room.players.find((p) => p.id === id)?.name || '',
-    isHost: () => host,
-    getMatch: () => null,
-    getLoadout: () => DEFAULT_LOADOUT,
-    getProfile: () => null,
-    getSelectableMaps: () => MAPS,
-  };
+  const game = createShellGame({ room, isHost: () => host, maps: MAPS });
   const sent = [];
   events.on(EV.UI_UPDATE_ROOM_SETTINGS, (p) => sent.push(p.settings));
   const ctx = { events, game, net: { getWelcome: () => ({}) }, settings: { get: (k) => (k === 'callsign' ? 'Vik' : undefined) }, portal };

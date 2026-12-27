@@ -10,6 +10,7 @@ import { DEFAULT_LOADOUT, botLoadout } from '../shared/loadouts.js';
 import { TEAM } from '../shared/constants.js';
 import { modeBrief } from '../client/src/ui/shell/model.js';
 import { installDom, textOf } from './support/v3dom.js';
+import { createShellGame } from './support/shellGame.js';
 
 const opts = canStubCss ? {} : { skip: 'node:module registerHooks is not available in this Node version' };
 const { createLobbyScreen } = canStubCss ? await import('../client/src/ui/shell/screenLobby.js') : { createLobbyScreen: null };
@@ -57,17 +58,7 @@ function mountLobby({ host = true, mode = 'tdm' } = {}) {
     r.players[0].isHost = false;
     r.players[1].isHost = true;
   }
-  const game = {
-    getRoom: () => game.room,
-    getLocalId: () => 1,
-    getPlayerName: (id) => game.room.players.find((p) => p.id === id)?.name || '',
-    isHost: () => game.room.hostId === 1,
-    getMatch: () => null,
-    getLoadout: () => DEFAULT_LOADOUT,
-    getProfile: () => null,
-    getSelectableMaps: () => MAPS,
-    room: r,
-  };
+  const game = createShellGame({ room: r, maps: MAPS });
   const ctx = { events, game, settings: { get: () => 'Operator-0042' }, portal: null };
   const opened = [];
   const shell = { toast() {}, openPanel: (panel) => opened.push(panel) };

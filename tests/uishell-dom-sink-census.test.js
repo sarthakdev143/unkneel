@@ -3,6 +3,7 @@
 // (chat callsign + message, roster callsign) reach the page as text nodes only. A new sink fails
 // the census; a sink change on the lobby chat or roster paths fails the behavioural tests below.
 import { canStubCss } from './support/cssStub.js';
+import { createShellGame } from './support/shellGame.js';
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
 import { readFileSync, readdirSync } from 'node:fs';
@@ -247,17 +248,7 @@ function mountLobby() {
     settings: { mapId: 'drydock', mode: 'tdm', scoreLimit: 50, timeLimit: 10, botCount: 0, botDifficulty: 'regular', isPublic: false },
     players: [{ id: 1, name: 'Operator-0042', team: TEAM.ALPHA, isBot: false, isHost: true, ping: 24, loaded: true, ready: false, level: 14, title: 'Marksman', card: 'card_dusk', supporter: false, loadout: DEFAULT_LOADOUT }],
   };
-  const game = {
-    getRoom: () => room,
-    getLocalId: () => 1,
-    getPlayerName: (id) => room.players.find((p) => p.id === id)?.name || '',
-    isHost: () => true,
-    getMatch: () => null,
-    getLoadout: () => DEFAULT_LOADOUT,
-    getProfile: () => null,
-    getSelectableMaps: () => [{ id: 'drydock', name: 'Drydock', blurb: 'Container port at golden hour.' }],
-    room,
-  };
+  const game = createShellGame({ room, isHost: () => true, maps: [{ id: 'drydock', name: 'Drydock', blurb: 'Container port at golden hour.' }] });
   const ctx = { events, game, settings: { get: () => 'Operator-0042' }, portal: null };
   const shell = { toast() {}, openPanel() {}, sound() {}, getPanel: () => null };
   const screen = createLobbyScreen(ctx, shell);
