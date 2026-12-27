@@ -19,7 +19,7 @@ import path from 'node:path';
 import { fileURLToPath } from 'node:url';
 import { bootToolServer } from './lib/bootServer.mjs';
 import { PHASE } from '../shared/constants.js';
-import { chromePath, glArgs } from './lib/chrome.mjs';
+import { chromePath, glArgs, slowScale } from './lib/chrome.mjs';
 import { BUY_SLOTS, CREDIT_CAP, START_CREDITS, PRICES, priceOf } from '../shared/economy.js';
 import { flag } from './lib/argv.mjs';
 
@@ -32,10 +32,7 @@ const HEADED = !process.argv.includes('--headless');
 const executablePath = flag(process.argv, 'chrome', chromePath());
 const VIEW = { width: 1366, height: 768 };
 /** A slow machine (software WebGL on a runner): the waits on drawn state, times this. */
-const SOFTWARE = process.env.UNKNEEL_GL === 'swiftshader';
-const _s = Number(flag(process.argv, 'slow', SOFTWARE ? '3' : '1'));
-const SLOW = Number.isFinite(_s) && _s > 0 ? _s : (SOFTWARE ? 3 : 1);
-const waitMs = (ms) => (SOFTWARE ? ms * SLOW : ms);
+const { SOFTWARE, SLOW, waitMs, sleep } = slowScale(process.argv);
 // A software WebGL runner can spend minutes on a frame under load; a picture is not a game assertion.
 const SHOT_MS = SOFTWARE ? 240000 * SLOW : 30000;
 
@@ -47,7 +44,6 @@ const check = (name, ok, detail = '') => {
   results.push(ok);
   console.log(`${ok ? 'PASS' : 'FAIL'}  ${name}${detail ? `  (${detail})` : ''}`);
 };
-const sleep = (ms) => new Promise((r) => setTimeout(r, ms));
 /** Wait for a condition to hold. The condition may be a promise. */
 const until = async (fn, ms = 20000, step = 60) => {
   const end = Date.now() + ms;
