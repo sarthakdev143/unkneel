@@ -25,6 +25,7 @@ import { CONTROLS_LIVE_MS } from '../client/src/ui/hud/controlsCard.js';
 import { PING_HIGH, PING_BAD, PING_SHOW_MS, PING_CLEAR_MS } from '../client/src/ui/hud/netstat.js';
 import { createSessionKind } from '../client/src/core/sessionKind.js';
 import { parseSheet, computed, rootVarsAt, sheetAt, rulesAt, textAt } from './support/cssCascade.js';
+import { createFakeStorage } from './support/fakeStorage.js';
 
 // Declaration pins that a real element's cascaded value can judge are driven through the harness
 // element + cssCascade (the uishell-loading-screens pattern): the element must be built, in the
@@ -826,10 +827,7 @@ test('killfeed: every cause renders, six rows at most, lines expire, joins and l
   h.ok();
 });
 
-
 const cardOn = (h) => h.has('hud-rcard', 'is-on');
-
-
 
 test('status (firstmin-1): WAITING FOR PLAYERS is one short line (it was clipped), and never in a guided match, where nobody else is loading', opts, () => {
   const h = harness();
@@ -851,8 +849,6 @@ test('status (firstmin-1): WAITING FOR PLAYERS is one short line (it was clipped
 });
 
 // (The Rise start-card tests went with the mode, protocol 31.)
-
-
 
 // firstrun-1: a death with no one else behind it (one's own frag, a fall) read "dropped Operator-4287";
 // it reads the player's name, then the cause, as a shooter's feed does.
@@ -892,8 +888,6 @@ test("killfeed: a death by one's own hand or by the world reads the name, then t
   assert.deepEqual(feedParts(h, rows().at(-1)), ['Marlow', '<glyph>', 'Okafor']);
   h.ok();
 });
-
-
 
 test('score popups stack: the flurry total on top, then "+100 ELIMINATED NAME", then its "+25 HEADSHOT" under it', opts, () => {
   const h = harness();
@@ -953,7 +947,6 @@ test('the medal stamp: one at a time, the best big and the rest as chips; a high
   assert.ok(!stamp.classList.contains('is-on'), 'a death clears it');
   h.ok();
 });
-
 
 test('a life-streak stamp says what it counts, and the killfeed word carries the count', opts, async () => {
   const h = harness();
@@ -2572,7 +2565,6 @@ test('progression lane: a level and a done tick on one frame: the stamp first, t
   h.ok();
 });
 
-
 test('hints: no peek & fire lock card (peek & fire is free); the cook meter still outranks spawn protection', opts, () => {
   const h = harness();
   const kinds = h.el('hud-hints').querySelectorAll('.hud-hint').map((n) => n.className.match(/hud-hint--(\w+)/)[1]);
@@ -2593,7 +2585,6 @@ test('hints: no peek & fire lock card (peek & fire is free); the cook meter stil
   h.ok();
 });
 
-
 test('CLICK TO PLAY stands alone (firstrun-2): no hint line under the crosshair while the prompt is up; spawn protection back once the pointer is taken', opts, () => {
   const h = harness();
   const active = () => h.el('hud-hints').querySelectorAll('.hud-hint').filter((n) => n.classList.contains('is-active')).map((n) => n.className.match(/hud-hint--(\w+)/)[1]);
@@ -2610,7 +2601,6 @@ test('CLICK TO PLAY stands alone (firstrun-2): no hint line under the crosshair 
   s.spawnProt = 0;
   h.ok();
 });
-
 
 test('the header keeps its columns in every mode: no mode shrinks the sides', opts, () => {
   const h = harness();
@@ -2840,24 +2830,12 @@ test('the minimap is a small dark translucent square with a hairline rim, its co
   assert.ok(northCalls.filter((c) => c[0] === 'font').some((c) => String(c[2]).includes('sentinel-map-face')), 'the dial face is the --bl-font-display token (set on the north badge canvas)');
 });
 
-
-
-
-
-
-
 // ----------------------------------------------- UX journey, stream A ---
 // docs/UX-JOURNEY.md A1 (no lock prompt on touch), A3 (click to PLAY on entry), A4 (the prompt
 // clears the countdown), A5 (the feed clears the touch buttons), A6 (no key caps on touch), A8
 // (the one-time controls card).
 
 const hudCss = (name) => sheetAt(new URL(`../client/src/ui/hud/${name}`, import.meta.url));
-
-/** A localStorage stand-in for the controls card's seen flag. */
-function fakeStorage(initial = {}) {
-  const data = { ...initial };
-  return { data, getItem: (k) => (k in data ? data[k] : null), setItem: (k, v) => (data[k] = String(v)), removeItem: (k) => delete data[k] };
-}
 
 test('A1: the lock prompt is for keyboard and mouse only; touch and a gamepad never see it', opts, () => {
   const h = harness();
@@ -3051,7 +3029,7 @@ test('A5: with touch the kill feed keeps three rows, under the top-right buttons
 });
 
 test('A8 (v4): the controls card shows in the pre-round of a player\'s first three matches, with the player\'s own keys; a move does not put it away', opts, () => {
-  const storage = fakeStorage({ 'unkneel.matchesLoaded': '1' });
+  const storage = createFakeStorage({ 'unkneel.matchesLoaded': '1' });
   globalThis.localStorage = storage;
   try {
     const h = harness();
@@ -3084,11 +3062,11 @@ test('A8 (v4): the controls card shows in the pre-round of a player\'s first thr
     assert.ok(h.has('hud-intro', 'is-on'), 'a move no longer puts it away: the short pre-round is all the time it had (firstrun-1)');
     held = '';
     // The third match: once more. The fourth: never.
-    storage.data['unkneel.matchesLoaded'] = '3';
+    storage.setItem('unkneel.matchesLoaded', '3');
     h.hud.onMatchStart(h.game.match, mapDef);
     h.frames(1);
     assert.ok(h.has('hud-intro', 'is-on'), 'the third match shows it again');
-    storage.data['unkneel.matchesLoaded'] = '4';
+    storage.setItem('unkneel.matchesLoaded', '4');
     h.hud.onMatchStart(h.game.match, mapDef);
     h.frames(1);
     assert.ok(!h.has('hud-intro', 'is-on'), 'from the fourth match on, never');
@@ -3106,7 +3084,7 @@ test('A8 (v4): the controls card shows in the pre-round of a player\'s first thr
 // MENU. So in a player's first three matches the card stands through the first CONTROLS_LIVE_MS of live
 // play too (non-blocking, at the bottom left), moving or not, then fades.
 test('A8: the card stands through the first CONTROLS_LIVE_MS of live play, moving or not, then goes; waiting for players is pre-round too', opts, () => {
-  globalThis.localStorage = fakeStorage();
+  globalThis.localStorage = createFakeStorage();
   try {
     assert.equal(CONTROLS_LIVE_MS, 5000);
     const h = harness();
@@ -3163,7 +3141,7 @@ test('A8: the card stands through the first CONTROLS_LIVE_MS of live play, movin
 // starving the guided prompts' wait.
 // The window is wall clock: a few slow frames that span 5 s put the card away.
 test('A8: the card\'s live window is wall clock, not capped frame dt (low FPS)', opts, () => {
-  globalThis.localStorage = fakeStorage();
+  globalThis.localStorage = createFakeStorage();
   try {
     const h = harness();
     h.env.appState = 'preround';
@@ -3205,7 +3183,7 @@ test('A8: the card\'s live window is wall clock, not capped frame dt (low FPS)',
 });
 
 test('A8: a death under a jumped wall clock finishes the card and keeps it away after respawn', opts, () => {
-  globalThis.localStorage = fakeStorage();
+  globalThis.localStorage = createFakeStorage();
   try {
     const h = harness();
     h.env.appState = 'preround';
@@ -3237,7 +3215,7 @@ test('A8: a death under a jumped wall clock finishes the card and keeps it away 
 });
 
 test('A8: match reset re-arms a fresh 5 s wall-clock live window for the next match', opts, () => {
-  globalThis.localStorage = fakeStorage();
+  globalThis.localStorage = createFakeStorage();
   try {
     const h = harness();
     h.env.appState = 'preround';
@@ -3277,7 +3255,7 @@ test('A8: match reset re-arms a fresh 5 s wall-clock live window for the next ma
 });
 
 test('A8: switching kbm and touch mid-window switches the content and keeps the original wall deadline', opts, () => {
-  globalThis.localStorage = fakeStorage();
+  globalThis.localStorage = createFakeStorage();
   try {
     const slow = (h, n) => {
       for (let i = 0; i < n; i++) {
@@ -3334,7 +3312,7 @@ test('A8: switching kbm and touch mid-window switches the content and keeps the 
 // has a wall-clock jump past CONTROLS_LIVE_MS, so the card goes then (CONTRACT 9.13: the first 5 s of
 // live play).
 test('A8: a hidden-tab wall-clock jump while live and shown puts the card away on the first frame back', opts, () => {
-  globalThis.localStorage = fakeStorage();
+  globalThis.localStorage = createFakeStorage();
   try {
     const h = harness();
     h.env.appState = 'preround';
@@ -3360,7 +3338,7 @@ test('A8: a hidden-tab wall-clock jump while live and shown puts the card away o
 // CONTRACT 9.13: the 5 s window is wall clock across a disconnect or a round break inside it,
 // not accumulated live play; the first frame back can already be past the deadline.
 test('A8: a disconnect gap counts against the live window; the first frame back puts the card away', opts, () => {
-  globalThis.localStorage = fakeStorage();
+  globalThis.localStorage = createFakeStorage();
   try {
     const h = harness();
     h.env.appState = 'preround';
@@ -3387,7 +3365,7 @@ test('A8: a disconnect gap counts against the live window; the first frame back 
 });
 
 test('A8: a round break counts against the live window; the first live frame back puts the card away', opts, () => {
-  globalThis.localStorage = fakeStorage();
+  globalThis.localStorage = createFakeStorage();
   try {
     const h = harness();
     const slow = (n) => {
@@ -3424,7 +3402,7 @@ test('A8: a round break counts against the live window; the first live frame bac
 });
 
 test('A8: touch gets the buttons\' icons with their names; a gamepad gets the pad list; autoplay gets nothing', opts, () => {
-  const storage = fakeStorage();
+  const storage = createFakeStorage();
   globalThis.localStorage = storage;
   try {
     const h = harness();
@@ -3459,7 +3437,7 @@ test('A8: touch gets the buttons\' icons with their names; a gamepad gets the pa
 });
 
 test('A8: a gamepad in the first three matches gets the pad list, not the keys; switching devices switches the content back', opts, () => {
-  globalThis.localStorage = fakeStorage();
+  globalThis.localStorage = createFakeStorage();
   try {
     const h = harness();
     let device = 'gamepad';
@@ -3508,7 +3486,7 @@ test('A8: a gamepad in the first three matches gets the pad list, not the keys; 
 });
 
 test('A8: past three matches means never (and so does the old one-time flag), and storage that throws is survived', opts, () => {
-  globalThis.localStorage = fakeStorage({ 'unkneel.matchesLoaded': '1', 'unkneel.controlsSeen': '1' });
+  globalThis.localStorage = createFakeStorage({ 'unkneel.matchesLoaded': '1', 'unkneel.controlsSeen': '1' });
   try {
     const h = harness();
     h.env.appState = 'preround';
@@ -3960,7 +3938,6 @@ test('the scoreboard is laid out once at match start, hidden, and left closed: t
 const died = { killerId: 4, killerName: 'Marlow', cause: 'kr7', headshot: false, killerHp: 80, respawnAt: 0 };
 const spawned = { x: 0, y: 0, z: 0, yaw: 0, loadout: DEFAULT_LOADOUT };
 
-
 test('polish 3: the low-ammo state turning on replays the counter\'s refill pulse once', opts, () => {
   const h = harness();
   const ammo = h.el('hud-weapon__cards').querySelectorAll('.hud-weapon__cardammo')[0];
@@ -4042,7 +4019,6 @@ test('polish 3: your own kill row draws a brass hairline in with scaleX as it co
   h.ok();
 });
 
-
 test('polish 3 review: a row shift inside your kill line\'s 320 ms draw never leaves the line drawing under another row', opts, () => {
   const h = harness();
   const rows = () => h.el('hud-feed').querySelectorAll('.hud-feed__row');
@@ -4060,7 +4036,6 @@ test('polish 3 review: a row shift inside your kill line\'s 320 ms draw never le
   h.frames(1);
   h.ok();
 });
-
 
 test('the round layer in the HUD (Demolition alone, 6.8): the header names the round in play, and the break names the round that is coming', opts, () => {
   const h = harness();
@@ -4082,7 +4057,6 @@ test('the round layer in the HUD (Demolition alone, 6.8): the header names the r
   assert.equal(h.text('hud-pre__countlabel'), 'Match begins in', 'the match begins, not a round');
   h.ok();
 });
-
 
 test('the status line names the round that was taken, and the live line names every round that opens', opts, () => {
   const titleOf = (x) => (x.has('hud-status', 'is-on') ? x.text('hud-status__title') : '');

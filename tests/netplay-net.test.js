@@ -10,6 +10,7 @@ import { PROTOCOL_VERSION, S2C, C2S, encode, decode, encodePong, encodeSnapshot,
 import { ByteWriter } from '../shared/wire.js';
 import { BUILD_ID } from '../shared/build.js';
 import { WS_CLOSE, PING_INTERVAL_MS } from '../shared/constants.js';
+import { createFakeStorage } from './support/fakeStorage.js';
 
 /** `devTools: 'default'` leaves the option out, as the app does. */
 function harness({ search = '', devTools = true, storage, portal } = {}) {
@@ -509,24 +510,8 @@ test('net: ?lag= delays both directions and is measured as ping', () => {
   assert.deepEqual(h.commands.get('net.lag')(0, 0, 0), { lag: 0, jitter: 0, loss: 0 });
 });
 
-/** A storage double: getItem / setItem over a Map, optionally throwing on every call. */
-function fakeStorage(initial = {}, { throws = false } = {}) {
-  const map = new Map(Object.entries(initial));
-  return {
-    map,
-    getItem(k) {
-      if (throws) throw new Error('SecurityError');
-      return map.has(k) ? map.get(k) : null;
-    },
-    setItem(k, v) {
-      if (throws) throw new Error('QuotaExceededError');
-      map.set(k, String(v));
-    },
-  };
-}
-
 test('net: hello carries the stored guest token; a welcome with guestToken stores it before NET_STATUS open', () => {
-  const storage = fakeStorage({ [GUEST_KEY]: 'g.old.token' });
+  const storage = createFakeStorage({ [GUEST_KEY]: 'g.old.token' });
   const h = harness({ storage });
   const seenAtOpen = [];
   h.events.on(EV.NET_STATUS, (p) => {
@@ -573,7 +558,7 @@ test('net: a CrazyGames or Poki page says so in every hello (portal: crazygames 
 });
 
 test('net: a storage that throws is ignored: the first hello has no guest, the minted token is kept in memory, the reconnect hello carries it, and getGuestToken returns it', () => {
-  const h = harness({ storage: fakeStorage({}, { throws: true }) });
+  const h = harness({ storage: createFakeStorage({}, { throws: true }) });
   assert.equal(h.net.getGuestToken(), null);
   h.net.connect();
   const s = h.sockets[0];
@@ -590,13 +575,13 @@ test('net: a storage that throws is ignored: the first hello has no guest, the m
 });
 
 test('identity: the guest store keeps an in-memory copy, reads storage first, and survives a missing storage', () => {
-  const kept = fakeStorage({ [GUEST_KEY]: 'g.saved' });
+  const kept = createFakeStorage({ [GUEST_KEY]: 'g.saved' });
   assert.equal(createGuestStore(kept).get(), 'g.saved');
   const none = createGuestStore(null);
   assert.equal(none.get(), null);
   none.set('g.one');
   assert.equal(none.get(), 'g.one');
-  const s = fakeStorage();
+  const s = createFakeStorage();
   const store = createGuestStore(s);
   store.set('g.two');
   assert.equal(s.map.get(GUEST_KEY), 'g.two');

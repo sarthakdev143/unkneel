@@ -19,6 +19,7 @@ import { createEventBus } from '../shared/events.js';
 import { TEAM } from '../shared/constants.js';
 import { ownClientBuild, setOwnClientBuild, clientUpdateDue, pollClientUpdate, POLL_MS } from '../client/src/ui/shell/updateLine.js';
 import { installDom, textOf } from './support/v3dom.js';
+import { createFakeStorage } from './support/fakeStorage.js';
 
 const opts = canStubCss ? {} : { skip: 'node:module registerHooks is not available in this Node version' };
 const mod = canStubCss
@@ -202,10 +203,6 @@ const find = (root, cls) => {
   return null;
 };
 const PROFILE = { kind: 'guest', degraded: false, stats: { matches: 4 }, name: 'Vik', level: 1, xp: 0, challenges: [], equipped: {}, owned: [], streak: { days: 1, bonusXp: 0 } };
-function fakeStorage() {
-  const m = new Map();
-  return { getItem: (k) => (m.has(k) ? m.get(k) : null), setItem: (k, v) => m.set(k, String(v)), removeItem: (k) => m.delete(k) };
-}
 
 function home(net) {
   const ctx = {
@@ -241,7 +238,7 @@ function debrief(net) {
 
 test('Home: "Update available · Refresh" appears when the server serves a newer client, also when a reconnect brings it', opts, async () => {
   const d = installDom();
-  globalThis.localStorage = fakeStorage();
+  globalThis.localStorage = createFakeStorage();
   setOwnClientBuild('main-OLD.js', pageNaming('main-NEW.js'));
   try {
     let client = 'main-OLD.js';
@@ -272,7 +269,7 @@ test('Home: "Update available · Refresh" appears when the server serves a newer
 
 test('the Debrief shows it too; a press reloads the page', opts, async () => {
   const d = installDom();
-  globalThis.localStorage = fakeStorage();
+  globalThis.localStorage = createFakeStorage();
   setOwnClientBuild('main-OLD.js', pageNaming('main-NEW.js'));
   try {
     const screen = debrief({ getStatus: () => 'open', getWelcome: () => ({ client: 'main-NEW.js' }) });
@@ -309,7 +306,7 @@ test('the Debrief shows it too; a press reloads the page', opts, async () => {
 
 test('never in a match: only Home and the Debrief build the line', opts, async () => {
   const d = installDom();
-  globalThis.localStorage = fakeStorage();
+  globalThis.localStorage = createFakeStorage();
   try {
     const menu = home({ getStatus: () => 'open', getPing: () => 20, getWelcome: () => null });
     assert.ok(find(menu.el, 'sh-update'), 'Home carries the line');

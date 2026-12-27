@@ -17,6 +17,7 @@ import { DEFAULT_LOADOUT } from '../shared/loadouts.js';
 import { createPlayerState, resetForSpawn } from '../shared/playerState.js';
 import { loadMap } from '../shared/maps/index.js';
 import { createFakeDom } from './support/fakeDom.js';
+import { createFakeStorage } from './support/fakeStorage.js';
 import { CONTROLS_LIVE_MS } from '../client/src/ui/hud/controlsCard.js';
 
 /** A frame of a live, alive player with a full magazine; override what a test needs. */
@@ -195,7 +196,6 @@ test('death pauses a wait, it does not reset it: nothing over the death card, an
   assert.ok(at >= 6 && at <= 6.25, `MOVE ${(at - 6).toFixed(2)} s after respawn: the 0.1 s its wait had left`);
 });
 
-
 test('a prompt nobody acts on rests after MAX_SHOW seconds on screen, and the next one gets its turn', () => {
   const g = createGuide();
   const seen = run(g, 0, 2 + MAX_SHOW + GAP + 3);
@@ -221,18 +221,9 @@ test('a step that does not apply is passed over', () => {
 });
 
 // ------------------------------------------------------------ onboarding.js ---
-function fakeStorage() {
-  const m = new Map();
-  return {
-    m,
-    getItem: (k) => (m.has(k) ? m.get(k) : null),
-    setItem: (k, v) => m.set(k, String(v)),
-    removeItem: (k) => m.delete(k),
-  };
-}
 let store;
 beforeEach(() => {
-  store = fakeStorage();
+  store = createFakeStorage();
   globalThis.localStorage = store;
   onb.resetOnboardingForTests();
 });
@@ -314,7 +305,7 @@ test('onboarding: the Debrief and Home agree: "You\'re ready" is never followed 
   for (let landed = 0; landed <= 5; landed++) {
     for (let deaths = 0; deaths <= 12; deaths++) {
       onb.resetOnboardingForTests();
-      globalThis.localStorage = fakeStorage();
+      globalThis.localStorage = createFakeStorage();
       onb.noteMatchStart(newProfile, { guided: true });
       assert.equal(onb.firstDebrief({ counted: true }, landed, deaths), true);
       const line = onb.readyLine(landed, deaths);
@@ -350,7 +341,7 @@ test('onboarding: a good first match sets no Training line; a played profile\'s 
   assert.equal(onb.firstDebrief({ counted: true }, onb.ROUGH_KILLS), true);
   assert.equal(onb.takeTrainingHint(), false);
   onb.resetOnboardingForTests();
-  globalThis.localStorage = fakeStorage();
+  globalThis.localStorage = createFakeStorage();
   onb.noteMatchStart(played);
   assert.equal(onb.firstDebrief({ counted: true }, 0), false);
 });
@@ -465,7 +456,6 @@ test('widget: a brand-new player who pressed TEAM DEATHMATCH first plays Team De
   assert.deepEqual(h.errors, []);
 });
 
-
 test('widget: a steady prompt writes nothing; moving puts it away (done beat, then gone) and the done set is kept', opts, () => {
   const h = hudHarness();
   h.game.phase = PHASE.LIVE;
@@ -561,7 +551,7 @@ test('widget: no prompts past the guide window, for a degraded profile, an autom
     { params: { offline: true } },
   ]) {
     onb.resetOnboardingForTests();
-    globalThis.localStorage = fakeStorage();
+    globalThis.localStorage = createFakeStorage();
     const h = hudHarness(setup);
     h.game.phase = PHASE.LIVE;
     h.seconds(8);
@@ -571,7 +561,7 @@ test('widget: no prompts past the guide window, for a degraded profile, an autom
 
 test('widget: a gamepad prompts in pad buttons (never keyboard caps)', opts, () => {
   onb.resetOnboardingForTests();
-  globalThis.localStorage = fakeStorage();
+  globalThis.localStorage = createFakeStorage();
   const h = hudHarness({ device: 'gamepad' });
   h.game.phase = PHASE.LIVE;
   h.seconds(8);
@@ -639,7 +629,7 @@ test('widget: dead, no guide line over the death card (its own [L] CHANGE LOADOU
 test('widget: a guided match\'s scoreboard shows no room code (nobody can join it by code); an ordinary one does', opts, () => {
   for (const guided of [true, false]) {
     onb.resetOnboardingForTests();
-    globalThis.localStorage = fakeStorage();
+    globalThis.localStorage = createFakeStorage();
     const h = hudHarness({ guided });
     h.game.phase = PHASE.LIVE;
     h.events.emit(EV.INPUT_ACTION, { action: 'scoreboard', down: true });
@@ -652,7 +642,7 @@ test('widget: a guided match\'s scoreboard shows no room code (nobody can join i
 test('widget: the guide latches the server\'s guided flag at MATCH_INCOMING, for the Debrief: a first match on the fallback teaches but says no ready line', opts, () => {
   for (const guided of [false, true]) {
     onb.resetOnboardingForTests();
-    globalThis.localStorage = fakeStorage();
+    globalThis.localStorage = createFakeStorage();
     const h = hudHarness({ guided });
     assert.equal(onb.inFirstMatch(), true, 'a first match either way');
     h.game.phase = PHASE.LIVE;

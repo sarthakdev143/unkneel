@@ -9,6 +9,7 @@ import { textAt } from './support/cssCascade.js';
 import { EV, createEventBus } from '../shared/events.js';
 import { TEAM } from '../shared/constants.js';
 import { installDom, textOf } from './support/v3dom.js';
+import { createFakeStorage } from './support/fakeStorage.js';
 import * as onb from '../client/src/ui/onboarding.js';
 import { MATCH_COUNT_KEY } from '../client/src/ui/matchCount.js';
 
@@ -22,13 +23,9 @@ const mod = canStubCss
     }
   : null;
 
-function fakeStorage(initial = {}) {
-  const m = new Map(Object.entries(initial));
-  return { getItem: (k) => (m.has(k) ? m.get(k) : null), setItem: (k, v) => m.set(k, String(v)), removeItem: (k) => m.delete(k), m };
-}
 let storage;
 beforeEach(() => {
-  storage = fakeStorage();
+  storage = createFakeStorage();
   onb.resetOnboardingForTests();
 });
 /** v3dom replaces the globals: put the storage back on after it. */
@@ -108,7 +105,7 @@ test('debrief: the line waits for the progress and needs the match to have count
     screen.update();
     assert.equal(readyShown(screen), "You're ready. Matches now include other players.", 'it comes with the progress');
     onb.resetOnboardingForTests();
-    globalThis.localStorage = fakeStorage();
+    globalThis.localStorage = createFakeStorage();
     onb.noteMatchStart(NEW, { guided: true });
     const uncounted = postScreen({ progress: { counted: false } });
     uncounted.screen.show();
@@ -196,7 +193,7 @@ test('home: PLAY pulses once, on the first Home of a browser that never loaded a
     assert.equal(pulse.classList.contains('is-on'), false, 'not twice');
     screen.dispose();
     onb.resetOnboardingForTests();
-    globalThis.localStorage = storage = fakeStorage({ [MATCH_COUNT_KEY]: '2' });
+    globalThis.localStorage = storage = createFakeStorage({ [MATCH_COUNT_KEY]: '2' });
     const again = home();
     again.show();
     assert.equal(find(again.el, 'sh-home__pulse').classList.contains('is-on'), false, 'a browser that has played: no pulse');
