@@ -62,10 +62,21 @@ function summarise(values) {
   };
 }
 
-// Byte ceilings for the 12-player Deathmatch belong here (mean/p95 per class, per section), set
-// from this test's first measured diagnostic at x1.5. The asserts below stay structural until
-// then: a tightened ceiling must be a number this measurement actually printed.
-const CEILINGS = null;
+// Byte ceilings for the 12-player Deathmatch, set at measured x~1.5 rounded up from the worse
+// of the two CI diagnostics (run 52128037400, test job): delta total mean 117.1 / p95 181,
+// self mean 48.2 / p95 91, players mean 36.8, events p95 46, header mean 15.
+// Ceilings apply to the delta class only. The measured window had fulls=0 (all 1854 frames
+// were deltas); if a full frame appears, the structural assert below still bounds how many,
+// but these byte ceilings do not judge the full class.
+const CEILINGS = {
+  delta: {
+    total: { mean: 180, p95: 275 },
+    self: { mean: 75, p95: 140 },
+    players: { mean: 60 },
+    events: { p95: 75 },
+    header: { mean: 20 },
+  },
+};
 
 test('a 12-player Deathmatch: the bytes of one recipient\'s snapshots, by section and class', (t) => {
   const h = createHarness({ humans: 2, bots, settings: { mapId: 'drydock', mode: 'ffa', botCount: 10, scoreLimit: 50 }, seed: 4242 });
@@ -142,4 +153,14 @@ test('a 12-player Deathmatch: the bytes of one recipient\'s snapshots, by sectio
   // Nearly all of them deltas, as in server-snapshot.test.js: the first ones, before an ack,
   // are whole.
   assert.ok(deltas.length >= measured.length - 3, `${deltas.length} of ${measured.length} frames are deltas`);
+
+  // Byte ceilings (delta class only; see CEILINGS above), judged from the summarise() output.
+  const d = diag.delta;
+  assert.ok(d.total.mean <= CEILINGS.delta.total.mean, `delta total mean ${d.total.mean} <= ${CEILINGS.delta.total.mean}`);
+  assert.ok(d.total.p95 <= CEILINGS.delta.total.p95, `delta total p95 ${d.total.p95} <= ${CEILINGS.delta.total.p95}`);
+  assert.ok(d.self.mean <= CEILINGS.delta.self.mean, `delta self mean ${d.self.mean} <= ${CEILINGS.delta.self.mean}`);
+  assert.ok(d.self.p95 <= CEILINGS.delta.self.p95, `delta self p95 ${d.self.p95} <= ${CEILINGS.delta.self.p95}`);
+  assert.ok(d.players.mean <= CEILINGS.delta.players.mean, `delta players mean ${d.players.mean} <= ${CEILINGS.delta.players.mean}`);
+  assert.ok(d.events.p95 <= CEILINGS.delta.events.p95, `delta events p95 ${d.events.p95} <= ${CEILINGS.delta.events.p95}`);
+  assert.ok(d.header.mean <= CEILINGS.delta.header.mean, `delta header mean ${d.header.mean} <= ${CEILINGS.delta.header.mean}`);
 });
