@@ -27,6 +27,49 @@ export const HEAP_SLOPE_MB = 0.3;
 /** Matches the client soak (tools/client-soak-check.mjs) drops as warm-up before the verdict. */
 export const SOAK_WARMUP_MATCHES = 2;
 
+// Server-heap slope budget (MB a match over the soak window) for heapSlope below.
+// RECORD-ONLY until baselines exist: null means the gate prints the measured slope
+// but does not judge it. Set it only from 3-5 `node --expose-gc` baseline runs on
+// one SHA (without --expose-gc global.gc?.() is a no-op and the series is
+// uncollected garbage, invalid for a threshold): budget = measured slope * 2,
+// floored at 3σ√2/repeats from the baseline samples' noise. Procedure: GOAL/prep lane.
+// Convention (pinned in tests/tools-training-gate.test.js): budget null => ok null
+// (not judged; the caller treats null-ok as pass-with-warning); a malformed series
+// => slope null and ok false even when the budget is null, so a caller that has
+// exposed GC can still fail closed on it.
+export const SERVER_HEAP_SLOPE_MB = null;
+
+/**
+ * Endpoint heap slope over a soak window, mirroring evaluateLevelsOff: window is
+ * samples.slice(warmup), baseline is its first sample[key], repeats = window.length - 1,
+ * slope = (last - baseline) / repeats. Fail-closed (slope null, ok false) on a
+ * non-array/empty input, a non-integer or negative warmup, a window under 2, or any
+ * missing/null/non-finite sample[key] inside the window. `samples` in the result is
+ * the window length (0 when no valid window exists). Each sample is { loop, sample }.
+ * @param {Array<{loop: number, sample: object}>} samples
+ * @param {string} [key]
+ * @param {number} [warmup]
+ * @param {number|null} [budget] defaults to SERVER_HEAP_SLOPE_MB (null = record-only)
+ * @returns {{slope: number|null, repeats: number, baseline: number|null, last: number|null, samples: number, warmup: number, ok: boolean|null}}
+ */
+export function heapSlope(samples, key = 'serverHeapMB', warmup = SOAK_WARMUP_MATCHES, budget = SERVER_HEAP_SLOPE_MB) {
+  const fail = (n, repeats = 0) => ({ slope: null, repeats, baseline: null, last: null, samples: n, warmup, ok: false });
+  if (!Array.isArray(samples) || samples.length === 0) return fail(0);
+  if (!Number.isInteger(warmup) || warmup < 0) return fail(0);
+  const window = samples.slice(warmup);
+  if (window.length < 2) return fail(window.length);
+  const repeats = window.length - 1;
+  const values = window.map((m) => m?.sample?.[key]);
+  if (values.some((v) => typeof v !== 'number' || !Number.isFinite(v))) return fail(window.length, repeats);
+  const baseline = values[0];
+  const last = values[values.length - 1];
+  const slope = (last - baseline) / repeats;
+  const ok = budget === null ? null
+    : Number.isFinite(budget) ? slope <= budget + 1e-9
+    : false;
+  return { slope, repeats, baseline, last, samples: window.length, warmup, ok };
+}
+
 /**
  * The client soak's verdict window: its matches after the warm-up. On the pinned map the
  * saturation loop above is match 1 (the only world ever visited), so the page's first-match

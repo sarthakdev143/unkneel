@@ -4,7 +4,7 @@
 // first visit at loop 7, while the post-saturation repeats sat flat.
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
-import { evaluateLevelsOff, saturationLoop, soakWindow } from '../tools/lib/levelsOff.mjs';
+import { evaluateLevelsOff, heapSlope, saturationLoop, SERVER_HEAP_SLOPE_MB, soakWindow } from '../tools/lib/levelsOff.mjs';
 
 const at = (loop, world, heapMB, geometries, textures) => ({
   loop,
@@ -283,4 +283,51 @@ test('training gate: a geometry leak on the widened window same-world pair still
   assert.equal(v.pair.next.loop, 17);
   assert.equal(v.pair.next.sample.world, 'drydock');
   assert.equal(v.ok, false);
+});
+
+// Server-heap slope (heapSlope): the soak's record-only server arm. Convention pinned here:
+// budget null (SERVER_HEAP_SLOPE_MB today) => ok null (not judged, caller passes with a
+// warning line); an explicit budget judges slope <= budget + 1e-9; a malformed series =>
+// slope null and ok false even under the null budget. Samples are { loop, sample } per at().
+const serverHeap = (vals) => vals.map((serverHeapMB, i) => ({ loop: i + 1, sample: { serverHeapMB } }));
+
+test('server heap gate F1: flat series slopes ~0.0073 MB a match, ok null while the budget is unset', () => {
+  const series = [48.20, 48.65, 48.10, 48.22, 48.05, 48.18, 48.30, 48.12, 48.20, 48.08, 48.15, 48.22, 48.10, 48.18];
+  assert.equal(SERVER_HEAP_SLOPE_MB, null);
+  const v = heapSlope(serverHeap(series));
+  assert.equal(v.ok, null);
+  assert.equal(v.warmup, 2);
+  assert.equal(v.samples, 12);
+  assert.equal(v.repeats, 11);
+  assert.equal(v.baseline, 48.10); // match 3, after the two warm-up matches
+  assert.equal(v.last, 48.18);
+  assert.ok(Math.abs(v.slope - 0.08 / 11) < 1e-9, `slope ${v.slope}`); // ~0.0073
+  assert.equal(heapSlope(serverHeap(series), 'serverHeapMB', 2, 0.3).ok, true);
+});
+
+test('server heap gate F2: a linear +0.60 MB a match slopes 0.60, ok null record-only and false under a 0.3 budget', () => {
+  const series = serverHeap(Array.from({ length: 14 }, (_, i) => 40.0 + i * 0.6)); // 40.0 -> 47.8
+  const v = heapSlope(series);
+  assert.ok(Math.abs(v.slope - 0.6) < 1e-9, `slope ${v.slope}`);
+  assert.equal(v.ok, null); // budget unset: not judged, whatever the slope
+  assert.equal(heapSlope(series, 'serverHeapMB', 2, 0.3).ok, false);
+});
+
+test('server heap gate F3: missing/null/NaN samples in the window fail closed (slope null, ok false)', () => {
+  for (const bad of [null, NaN, undefined]) {
+    const series = serverHeap([48.1, 48.2, 48.1, bad, 48.2, 48.1]);
+    const v = heapSlope(series);
+    assert.equal(v.slope, null);
+    assert.equal(v.ok, false);
+  }
+  const missing = serverHeap([48.1, 48.2, 48.1, 48.2]);
+  delete missing[3].sample.serverHeapMB;
+  assert.equal(heapSlope(missing).slope, null);
+  assert.equal(heapSlope(missing).ok, false);
+  // Fail-closed on the other malformed shapes too, even with the budget unset.
+  for (const [input, warmup] of [[null, 2], [[], 2], [serverHeap([48.1, 48.2]), 2], [serverHeap([48.1, 48.2, 48.3]), -1], [serverHeap([48.1, 48.2, 48.3]), 1.5]]) {
+    const v = heapSlope(input, 'serverHeapMB', warmup);
+    assert.equal(v.slope, null);
+    assert.equal(v.ok, false);
+  }
 });

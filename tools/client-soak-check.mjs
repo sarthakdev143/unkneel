@@ -41,7 +41,7 @@ import { flag as flagValue } from './lib/argv.mjs';
 import { bootToolServer } from './lib/bootServer.mjs';
 import { chromePath, glArgs, slowScale } from './lib/chrome.mjs';
 import { endMatchNow } from './lib/endMatch.mjs';
-import { evaluateLevelsOff, soakWindow, SOAK_WARMUP_MATCHES } from './lib/levelsOff.mjs';
+import { evaluateLevelsOff, heapSlope, soakWindow, SERVER_HEAP_SLOPE_MB, SOAK_WARMUP_MATCHES } from './lib/levelsOff.mjs';
 import { chromium } from 'playwright-core';
 import { mkdirSync, writeFileSync } from 'node:fs';
 import { resolve, dirname } from 'node:path';
@@ -217,6 +217,17 @@ try {
     check(`levels off over ${MATCHES} matches on ${MAP}: no saturation/pair window`, false,
       `samples ${summary.matches.length}, saturation at loop ${saturation?.loop ?? '?'}; a window this leg cannot find is a fail, never a pass`);
   }
+  // Server-process heap slope over the same warm-up window (record-only while the budget is
+  // null: heapSlope ok is then null, "not judged"). Fail only when GC was really exposed
+  // (--expose-gc in CI) and the gate judges against a set budget, or when GC was exposed
+  // and the series is malformed (slope null) -- fail-closed on garbage we chose to collect.
+  const gate = heapSlope(summary.matches);
+  const gcExposed = typeof global.gc === 'function';
+  summary.serverHeapGate = { ...gate, gcExposed };
+  const gatePass = !(gcExposed && (gate.slope === null || (SERVER_HEAP_SLOPE_MB !== null && gate.ok !== true)));
+  const gateSlope = gate.slope === null ? '?' : gate.slope.toFixed(3);
+  const gateNote = SERVER_HEAP_SLOPE_MB === null ? 'record-only (budget unset)' : `budget ${SERVER_HEAP_SLOPE_MB} MB a match`;
+  check(`server heap gate (${gateNote}): ${gate.baseline ?? '?'} -> ${gate.last ?? '?'} MB (${gateSlope} MB a match over ${gate.repeats} repeat(s), gcExposed=${gcExposed})`, gatePass);
   check('no page errors', errors.length === 0, errors.slice(0, 3).join(' | '));
 } catch (err) {
   check('the run', false, err?.stack || String(err));
