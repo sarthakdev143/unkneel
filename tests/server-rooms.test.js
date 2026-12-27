@@ -12,18 +12,13 @@ import { initMaps, getMap, registerMap, selectableMaps, defaultMapId } from '../
 import { C2S, S2C } from '../shared/protocol.js';
 import { ERR, TEAM, PHASE, MAX_PLAYERS, PREROUND_MS, CHAT_MAX, TICK_MS, DEFAULT_SCORE_LIMIT, DEFAULT_TIME_LIMIT_BY_MODE, DEFAULT_BOT_COUNT } from '../shared/constants.js';
 import { WEAPON_IDS } from '../shared/weapons.js';
+import { stubBots, BOT_NAMES } from './support/stubBots.js';
 
 before(async () => {
   await initMaps({ build: true });
 });
 
-const BOT_NAMES = Array.from({ length: 40 }, (_, i) => `Callsign${i + 1}`);
 /** A bots module whose brains do nothing (rooms only need its names). */
-const stubBots = {
-  BOT_NAMES,
-  prepareBots() {},
-  createBotBrain: () => ({ think: () => ({ buttons: 0, yaw: 0, pitch: 0, slot: 0 }), onEvent() {}, dispose() {} }),
-};
 
 const sizes = (room) => {
   const out = [0, 0, 0];

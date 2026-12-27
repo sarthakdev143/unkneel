@@ -12,16 +12,11 @@ import { createHarness, fakeConn } from '../server/testkit.js';
 import { initMaps, selectableMaps } from '../shared/maps/index.js';
 import { C2S, S2C } from '../shared/protocol.js';
 import { ERR, PHASE, PREROUND_MS, TICK_MS, SUMMARY_IDLE_MS } from '../shared/constants.js';
+import { stubBots } from './support/stubBots.js';
 
 before(async () => {
   await initMaps({ build: true });
 });
-
-const stubBots = {
-  BOT_NAMES: Array.from({ length: 40 }, (_, i) => `Callsign${i + 1}`),
-  prepareBots() {},
-  createBotBrain: () => ({ think: () => ({ buttons: 0, yaw: 0, pitch: 0, slot: 0 }), onEvent() {}, dispose() {} }),
-};
 
 /** A RoomManager on a synthetic clock, with helpers to pump it. */
 function world() {
