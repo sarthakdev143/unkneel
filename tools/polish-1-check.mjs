@@ -300,7 +300,6 @@ try {
     await press(B, '.sh-pause__item:nth-child(2)');
     await B.waitForFunction(() => window.__unkneel.ctx.shell.getPanel() === 'loadout', null, { timeout: waitMs(30000) });
     await sleep(500);
-    windIdle(code, 16000);
     // The second spell's pattern (below), applied to this first one too: confirm in-process that
     // the server said it, then rescue its clock back out (60 s, the warning stays said) BEFORE
     // waiting on the painted line, and judge the predicate's own first sighting. A raw 5 s wait
@@ -310,25 +309,31 @@ try {
     // judged null while the same server/client pair passed the countdown and second spells
     // minutes later (run 51551215979). The snapshot is taken inside the wait (the banners'
     // pattern): a separate evaluate can land seconds later, past a ticking paint's 1[0-9] s.
-    const firstWindAt = Date.now();
-    while (Date.now() < firstWindAt + 10000 && rooms.get(code)?.match && !humanOf(code)?.idleWarned) await sleep(100);
-    const firstRescueAt = Date.now();
-    if (rooms.get(code)?.match) windIdle(code, 60000, true);
+    // Retried x3 like the countdown spell below (re-wound to 16000 each attempt): a starved
+    // frame can still coalesce warn+kick despite the rescue, and one null sighting false-fails.
     let warn = null;
-    if (rooms.get(code)?.match && firstRescueAt + 55000 - Date.now() > 0) {
-      try {
-        const h = await B.waitForFunction(() => {
-          const el = document.querySelector('.sh-idle.is-on');
-          if (!el) return false;
-          const r = el.getBoundingClientRect();
-          // The line takes no pointer (pointer-events: none), which elementFromPoint skips: ask with it on.
-          el.style.pointerEvents = 'auto';
-          const at = document.elementFromPoint(r.left + r.width / 2, r.top + r.height / 2);
-          el.style.pointerEvents = '';
-          return { text: el.textContent.replace(/\s+/g, ' ').trim(), onTop: !!at && el.contains(at), panel: window.__unkneel.ctx.shell.getPanel() };
-        }, null, { timeout: firstRescueAt + 55000 - Date.now(), polling: 100 });
-        warn = await h.jsonValue();
-      } catch { warn = null; }
+    for (let attempt = 0; attempt < 3 && !warn; attempt++) {
+      windIdle(code, 16000);
+      const firstWindAt = Date.now();
+      while (Date.now() < firstWindAt + 10000 && rooms.get(code)?.match && !humanOf(code)?.idleWarned) await sleep(100);
+      const firstRescueAt = Date.now();
+      if (rooms.get(code)?.match) windIdle(code, 60000, true);
+      if (!rooms.get(code)?.match) break;
+      if (firstRescueAt + 55000 - Date.now() > 0) {
+        try {
+          const h = await B.waitForFunction(() => {
+            const el = document.querySelector('.sh-idle.is-on');
+            if (!el) return false;
+            const r = el.getBoundingClientRect();
+            // The line takes no pointer (pointer-events: none), which elementFromPoint skips: ask with it on.
+            el.style.pointerEvents = 'auto';
+            const at = document.elementFromPoint(r.left + r.width / 2, r.top + r.height / 2);
+            el.style.pointerEvents = '';
+            return { text: el.textContent.replace(/\s+/g, ' ').trim(), onTop: !!at && el.contains(at), panel: window.__unkneel.ctx.shell.getPanel() };
+          }, null, { timeout: firstRescueAt + 55000 - Date.now(), polling: 100 });
+          warn = await h.jsonValue();
+        } catch { warn = null; }
+      }
     }
     check('the idle warning shows over the Loadout board', !!warn && warn.onTop && warn.panel === 'loadout', JSON.stringify(warn));
     check('it says why, when and what to do', !!warn && /removed for inactivity in 1[0-9] s/i.test(warn.text) && /move to stay/i.test(warn.text), warn?.text);
