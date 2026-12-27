@@ -8,7 +8,8 @@
 //   3. The lobby: the mode strip is there, in the room, and a press on it is the room's new mode.
 //   4. A portal launch (CrazyGames): the browser's chosen mode travels with the launch's Quick Play.
 
-//   npx vite build && node tools/mode-switch-check.mjs [--port 3174] [--headless] [--shots <dir>] [--slow 3]
+//   npx vite build && node tools/mode-switch-check.mjs [--port 3174] [--headless] [--shots <dir>] [--slow 3] [--only-live-cells]
+//   --only-live-cells skips scenarios 1-5 and plays every live cell of section 6.
 // Prints PASS / FAIL lines; exits 1 on a failure.
 import { chromium } from 'playwright-core';
 import fs from 'node:fs';
@@ -22,12 +23,14 @@ import { HOME_MODES, DEFAULT_HOME_MODE } from '../client/src/core/homeMode.js';
 import { modeFacts } from '../client/src/ui/shell/model.js';
 import { chromePath, glArgs } from './lib/chrome.mjs';
 import { flag } from './lib/argv.mjs';
+import { selectableMaps } from '../shared/maps/index.js';
 
 const PORT = Number(flag(process.argv, 'port', 3174));
 if (PORT === 3000 || PORT === 3100) throw new Error('never 3000 (the live game) or 3100 (the owner\'s preview)');
 const ROOT = path.resolve(path.dirname(fileURLToPath(import.meta.url)), '..');
 const DIST = path.resolve(flag(process.argv, 'dist', path.resolve(ROOT, 'dist')));
 const SHOTS = flag(process.argv, 'shots', '');
+const ONLY_LIVE = process.argv.includes('--only-live-cells');
 const HEADED = !process.argv.includes('--headless');
 const executablePath = flag(process.argv, 'chrome', chromePath());
 const VIEW = { width: 1366, height: 768 };
@@ -167,7 +170,7 @@ const chooses = (mode) => `try { localStorage.setItem('unkneel.homeMode', '${mod
 const base = `http://127.0.0.1:${PORT}/?quality=low&botplay=1&mute=1`;
 
 // ------------------------------------------------------------------ 1: the picker --
-{
+if (!ONLY_LIVE) {
   const before = roomCodes();
   const page = await newPage();
   await page.goto(base, { waitUntil: 'load', timeout: waitMs(120000) });
@@ -230,7 +233,7 @@ const base = `http://127.0.0.1:${PORT}/?quality=low&botplay=1&mute=1`;
 }
 
 // ------------------------------- 1b: the picker in the smallest window --
-{
+if (!ONLY_LIVE) {
   // 1280 x 720 is the smallest window the game promises: the four plates stand on the screen there too.
   const context = await browser.newContext({ viewport: { width: 1280, height: 720 } });
   const page = await context.newPage();
@@ -251,7 +254,7 @@ const base = `http://127.0.0.1:${PORT}/?quality=low&botplay=1&mute=1`;
 }
 
 // ------------------------------------------------------- 2: the private room panel --
-{
+if (!ONLY_LIVE) {
   const before = roomCodes();
   const page = await newPage(chooses('tdm'));
   await page.goto(base, { waitUntil: 'load', timeout: waitMs(120000) });
@@ -270,7 +273,7 @@ const base = `http://127.0.0.1:${PORT}/?quality=low&botplay=1&mute=1`;
 }
 
 // ------------------------------------------------------------------ 3: the lobby --
-{
+if (!ONLY_LIVE) {
   const before = roomCodes();
   const page = await newPage(chooses('tdm'));
   await page.goto(base, { waitUntil: 'load', timeout: waitMs(120000) });
@@ -297,7 +300,7 @@ const base = `http://127.0.0.1:${PORT}/?quality=low&botplay=1&mute=1`;
 }
 
 // ------------------------------------------------------------------ 4: the portal --
-{
+if (!ONLY_LIVE) {
   // The portal launch goes out during the boot, before the game is made: the browser's chosen mode
   // is the only choice there is, so it has to travel with it.
   const before = roomCodes();
@@ -327,7 +330,7 @@ const base = `http://127.0.0.1:${PORT}/?quality=low&botplay=1&mute=1`;
 }
 
 // ------------------------------------------------------------- 5: Graveyard --
-{
+if (!ONLY_LIVE) {
   const before = roomCodes();
   const page = await newPage(chooses('tdm'));
   await page.goto(base, { waitUntil: 'load', timeout: waitMs(120000) });
@@ -390,11 +393,43 @@ const base = `http://127.0.0.1:${PORT}/?quality=low&botplay=1&mute=1`;
   await page.close();
 }
 
-// ------------------------------------------------- 6: bomb + sitehold live cells --
-// The two modes the picker/lobby scenarios above never dwell in: create a private room on
-// the strip's mode, pin drydock via the room-settings event (twoplayer's pattern), START
-// with real clicks, and dwell to LIVE asserting the mode's own live state ticks.
-for (const mode of ['bomb', 'sitehold']) {
+// ------------------------------------------- 6: the live cells (played, not entered) --
+// The modes the picker/lobby scenarios above never dwell in played on every map each mode
+// may host (shared selectableMaps): create a private room on the strip's mode, pin the map
+// via the room-settings event (twoplayer's pattern), START with real clicks. In played mode
+// each cell is asserted the training way: sample tick+x at first live, then poll until the
+// tick advances or the local moves while still live, latching room code, session kind and
+// the practice tally hidden in that same read (training-check). The baseline rides as the
+// evaluate ARG: a page-side closure over a Node variable throws ReferenceError every poll
+// (run 52101237008). A screenshot is evidence for a failed cell only (up to SHOT_MS each).
+const LIVE_MODES = ONLY_LIVE ? ['ffa', 'bomb', 'sitehold'] : ['bomb', 'sitehold'];
+const LIVE_CELLS = ONLY_LIVE
+  ? LIVE_MODES.flatMap((mode) => selectableMaps(mode).map((map) => ({ mode, mapId: map.id })))
+  : LIVE_MODES.map((mode) => ({ mode, mapId: 'drydock' }));
+if (!LIVE_CELLS.length) check('live cells: every live mode may host its maps', false, 'selectableMaps returned no map');
+
+const evalSafe = async (page, fn, a) => {
+  for (let i = 0; ; i++) {
+    try {
+      return await page.evaluate(fn, a);
+    } catch (err) {
+      if (i > 200 || !/context|navigat|destroyed|Target/i.test(String(err?.message))) throw err;
+      await sleep(25);
+    }
+  }
+};
+const untilLiveCell = async (page, fn, a, timeout) => {
+  const end = Date.now() + timeout;
+  for (;;) {
+    const v = await evalSafe(page, fn, a).catch(() => null);
+    if (v) return v;
+    if (Date.now() > end) return null;
+    await sleep(25);
+  }
+};
+
+for (const { mode, mapId } of LIVE_CELLS) {
+  const cell = `${mode} on ${mapId}`;
   const before = roomCodes();
   const page = await newPage(chooses('tdm'));
   await page.goto(base, { waitUntil: 'load', timeout: waitMs(120000) });
@@ -404,21 +439,52 @@ for (const mode of ['bomb', 'sitehold']) {
   await page.click(`.sh-modal--room [data-id="mode-${mode}"]`);
   await page.click('.sh-modal--room [data-id="create"]');
   const room = await waitForRoom(before);
-  check(`live cells: a ${mode} room on the strip`, !!room && room.settings.mode === mode,
+  check(`live cells: a ${mode} room on the strip (${mapId})`, !!room && room.settings.mode === mode,
     room ? `room mode ${room.settings.mode}` : 'no room');
   if (room) {
     await page.waitForSelector('.sh-lobby__start', { timeout: waitMs(60000) });
-    await page.evaluate(() => window.__unkneel.ctx.events.emit('ui:roomsettings', { settings: { mapId: 'drydock' } }));
+    await page.evaluate((id) => window.__unkneel.ctx.events.emit('ui:roomsettings', { settings: { mapId: id } }), mapId);
     await sleep(1500);
+    check(`live cells: ${cell} pins the map before START`, room.settings.mapId === mapId,
+      `map ${room.settings.mapId} (want ${mapId})`);
     await page.click('.sh-lobby__start');
     const playing = await waitForMatch(room);
-    check(`live cells: ${mode} opens live on drydock`, !!playing && playing.match.mode.id === mode && room.settings.mapId === 'drydock',
+    check(`live cells: ${cell} opens live`, !!playing && playing.match.mode.id === mode && room.settings.mapId === mapId,
       playing ? `match mode ${playing.match.mode.id}, map ${room.settings.mapId}` : 'no match');
     if (playing) {
-      const live = await page.waitForFunction(() => window.__unkneel?.ctx?.app?.getState?.() === 'live'
-        && (window.__unkneel.ctx.game.getMatch()?.tick || 0) > 0, null, { timeout: waitMs(120000) }).then(() => true, () => false);
-      check(`live cells: ${mode} ticks live on drydock`, live, `state ${await page.evaluate(() => window.__unkneel?.state?.() || '?')}`);
-      await page.screenshot({ path: path.resolve(SHOTS, `mode-live-${mode}.png`), timeout: SHOT_MS }).catch(() => {});
+      await page.waitForFunction(() => window.__unkneel?.ctx?.app?.getState?.() === 'live', null, { timeout: waitMs(120000) }).catch(() => {});
+      const tick0raw = await evalSafe(page, () => ({
+        tick: window.__unkneel.ctx.game.getMatch()?.tick ?? -1,
+        x: window.__unkneel.ctx.game.getLocalView()?.x ?? null,
+      })).catch(() => null);
+      const t0 = { tick: tick0raw?.tick ?? -1, x: typeof tick0raw?.x === 'number' && Number.isFinite(tick0raw.x) ? tick0raw.x : NaN };
+      const advanced = await untilLiveCell(page, (t0) => {
+        if (window.__unkneel.ctx.app.getState() !== 'live') return null;
+        const g = window.__unkneel.ctx.game;
+        const tick = g.getMatch()?.tick ?? -1;
+        const x = g.getLocalView()?.x ?? null;
+        const moved = typeof x === 'number' && Number.isFinite(x) && Number.isFinite(t0.x) && Math.abs(x - t0.x) > 0.01;
+        const advancedBy = tick > t0.tick ? 'tick' : moved ? 'move' : null;
+        if (!advancedBy) return null;
+        return {
+          tick,
+          by: advancedBy,
+          room: g.getRoom()?.code || '',
+          session: window.__unkneel.ctx.session?.kind || 'n/a',
+          tally: !document.querySelector('.hud-practice')?.classList.contains('is-hidden'),
+        };
+      }, t0, waitMs(60000));
+      const played = !!advanced && !!advanced.room && advanced.room !== 'LOCAL' && !advanced.tally;
+      const latched = advanced || await evalSafe(page, () => ({
+        room: window.__unkneel.ctx.game.getRoom()?.code || '',
+        session: window.__unkneel.ctx.session?.kind || 'n/a',
+        tally: !document.querySelector('.hud-practice')?.classList.contains('is-hidden'),
+      })).catch(() => ({ room: '', session: 'n/a', tally: true }));
+      check(`live cells: ${cell} is played live, as an online match with no practice tally`, played,
+        JSON.stringify({ ...latched, tick0: t0.tick, tick1: advanced?.tick ?? null }));
+      if (!played && SHOTS) {
+        await page.screenshot({ path: path.resolve(SHOTS, `mode-live-${mode}-${mapId}.png`), timeout: SHOT_MS }).catch(() => {});
+      }
     }
   }
   await page.close();
