@@ -11,12 +11,10 @@ import { AuthError } from '../server/accounts/google.js';
 import { totalXpFor } from '../shared/progression.js';
 import { skillTier, BOT_RATING, RATING } from '../server/accounts/rating.js';
 import { utcDay, periods, drawFor } from '../server/accounts/rules.js';
+import { createFakeConn } from './support/fakeConn.js';
 
 const DAY = 86400000;
-let nextConn = 1;
-function fakeConn() {
-  return { id: nextConn++, identity: null, sessionProfileId: 0, frames: [], sendMsg(t, f) { this.frames.push({ t, ...f }); } };
-}
+const fakeConn = () => createFakeConn();
 const profiles = (conn) => conn.frames.filter((f) => f.t === 'profile').map((f) => f.profile);
 const secretOf = (accounts) => accounts.secret;
 

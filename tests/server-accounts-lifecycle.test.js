@@ -9,13 +9,11 @@ import { MIGRATIONS } from '../server/accounts/migrations.js';
 import { testAccounts, TEST_SECRET, TEST_WALL_START } from '../server/accounts/testkit.js';
 import { createAccountRoutes } from '../server/accounts/http.js';
 import { signSession, signGuest } from '../server/accounts/tokens.js';
+import { createFakeConn } from './support/fakeConn.js';
 
 const CHILD_TABLES = ['weapon_kills', 'challenges', 'grants', 'match_receipts', 'supply_unlocks'];
 
-let nextConn = 1;
-function fakeConn() {
-  return { id: nextConn++, identity: null, sessionProfileId: 0, frames: [], sendMsg(t, f) { this.frames.push({ t, ...f }); } };
-}
+const fakeConn = () => createFakeConn();
 const profiles = (conn) => conn.frames.filter((f) => f.t === 'profile').map((f) => f.profile);
 
 function fakeRes() {

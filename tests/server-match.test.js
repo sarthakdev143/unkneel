@@ -10,34 +10,13 @@ import { encode, decode, C2S, S2C } from '../shared/protocol.js';
 import { TICK_MS, PHASE, SNAPSHOT_EVERY, ZONE, BUTTON, RESPAWN_DELAY, PREROUND_MS, TEAM, RAY } from '../shared/constants.js';
 import { chestHeight, eyeHeight } from '../shared/pose.js';
 import { yawFromDir, pitchFromDir, roundTo } from '../shared/math.js';
+import { createFakeConn } from './support/fakeConn.js';
 
 before(async () => {
   await initMaps({ build: true });
 });
 
-/** A Connection stand-in with the same public surface the rooms use. */
-function fakeConn() {
-  const conn = {
-    id: 0, name: '', roomCode: null, playerId: 0, rtt: 12, frames: [], errors: [], cursor: 0,
-    send(str) {
-      conn.frames.push(str);
-    },
-    sendMsg(type, fields) {
-      conn.frames.push(encode(type, fields));
-    },
-    error(code, message) {
-      conn.errors.push({ code, message });
-    },
-    close() {},
-    /** Decoded messages received since the last call. */
-    take() {
-      const out = conn.frames.slice(conn.cursor).map((f) => decode(f));
-      conn.cursor = conn.frames.length;
-      return out;
-    },
-  };
-  return conn;
-}
+const fakeConn = () => createFakeConn({ id: 0, encode, decode }); // wire mode; id pinned 0 as before
 
 /**
  * Two humans in one TDM room on the test range, match started and loaded. `opts.botCount`

@@ -11,30 +11,11 @@ import { encode, decode, C2S, S2C, validateClientMessage } from '../shared/proto
 import { validateMessage } from '../server/validate.js';
 import { TICK_MS, PHASE, ZONE, RESPAWN_DELAY, RESPAWN_HOLD_MAX, PREROUND_MS, SPAWN_PROTECTION } from '../shared/constants.js';
 import { weaponIndex } from '../shared/weapons.js';
+import { createFakeConn } from './support/fakeConn.js';
 
 before(() => initMaps());
 
-function fakeConn() {
-  const conn = {
-    id: 0, name: '', roomCode: null, playerId: 0, rtt: 12, frames: [], errors: [], cursor: 0,
-    send(str) {
-      conn.frames.push(str);
-    },
-    sendMsg(type, fields) {
-      conn.frames.push(encode(type, fields));
-    },
-    error(code, message) {
-      conn.errors.push({ code, message });
-    },
-    close() {},
-    take() {
-      const out = conn.frames.slice(conn.cursor).map((f) => decode(f));
-      conn.cursor = conn.frames.length;
-      return out;
-    },
-  };
-  return conn;
-}
+const fakeConn = () => createFakeConn({ id: 0, encode, decode }); // wire mode; id pinned 0 as before
 
 /** Two humans in one room on the test range, the match live; `b` is the one who dies. */
 function setup(mode = 'tdm') {

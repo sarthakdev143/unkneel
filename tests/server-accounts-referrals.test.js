@@ -12,13 +12,10 @@ import { testAccounts } from '../server/accounts/testkit.js';
 import { REFERRAL_CODE_LENGTH, isReferralCode, newReferralCode } from '../server/accounts/referrals.js';
 import { ROOM_CODE_ALPHABET } from '../shared/constants.js';
 import { mulberry32 } from '../shared/math.js';
+import { createFakeConn } from './support/fakeConn.js';
 
 const DAY = 86400000;
-let nextId = 1;
-
-function fakeConn() {
-  return { id: nextId++, identity: null, sessionProfileId: 0, frames: [], sendMsg(t, f) { this.frames.push({ t, ...f }); } };
-}
+const fakeConn = () => createFakeConn();
 
 function credential(t, sub) {
   return t.signer.sign({
