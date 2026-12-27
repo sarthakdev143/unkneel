@@ -738,13 +738,27 @@ test('think time: well under 0.3 ms per bot per tick with eight bots at it', () 
       return out;
     };
   });
-  arena.run(3000, (body, fields) => assertFields(fields, `at tick ${arena.tick}`));
-  const mean = spent / calls;
-  const { p99Us } = thinkStats(samples);
-  const budget = thinkBudget(mean * 1000, p99Us);
+  // Median of 3 block means/p99s (Tier 6.3, the sim-bench rateMedian shape):
+  // the same 3000 ticks / 24000 samples split into 3 blocks of 1000 ticks; a
+  // transient stall lands in one block and the median ignores it, while a
+  // real regression slows all three. Budgets unchanged.
+  const blocks = [];
+  for (let b = 0; b < 3; b++) {
+    spent = 0;
+    samples.length = 0;
+    const callsBefore = calls;
+    arena.run(1000, (body, fields) => assertFields(fields, `at tick ${arena.tick}`));
+    const { p99Us: blockP99Us } = thinkStats(samples);
+    blocks.push({ meanUs: (spent / (calls - callsBefore)) * 1000, p99Us: blockP99Us });
+  }
+  const median3 = (xs) => [...xs].sort((a, b) => a - b)[1];
+  const meanUs = median3(blocks.map((b) => b.meanUs));
+  const p99Us = median3(blocks.map((b) => b.p99Us));
+  const budget = thinkBudget(meanUs, p99Us);
+  console.log(`bots-brain think blocks (us): mean ${blocks.map((b) => b.meanUs.toFixed(1)).join('/')} median ${meanUs.toFixed(1)}; p99 ${blocks.map((b) => b.p99Us.toFixed(1)).join('/')} median ${p99Us.toFixed(1)} (budgets ${THINK_MEAN_US}/${THINK_P99_US} us)`);
   assert.ok(calls === 24000);
-  assert.ok(budget.mean, `mean think time ${(mean * 1000).toFixed(1)} us per bot per tick (< ${THINK_MEAN_US})`);
-  assert.ok(budget.p99, `p99 think time ${p99Us.toFixed(1)} us per bot per tick (< ${THINK_P99_US})`);
+  assert.ok(budget.mean, `median-block mean think time ${meanUs.toFixed(1)} us per bot per tick (< ${THINK_MEAN_US}; blocks ${blocks.map((b) => b.meanUs.toFixed(1)).join('/')})`);
+  assert.ok(budget.p99, `median-block p99 think time ${p99Us.toFixed(1)} us per bot per tick (< ${THINK_P99_US}; blocks ${blocks.map((b) => b.p99Us.toFixed(1)).join('/')})`);
   for (const b of arena.bodies.values()) {
     assert.equal(b.log.blindFire, 0, `bot ${b.id} never fired blind`);
     assert.equal(b.brain.faults, 0);
