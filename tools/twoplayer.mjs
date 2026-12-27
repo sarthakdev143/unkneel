@@ -346,12 +346,16 @@ try {
     }
   }));
   log('killfeed A:', JSON.stringify(feeds[0].slice(0, 160)), 'B:', JSON.stringify(feeds[1].slice(0, 160)));
-  // Evidence still (best-effort clip of the feed while rows may still live; on SwiftShader the
-  // latch text above is the primary evidence — a 6.5 s row cannot be reliably photographed).
+  // Evidence still (best-effort clip of the feed right after the latch resolves; the latch text
+  // above is the primary evidence — a 6.5 s row cannot be reliably photographed on SwiftShader).
+  // feedClipHasRow says whether the clip honestly caught a live row, so an empty clip can never
+  // be mistaken for visual evidence at review.
   for (const [p, tag] of [[A, 'A'], [B2, 'B']]) {
     try {
+      const hasRow = await p.page.evaluate(() => document.querySelectorAll('.hud-feed__row:not(.is-free) .hud-feed__box:not(.is-note) .hud-feed__name:not(.is-hidden)').length > 0).catch(() => false);
       const el = await p.page.locator('.hud-feed').first();
       if (await el.count()) await el.screenshot({ path: join(OUT, `${tag}-05b-killfeed.png`), timeout: 30000 });
+      log(`killfeed clip ${tag}: feedClipHasRow=${hasRow}`);
     } catch { /* evidence only */ }
   }
   const m2 = match2Verdict({ killsA: kills, killsB: scoresB, feeds });
