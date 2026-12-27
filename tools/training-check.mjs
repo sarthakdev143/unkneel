@@ -366,19 +366,22 @@ try {
     const m0 = await press('[data-id="play"]', 'live');
     await until(() => window.__unkneel?.ready && ['preround', 'live'].includes(window.__unkneel.ctx.app.getState()), null, waitMs(120000), 'the match');
     // Played, not merely entered: the bot-driven local must tick (position or tick count
-    // advances) while LIVE, on every bag map this loop visits.
+    // advances) while LIVE, on every bag map this loop visits. The baseline is sampled only
+    // once LIVE (a preround tick is meaningless and a postmatch -1 would fake-advance) and
+    // the advance read re-checks LIVE, so a match that ended under the wait cannot pass.
+    await until(() => window.__unkneel.ctx.app.getState() === 'live', null, waitMs(120000), 'the match live');
     const tick0 = await evalSafe(() => ({ tick: window.__unkneel.ctx.game.getMatch()?.tick ?? -1, x: window.__unkneel.ctx.game.getLocalView()?.x ?? NaN }));
     await until(() => {
       const g = window.__unkneel.ctx.game;
       const v = g.getLocalView();
       return window.__unkneel.ctx.app.getState() === 'live' && ((g.getMatch()?.tick ?? -1) > tick0.tick || Math.abs((v?.x ?? NaN) - tick0.x) > 0.01);
     }, null, waitMs(60000), 'the played match ticking').catch(() => null);
-    const playedTick = await evalSafe(() => ({ tick: window.__unkneel.ctx.game.getMatch()?.tick ?? -1 }));
-    L.playedTick = playedTick.tick > tick0.tick;
+    const playedTick = await evalSafe(() => ({ tick: window.__unkneel.ctx.game.getMatch()?.tick ?? -1, state: window.__unkneel.ctx.app.getState() }));
+    L.playedTick = playedTick.state === 'live' && playedTick.tick > tick0.tick;
     L.playMs = Date.now() - m0;
     await sleep(2500);
     const inMatch = await evalSafe(() => ({ room: window.__unkneel.ctx.game.getRoom()?.code || '', session: window.__unkneel.ctx.session?.kind || 'n/a', tally: !document.querySelector('.hud-practice')?.classList.contains('is-hidden') }));
-    check(`loop ${loop}: PLAY is an online match (${inMatch.room}), no practice tally, played live (tick advanced)`, inMatch.room && inMatch.room !== 'LOCAL' && !inMatch.tally && L.playedTick, JSON.stringify({ ...inMatch, tick0: tick0.tick, tick1: playedTick.tick }));
+    check(`loop ${loop}: PLAY is an online match (${inMatch.room}), no practice tally, played live (tick advanced)`, inMatch.room && inMatch.room !== 'LOCAL' && !inMatch.tally && L.playedTick, JSON.stringify({ ...inMatch, tick0: tick0.tick, tick1: playedTick.tick, state1: playedTick.state }));
     // The Pause is a client panel only: it stops neither the server's idle clock (findIdle runs for
     // the whole LIVE phase in server/matchFlow.js; polish-1-check sees the warning and the removal
     // over the Pause) nor the match clock, and at --slow 3 this capture may wait SHOT_MS (720 s),

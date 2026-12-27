@@ -305,7 +305,10 @@ const base = `http://127.0.0.1:${PORT}/?quality=low&botplay=1&mute=1`;
     chooses('tdm') +
       "\ntry {\n  const rawSend = WebSocket.prototype.send;\n  WebSocket.prototype.send = function (data) {\n    try {\n      if (typeof data === 'string') {\n        (window.__raw = window.__raw || []).push(data.slice(0, 200));\n        const msg = JSON.parse(data);\n        if (msg && msg.t) (window.__sent = window.__sent || []).push(msg);\n      }\n    } catch {}\n    return rawSend.call(this, data);\n  };\n} catch {}",
   );
-  await page.goto(base + '?portal=crazygames', { waitUntil: 'load', timeout: waitMs(120000) });
+  // Portal launch builds its own URL from the boot page: params ride ?portal= only, so the
+  // pinned base (quality/botplay) must not leak in — a second '?' makes ?portal= unreadable
+  // and the launch never sends Quick Play (run 52083480751 modes leg).
+  await page.goto(`http://127.0.0.1:${PORT}/?portal=crazygames`, { waitUntil: 'load', timeout: waitMs(120000) });
   let sent = [];
   let quick = null;
   const until = Date.now() + waitMs(60000);
