@@ -110,12 +110,12 @@ const BASELINE = Object.freeze({
   'uishell-first-session.test.js': 5,
   'uishell-home-dialogs.test.js': 3,
   'uishell-home-lobby.test.js': 2,
-  // +1 each (2026-12-27): the column merge (Tier 5.5) repointed these files' column.css
-  // reads to gentle.css's shared-column tail; the tail-slice helper reads gentle.css raw
-  // (once per file, to find the banner the stripped-css readers cannot see). Same pins,
-  // moved sheets — not new pin debt.
+  // +1 (2026-12-27): the column merge (Tier 5.5) repointed this file's column.css read to
+  // gentle.css's shared-column tail; the tail-slice helper reads gentle.css raw (once, to
+  // find the banner the stripped-css readers cannot see). Same pins, moved sheets — not new
+  // pin debt. (match-end-notices briefly +2 for a dead helper, removed same day: back to 6.)
   'uishell-loadout-board.test.js': 2,
-  'uishell-match-end-notices.test.js': 8,
+  'uishell-match-end-notices.test.js': 6,
   'uishell-menu-interactions.test.js': 1,
   'uishell-postmatch-debrief.test.js': 1,
   'uishell-postmatch-report.test.js': 3,

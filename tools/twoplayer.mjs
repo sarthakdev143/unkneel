@@ -387,7 +387,9 @@ try {
   // outlast the remaining clock, and a postmatch/lobby landing then burns the full wait
   // (run 52060411320: C wedged twice in load, the clock expired, 900s in lobby).
   const aClock = await A.page.evaluate(() => ({ state: window.__unkneel.state(), leftMs: window.__unkneel.ctx.game.getPhaseTimeLeft() }));
-  check(aClock.state === 'live' && aClock.leftMs > 240000, `A is live with time for C to join (${JSON.stringify(aClock)})`);
+  // Scaled like every other wait here: on software GL the match clock is sim ms while C's
+  // load is wall-costly, so an unscaled 240s gate can spuriously fail a healthy leg.
+  check(aClock.state === 'live' && aClock.leftMs > waitMs(240000), `A is live with time for C to join (${JSON.stringify(aClock)})`);
   const C = await openPlayer('C', `/?room=${code}&${Q}`);
   await fillCallsign(C, 'CHARLIE', true);
   await joinRoom(C);

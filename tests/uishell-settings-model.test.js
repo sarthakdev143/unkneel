@@ -463,11 +463,16 @@ test('settings and controls panels: gentle pages, no old dialog; Esc steps back 
 });
 
 test('motion: every transition and animation on the page is 160-220 ms on the one ease-out curve; it leaves on it too', () => {
-  // Same pre-tail scope as the no-glass census above (Tier 5.5): the appended profile/column
-  // tails carry their own motion tokens, judged by their own sheets' tests.
-  const sheet = css('client/src/ui/shell/gentle.css').slice(0, css('client/src/ui/shell/gentle.css').indexOf('.sh-modal.sh-prof'));
-  assert.doesNotMatch(sheet, /--bl-dur-fast/, 'no 120 ms motion');
-  assert.doesNotMatch(sheet, /--bl-ease-in\b/, 'no ease-in');
+  // Full merged sheet (Tier 5.5): the appended tails' motion is judged here too, per-token —
+  // the whole-sheet doesNotMatch(/--bl-dur-fast/) would flag the column tail's one token
+  // *definition* (a token definition is not motion), so assert on declarations instead:
+  // no transition/animation may name the fast duration or an ease-in curve.
+  const sheet = css('client/src/ui/shell/gentle.css');
+  const motionDecls = [...sheet.matchAll(/(?:transition|animation|transition-timing-function)\s*:\s*([^;]+);/g)].map((m) => m[1]);
+  for (const v of motionDecls) {
+    assert.doesNotMatch(v, /--bl-dur-fast/, `no 120 ms motion: ${v.trim()}`);
+    assert.doesNotMatch(v, /--bl-ease-in\b/, `no ease-in: ${v.trim()}`);
+  }
   // The tokens these name: --bl-dur-base 180 ms, --bl-dur-slow 220 ms, --bl-ease an ease-out (CONTRACT 10.2).
   const contract = read('docs/CONTRACT.md');
   assert.match(contract, /--bl-dur-base: 180ms;/);

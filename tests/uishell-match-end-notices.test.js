@@ -167,12 +167,8 @@ test('idle: the removal says why; the warning goes with the match', opts, () => 
 
 // ---------------------------------------------------------------- key hints ---
 const sheet = (rel) => readFileSync(new URL(`../${rel}`, import.meta.url), 'utf8').replace(/\/\*[\s\S]*?\*\//g, '');
-// Tier 5.5: the shared column rides gentle.css's tail (after the profile tail).
-const columnSlice = () => {
-  const raw = readFileSync(new URL('../client/src/ui/shell/gentle.css', import.meta.url), 'utf8');
-  const s = sheet('client/src/ui/shell/gentle.css');
-  return s.slice(raw.slice(0, raw.indexOf('/* The shared column (merged from column.css, Tier 5.5):')).replace(/\/\*[\s\S]*?\*\//g, '').length);
-};
+// Tier 5.5: the foot rule this test reads now lives in gentle.css's column tail; blocks()
+// matches the exact bare selector, so the whole-sheet read stays scoped (review-verified).
 /** Every declaration block whose selector list names `selector`. */
 function blocks(css, selector) {
   const out = [];
