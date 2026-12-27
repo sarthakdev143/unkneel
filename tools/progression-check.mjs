@@ -397,8 +397,14 @@ try {
   if (SOFTWARE) {
     const post = await frameRate(FEED_MS);
     const peak = Math.max(period, post.period);
-    if (peak > 0) HELD_MS = Math.min(Math.round(200 * SLOW + 2 * peak), HELD_CAP_MS);
-    if (peak > 0) STALL_MS = Math.min(Math.max(700 * SLOW, 3 * peak), STALL_CAP_MS);
+    if (peak > 0) {
+      const uncapped = Math.round(200 * SLOW + 2 * peak);
+      // One frame period of quantization per hold end: once the uncapped window reaches the cap, the capped
+      // window is narrower than the quantization it must absorb, so the hold check cannot distinguish a pass.
+      if (uncapped >= HELD_CAP_MS) invalid(`the frame period peaked at ${Math.round(peak)} ms, so the uncapped hold window ${uncapped} ms meets the ${HELD_CAP_MS} ms cap: a quantization-bound run, not evidence`);
+      HELD_MS = Math.min(uncapped, HELD_CAP_MS);
+      STALL_MS = Math.min(Math.max(700 * SLOW, 3 * peak), STALL_CAP_MS);
+    }
   }
   const held = [log[iStampOut].frame - log[iStamp].frame, log[iSet].frame - log[iDone].frame, iSetOut > 0 ? log[iSetOut].frame - log[iSet].frame : -1].map(Math.round);
   check('HUD: the stamp, the challenge and the set each hold the lane their time', Math.abs(held[0] - 1500) < HELD_MS && Math.abs(held[1] - 2400) < HELD_MS && Math.abs(held[2] - 3200) < HELD_MS, `${held.join(' / ')} ms, ±${HELD_MS}`);
