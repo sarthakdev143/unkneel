@@ -5,11 +5,30 @@
 import { canStubCss } from './support/cssStub.js';
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
-import { readFileSync } from 'node:fs';
 import { createEventBus } from '../shared/events.js';
 import { installDom } from './support/v3dom.js';
+import { computed, rulesAt, sheetAt } from './support/cssCascade.js';
 
-const read = (p) => readFileSync(new URL(`../${p}`, import.meta.url), 'utf8');
+/** hud.css through the cascade seam: cascaded values where an element can carry them. */
+const HUD_RULES = rulesAt(new URL('../client/src/ui/hud/hud.css', import.meta.url));
+/** The cascaded value of `prop` on a bare element with class `cls` (first in its chain). */
+const on = (cls, prop) => computed(HUD_RULES, [{ tag: 'div', classes: [cls] }], prop);
+/**
+ * The declared value of `prop` in the (last) rule whose selector list includes `selector` exactly.
+ * For pseudo-elements (::before) and states (:empty) computed() can never match, so the declaration
+ * itself is the evidence — read from the parsed rule, not the sheet text.
+ */
+function declOf(selector, prop) {
+  let value;
+  for (const r of HUD_RULES) if (r.selectors.includes(selector) && r.decls.has(prop)) value = r.decls.get(prop).value;
+  return value;
+}
+/** Every declaration of the (last) rule whose selector list includes `selector` exactly. */
+function declsOf(selector) {
+  const out = new Map();
+  for (const r of HUD_RULES) if (r.selectors.includes(selector)) for (const [k, v] of r.decls) out.set(k, v.value);
+  return out;
+}
 const strip = (css) => css.replace(/\/\*[\s\S]*?\*\//g, '');
 /** The declarations of every rule whose selector list includes exactly `selector`. */
 function rule(css, selector) {
@@ -21,12 +40,16 @@ function rule(css, selector) {
 }
 
 test('HUD top centre: no soft dark ovals behind the score, the team names or the bearing (they read as smudges on a bright sky)', async (t) => {
-  const hud = read('client/src/ui/hud/hud.css');
   // No radial gradient anywhere in the top stack: the score, its names and the compass.
-  for (const m of strip(hud).matchAll(/([^{}]+)\{([^{}]*)\}/g)) {
-    if (!/\.hud-(score|compass|top)\b/.test(m[1])) continue;
-    assert.doesNotMatch(m[2], /radial-gradient/, `${m[1].trim()}: a soft oval`);
+  for (const r of HUD_RULES) {
+    if (!r.selectors.some((s) => /\.hud-(score|compass|top)\b/.test(s))) continue;
+    for (const d of r.decls.values()) assert.doesNotMatch(d.value, /radial-gradient/, `${r.selectors.join(', ')}: a soft oval`);
   }
+  // Kept text census: parseSheet (rulesAt) skips @media blocks, so an @media-only top-stack rule
+  // is invisible above; the sheet's @media remainder is censused as text (stricter: any radial
+  // gradient there fails).
+  const sheet = sheetAt(new URL('../client/src/ui/hud/hud.css', import.meta.url));
+  assert.doesNotMatch(sheet.slice(sheet.indexOf('@media')), /radial-gradient/, '@media remainder: a soft oval');
   // No shading behind the score, driven through the real HUD (as tests/hud-widgets drives it):
   // init builds the four corner scrims and no top-centre one.
   if (!canStubCss) { t.skip('node:module registerHooks is not available in this Node version'); return; }
@@ -75,9 +98,7 @@ test('HUD top centre: no soft dark ovals behind the score, the team names or the
 });
 
 test('HUD top centre: the score reads on a noon sky by a tight outline on its letters, no halo wider than 2 px', () => {
-  const hud = read('client/src/ui/hud/hud.css');
-  const root = rule(hud, '.hud-root');
-  const outline = /--hud-outline:\s*([^;]+)/.exec(root)?.[1];
+  const outline = on('hud-root', '--hud-outline');
   assert.ok(outline, '--hud-outline is a HUD property');
   const layers = outline.split(/,(?![^(]*\))/).map((s) => s.trim());
   assert.ok(layers.length >= 2, 'an edge drawn more than once is an outline, not a glow');
@@ -88,35 +109,37 @@ test('HUD top centre: the score reads on a noon sky by a tight outline on its le
     assert.ok(x <= 1 && y <= 1 && blur <= 2, `tight: ${layer}`);
     assert.match(layer, /rgba\(0, 0, 0, (1|0\.[5-9]\d*)\)/, `dark: ${layer}`);
   }
-  assert.match(rule(hud, '.hud-score__num'), /text-shadow:\s*var\(--hud-outline\)/, 'the scores carry the outline');
-  assert.match(rule(hud, '.hud-score__time'), /text-shadow:\s*var\(--hud-outline\), var\(--hud-shadow\)/, 'the clock the outline and the drop');
+  assert.equal(on('hud-score__num', 'text-shadow'), 'var(--hud-outline)', 'the scores carry the outline');
+  assert.equal(on('hud-score__time', 'text-shadow'), 'var(--hud-outline), var(--hud-shadow)', 'the clock the outline and the drop');
   // The team names and the goal line stand on the bearing's chip (review of polish 5: measured on Drydock's
   // brightest sky and Sandhaven noon, the 0.5 chip and an outlined goal line read worse than the old ovals).
-  const chipFill = /background:\s*([^;]+)/.exec(rule(hud, '.hud-compass::before'))?.[1];
-  for (const sel of ['.hud-score__label', '.hud-score__limit']) assert.equal(/background:\s*([^;]+)/.exec(rule(hud, sel))?.[1], chipFill, `${sel}: the bearing's chip`);
-  const goal = rule(hud, '.hud-score__limit');
-  assert.match(goal, /align-self:\s*center/, 'hugging the words, not the clock column');
-  assert.match(goal, /padding:\s*calc\(var\(--hud-px\) \* 1\) calc\(var\(--hud-px\) \* 5\)/);
-  assert.match(goal, /margin-top:\s*calc\(var\(--hud-px\) \* 4\)/, 'its padding given back: nothing under it moves');
-  assert.match(goal, /margin-bottom:\s*calc\(var\(--hud-px\) \* -1\)/);
-  assert.match(rule(hud, '.hud-score__limit:empty'), /background:\s*none/);
+  // The chip itself is a ::before, which computed() never matches; its declared fill is the reference.
+  const chipFill = declOf('.hud-compass::before', 'background');
+  for (const cls of ['hud-score__label', 'hud-score__limit']) assert.equal(on(cls, 'background'), chipFill, `.${cls}: the bearing's chip`);
+  assert.equal(on('hud-score__limit', 'align-self'), 'center', 'hugging the words, not the clock column');
+  assert.match(on('hud-score__limit', 'padding'), /^calc\(var\(--hud-px\) \* 1\) calc\(var\(--hud-px\) \* 5\)$/);
+  assert.equal(on('hud-score__limit', 'margin-top'), 'calc(var(--hud-px) * 4)', 'its padding given back: nothing under it moves');
+  assert.equal(on('hud-score__limit', 'margin-bottom'), 'calc(var(--hud-px) * -1)');
+  assert.equal(declOf('.hud-score__limit:empty', 'background'), 'none', ':empty is a state computed() cannot match; the declaration stands');
 });
 
 test('HUD top centre: the bearing (it ticks: no text shadow) stands on a small sharp chip that hugs its three figures', () => {
-  const hud = read('client/src/ui/hud/hud.css');
-  const chip = rule(hud, '.hud-compass::before');
-  const len = (prop) => Number(new RegExp(`(?:^|;|\\s)${prop}:\\s*calc\\(var\\(--hud-px\\) \\* ([\\d.]+)\\)`).exec(chip)?.[1]);
+  // The chip is a ::before: computed() never matches it, so its declarations are read from the
+  // parsed rule (declOf) — the same values a browser would paint.
+  const chip = declsOf('.hud-compass::before');
+  const len = (prop) => Number(/calc\(var\(--hud-px\) \* ([\d.]+)\)/.exec(chip.get(prop) ?? '')?.[1]);
   assert.ok(len('width') <= 36 && len('width') >= 28, `as wide as "307" and a little (${len('width')})`);
   assert.ok(len('height') <= 18 && len('height') >= 13, `as tall as the figures and a little (${len('height')})`);
-  assert.match(chip, /background:\s*rgba\(\d+, \d+, \d+, 0\.7\)/, 'one flat dark fill: no soft edge');
-  assert.doesNotMatch(chip, /gradient|blur|box-shadow|filter/);
-  assert.match(chip, /margin-left:\s*calc\(var\(--hud-px\) \* -([\d.]+)\)/);
-  assert.equal(Number(/margin-left:\s*calc\(var\(--hud-px\) \* -([\d.]+)\)/.exec(chip)[1]) * 2, len('width'), 'centred under the pin');
+  assert.match(chip.get('background') ?? '', /^rgba\(\d+, \d+, \d+, 0\.7\)$/, 'one flat dark fill: no soft edge');
+  assert.doesNotMatch([...chip.values()].join(';'), /gradient|blur|box-shadow|filter/);
+  assert.match(chip.get('margin-left') ?? '', /^calc\(var\(--hud-px\) \* -([\d.]+)\)$/);
+  assert.equal(Number(/calc\(var\(--hud-px\) \* -([\d.]+)\)/.exec(chip.get('margin-left'))[1]) * 2, len('width'), 'centred under the pin');
   // The readout sits inside the chip: its line box (the label size) starts at or below the chip's top.
-  const read_ = rule(hud, '.hud-compass__read');
-  const top = (body) => Number(/top:\s*calc\(var\(--hud-px\) \* ([\d.]+)\)/.exec(body)?.[1]);
-  assert.ok(top(read_) >= top(chip) && top(read_) + 12 <= top(chip) + len('height'), `the figures inside the chip (${top(read_)} in ${top(chip)}..${top(chip) + len('height')})`);
-  assert.doesNotMatch(read_, /text-shadow/, 'the ticking figures carry no shadow');
+  const top = (value) => Number(/calc\(var\(--hud-px\) \* ([\d.]+)\)/.exec(value ?? '')?.[1]);
+  const readTop = top(on('hud-compass__read', 'top'));
+  const chipTop = top(chip.get('top'));
+  assert.ok(readTop >= chipTop && readTop + 12 <= chipTop + len('height'), `the figures inside the chip (${readTop} in ${chipTop}..${chipTop + len('height')})`);
+  assert.equal(on('hud-compass__read', 'text-shadow'), '', 'the ticking figures carry no shadow');
 });
 
 test('Training: a target\'s name tag is small, calm and muted, and never grows over a target at arm\'s length', async () => {
@@ -254,7 +277,10 @@ test('Training: a target\'s name tag is small, calm and muted, and never grows o
 });
 
 test('Debrief: beside the column the art stands below the Match report, and in a compact window below the buttons, so no head is under either (1280x720, 1920x1080, short, 907x510)', async () => {
-  const css = read('client/src/ui/shell/postmatch.css');
+  // Kept text census: every rule below lives in @media blocks, which parseSheet (rulesAt) skips,
+  // so no cascaded value can judge them; the sheet text comes through the seam (sheetAt) instead
+  // of a pin in this file.
+  const css = sheetAt(new URL('../client/src/ui/shell/postmatch.css', import.meta.url));
   const { uiScale } = await import('../client/src/ui/shell/model.js');
   // The art's highest head point (the night-vision mount on a helmet), as a share of the picture's
   // height, measured on the files: the kneeling soldier (defeat) and the four walking away (victory,
@@ -387,6 +413,6 @@ test('Debrief band: the screen re-measures the band between the last button and 
 });
 
 test('HUD top centre: a team label with no text yet (before the first score update) draws no chip', () => {
-  const hud = read('client/src/ui/hud/hud.css');
-  assert.match(rule(hud, '.hud-score__label:empty'), /background:\s*none/, 'no stray dark dash');
+  // :empty is a state computed() cannot match; the declaration is read from the parsed rule.
+  assert.equal(declOf('.hud-score__label:empty', 'background'), 'none', 'no stray dark dash');
 });

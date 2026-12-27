@@ -17,6 +17,7 @@ import { createWeaponRack } from '../client/src/models/character/weaponRack.js';
 import { B, BONE_COUNT, BONE_NAMES, BIND } from '../client/src/models/character/rig.js';
 import { PFLAG, TEAM, TEAM_KIT } from '../shared/constants.js';
 import { WEAPONS } from '../shared/weapons.js';
+import { textAt } from './support/cssCascade.js';
 
 const DIR = new URL('../client/public/models/soldier/', import.meta.url);
 const bytes = readFileSync(new URL('soldier.bin', DIR));
@@ -272,9 +273,11 @@ test('one download of the soldier (firstrun-2): the fetch and the textures ask i
   // credentials "same-origin". A fetch in another mode (credentials: 'omit') misses the preload and
   // downloads the 225 KB again (coldeyes-4); fetch()'s default is the preload's mode.
   // The preload script in index.html, executed on a fake page (the world-asset-preload seam):
-  // what it appends is the behaviour, not its text.
-  const html = readFileSync(new URL('../client/index.html', import.meta.url), 'utf8');
-  const script = html.slice(html.lastIndexOf('<script>', html.indexOf('soldier.bin')) + 8, html.indexOf('</script>', html.indexOf('soldier.bin')));
+  // what it appends is the behaviour, not its text. The page text comes through the cssCascade
+  // seam (textAt); the script is the inline one that names soldier.bin, as in tests/build-size.
+  const html = textAt(new URL('../client/index.html', import.meta.url));
+  const script = [...html.matchAll(/<script>([\s\S]*?)<\/script>/g)].map((m) => m[1]).find((s) => s.includes('soldier.bin'));
+  assert.ok(script, 'index.html has the soldier preload script');
   const preloadsFor = (search, saveData = false) => {
     const links = [];
     const document = { createElement: () => ({}), head: { appendChild: (el) => links.push(el) } };
