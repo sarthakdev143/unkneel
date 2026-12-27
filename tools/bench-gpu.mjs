@@ -502,6 +502,9 @@ results.table = Object.fromEntries(
         renderMs: pick((s) => s.renderMs),
         drawCalls: pick((s) => s.drawCalls),
         drawCallsMax: pick((s) => s.drawCallsMax),
+        // A ceiling, not a median: carry the worst run's rig count (summarise already maxes
+        // per run; the gate must see the same field or every map reads 'unmeasured').
+        viewCalls: Math.max(...list.map((s) => s.viewCalls || 0)),
         shadowCalls: pick((s) => s.shadowCalls),
         shadowTriangles: pick((s) => s.shadowTriangles),
         triangles: pick((s) => s.triangles),

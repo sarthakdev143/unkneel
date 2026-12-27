@@ -79,7 +79,7 @@ const PROBE = String.raw`(() => {
     if (window.__fm.guideSeen) return;
     const text = document.querySelector('.hud-guide.is-on')?.textContent.replace(/\s+/g, ' ').trim();
     if (text) window.__fm.guideSeen = { text, at: T() };
-  }).observe(document.documentElement, { subtree: true, attributes: true, childList: true, characterData: true });
+  }).observe(document, { subtree: true, attributes: true, childList: true, characterData: true }); // document, not documentElement: this probe runs before <html> exists
   setInterval(() => {
     const bl = window.__unkneel;
     const st = bl && bl.state ? bl.state() : 'boot';
