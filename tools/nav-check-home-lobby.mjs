@@ -63,17 +63,30 @@ if (isMain) {
   // Pacing dwell and deliberate holds (after a press, before a read): wall-clock, unscaled. The waits on the
   // page's drawn state are until/untilFocus, whose timeouts scale on software GL.
   const sleep = (ms) => new Promise((r) => setTimeout(r, ms));
-  /** The focused control, named as a player would; a string, so a wait can test it in the page too. */
-  const ACTIVE = `(() => {
-      const a = document.activeElement;
-      if (!a || a === document.body) return 'none';
-      const label = a.querySelector?.('.sh-lobby__label, .sh-set__label');
-      return a.dataset.id || a.getAttribute('aria-label')?.split(':')[0] || (label ? label.textContent : '') || a.textContent.trim() || a.className;
-    })()`;
-  const active = () => page.evaluate(ACTIVE);
-  /** A page condition; false on timeout (scaled on software GL), so the check still records the actual value. */
-  const until = (expr, timeout = 20000) => page.waitForFunction(expr, null, { timeout: waitMs(timeout) }).then(() => true, () => false);
-  const untilFocus = (want, timeout = 10000) => until(`${ACTIVE} === ${JSON.stringify(want)}`, timeout);
+  /** The focused control, named as a player would. Function-form only: string predicates make
+   * Playwright eval the expression in-page, which the page CSP can reject (one such EvalError
+   * failed run 52035749888's Esc check while every sibling string wait passed). */
+  const activeName = () => {
+    const a = document.activeElement;
+    if (!a || a === document.body) return 'none';
+    const label = a.querySelector?.('.sh-lobby__label, .sh-set__label');
+    return a.dataset.id || a.getAttribute('aria-label')?.split(':')[0] || (label ? label.textContent : '') || a.textContent.trim() || a.className;
+  };
+  const active = () => page.evaluate(activeName);
+  /** A page condition; false on timeout (scaled on software GL), so the check still records the actual value.
+   * The rejection reason is logged, never swallowed silently: a fast reject (CSP/navigation) is
+   * diagnosable from the log line instead of reading as a plain timeout. */
+  const until = (fn, arg, timeout = 20000) => page.waitForFunction(fn, arg, { timeout: waitMs(timeout) }).then(() => true, (e) => {
+    console.log(`INFO wait rejected: ${String(e?.message || e).split('\n')[0]}`);
+    return false;
+  });
+  const untilFocus = (want, timeout = 10000) => until((w) => {
+    const a = document.activeElement;
+    if (!a || a === document.body) return 'none' === w;
+    const label = a.querySelector?.('.sh-lobby__label, .sh-set__label');
+    const name = a.dataset.id || a.getAttribute('aria-label')?.split(':')[0] || (label ? label.textContent : '') || a.textContent.trim() || a.className;
+    return name === w;
+  }, want, timeout);
   const press = async (k) => {
     await page.keyboard.press(k);
     await sleep(110);
@@ -124,11 +137,11 @@ if (isMain) {
   check('Home: Enter on CHALLENGES opens its dialog', await dialog('challenges'));
   await press('Escape');
   await sleep(250);
-  check('Home: Esc closes it, the focus back on its tile', await until(`!document.querySelector('.sh-modal--challenges') && ${ACTIVE} === 'challenges'`), await active());
+  check('Home: Esc closes it, the focus back on its tile', await until(() => !document.querySelector('.sh-modal--challenges') && document.activeElement?.dataset?.id === 'challenges'), await active());
   await focus('[data-id="private"]');
   await padA();
   await sleep(250);
-  check('PAD: A on PRIVATE ROOM opens its dialog on CREATE ROOM', await until(`!!document.querySelector('.sh-modal--room') && ${ACTIVE} === 'create'`), await active());
+  check('PAD: A on PRIVATE ROOM opens its dialog on CREATE ROOM', await until(() => !!document.querySelector('.sh-modal--room') && document.activeElement?.dataset?.id === 'create'), await active());
   await pad('ArrowDown');
   check('PAD: d-pad Down reaches the code field', (await active()) === 'Room code', await active());
   await page.keyboard.type('K7M2Q');
@@ -140,7 +153,7 @@ if (isMain) {
   check('PAD: Up comes back to CREATE ROOM', (await active()) === 'create', await active());
   await pad('Escape');
   await sleep(250);
-  check('PAD: B closes the dialog, the focus back on its tile', await until(`!document.querySelector('.sh-modal--room') && ${ACTIVE} === 'private'`), await active());
+  check('PAD: B closes the dialog, the focus back on its tile', await until(() => !document.querySelector('.sh-modal--room') && document.activeElement?.dataset?.id === 'private'), await active());
   await focus('[data-id="play"]');
   const TABS = 'modes,loadout,challenges,private,training,squad,profile,settings'.split(',');
   const tabs = [];
@@ -214,17 +227,24 @@ if (isMain) {
   const before = await page.evaluate(() => document.activeElement.querySelector('.sh-set__value')?.textContent);
   await pad('ArrowRight');
   await sleep(500);
-  const VALUE = `${ACTIVE} === 'Bot skill' && document.activeElement.querySelector('.sh-set__value')?.textContent`;
-  await until(`${VALUE} !== ${JSON.stringify(before)}`);
+  const botSkillChanged = (prev) => document.activeElement?.dataset?.id === 'Bot skill' && document.activeElement.querySelector('.sh-set__value')?.textContent !== prev;
+  await until(botSkillChanged, before);
   const after = await page.evaluate(() => document.activeElement.querySelector('.sh-set__value')?.textContent);
   check('PAD: d-pad Right steps the Bots row', (await active()) === 'Bot skill' && before === 'Regular' && after === 'Veteran', `${before} -> ${after} @ ${await active()}`);
   await padA();
   await sleep(500);
-  await until(`${VALUE} !== ${JSON.stringify(after)}`);
+  await until(botSkillChanged, after);
   const again = await page.evaluate(() => document.activeElement.querySelector('.sh-set__value')?.textContent);
   check('PAD: A steps it on', again === 'Recruit', `${after} -> ${again}`);
   await pad('Escape');
-  check('PAD: B closes the setup and gives the focus back to Match setup', await until(`!document.querySelector('.sh-lobby__col')?.classList.contains('is-setup') && ${ACTIVE} === 'Match setup'`), await active());
+  check('PAD: B closes the setup and gives the focus back to Match setup', await until((want) => {
+    if (document.querySelector('.sh-lobby__col')?.classList.contains('is-setup')) return false;
+    const a = document.activeElement;
+    if (!a || a === document.body) return false;
+    const label = a.querySelector?.('.sh-lobby__label, .sh-set__label');
+    const name = a.dataset.id || a.getAttribute('aria-label')?.split(':')[0] || (label ? label.textContent : '') || a.textContent.trim() || a.className;
+    return name === want;
+  }, 'Match setup'), await active());
   // The chat field: reached at the end of the right side, left with the d-pad or B.
   await press('ArrowRight');
   for (let i = 0; i < 30 && (await active()) !== 'Chat message'; i++) await press('ArrowDown');
