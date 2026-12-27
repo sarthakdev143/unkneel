@@ -39,7 +39,7 @@
 // object this script owns (tools/lib/endMatch.mjs), as match-flow does.
 import { flag as flagValue } from './lib/argv.mjs';
 import { bootToolServer } from './lib/bootServer.mjs';
-import { chromePath, glArgs } from './lib/chrome.mjs';
+import { chromePath, glArgs, slowScale } from './lib/chrome.mjs';
 import { endMatchNow } from './lib/endMatch.mjs';
 import { evaluateLevelsOff, soakWindow, SOAK_WARMUP_MATCHES } from './lib/levelsOff.mjs';
 import { chromium } from 'playwright-core';
@@ -59,12 +59,9 @@ const MATCHES = Number(arg('matches', 14));
 const SHOTS = arg('shots', '');
 const JSON_OUT = arg('json', '');
 const VIEW = { width: 1024, height: 576 };
-const sleep = (ms) => new Promise((r) => setTimeout(r, ms));
 // Software WebGL (UNKNEEL_GL=swiftshader): waits on drawn state scale by --slow (ci.yml pins 3);
 // the dwells are wall time the game needs (the summary settling, the GC), not waits on a frame: raw.
-const SOFTWARE = process.env.UNKNEEL_GL === 'swiftshader';
-const SLOW = Number(arg('slow', SOFTWARE ? 3 : 1)) || 1;
-const waitMs = (ms) => (SOFTWARE ? ms * SLOW : ms);
+const { SOFTWARE, SLOW, waitMs, sleep } = slowScale(argv);
 if (SHOTS) mkdirSync(SHOTS, { recursive: true });
 
 const results = [];

@@ -31,11 +31,10 @@ import { chromium } from 'playwright-core';
 import { mkdirSync } from 'node:fs';
 import { resolve, dirname } from 'node:path';
 import { fileURLToPath } from 'node:url';
-import { startServer } from '../server/index.js';
 import { MODE_NAMES } from '../shared/constants.js';
 import { HOME_MODES, DEFAULT_HOME_MODE } from '../client/src/core/homeMode.js';
 import { flag } from './lib/argv.mjs';
-import { chromePath, glArgs } from './lib/chrome.mjs';
+import { chromePath, glArgs, slowScale } from './lib/chrome.mjs';
 
 const PORT = Number(flag(process.argv, 'port', 3153));
 if (PORT === 3000 || PORT === 3100) throw new Error('never 3000 (the live game) or 3100 (the owner\'s preview)');
@@ -44,10 +43,7 @@ const HEADLESS = process.argv.includes('--headless');
 const ROOT = resolve(dirname(fileURLToPath(import.meta.url)), '..');
 const executablePath = flag(process.argv, 'chrome', chromePath());
 /** A software WebGL runner (UNKNEEL_GL=swiftshader) spends seconds on a frame; a GPU keeps these as written. */
-const SOFTWARE = process.env.UNKNEEL_GL === 'swiftshader';
-const _s = Number(flag(process.argv, 'slow', SOFTWARE ? '3' : '1'));
-const SLOW = Number.isFinite(_s) && _s > 0 ? _s : (SOFTWARE ? 3 : 1);
-const waitMs = (ms) => (SOFTWARE ? ms * SLOW : ms);
+const { SOFTWARE, SLOW, waitMs, sleep } = slowScale(process.argv);
 /** A composited capture on software WebGL can take minutes; every PNG here is evidence, read by no check. */
 const SHOT_MS = SOFTWARE ? 240000 * SLOW : 30000;
 const SIZES = flag(process.argv, 'sizes', '1366x768,1280x720,1536x864,1920x1080,907x510,844x390t,390x844t,1024x768t')
@@ -63,7 +59,6 @@ const check = (name, ok, detail = '') => {
   console.log(`${ok ? 'PASS' : 'FAIL'}  ${name}${detail && !ok ? `  (${detail})` : ''}`);
 };
 // Pacing dwells (a cross-fade, a transition settle) are wall-clock, not a wait on a drawn frame: raw.
-const sleep = (ms) => new Promise((r) => setTimeout(r, ms));
 if (SHOTS) mkdirSync(SHOTS, { recursive: true });
 const shotErrors = [];
 /** Evidence only: no check reads the PNG, so a failed still is recorded and the run carries on. */

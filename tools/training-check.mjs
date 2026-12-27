@@ -23,7 +23,7 @@
 // ~0.04-0.06 at 10). Exits 1 on any failed check. Waits while anyone plays on :3000.
 import { flag as flagValue } from './lib/argv.mjs';
 import { bootToolServer } from './lib/bootServer.mjs';
-import { chromePath, glArgs } from './lib/chrome.mjs';
+import { chromePath, glArgs, slowScale } from './lib/chrome.mjs';
 import { holdMatchClocks } from './lib/endMatch.mjs';
 import { evaluateLevelsOff } from './lib/levelsOff.mjs';
 import { chromium } from 'playwright-core';
@@ -31,7 +31,6 @@ import { execSync } from 'node:child_process';
 import { mkdirSync, writeFileSync } from 'node:fs';
 import { resolve, dirname } from 'node:path';
 import { fileURLToPath } from 'node:url';
-import { startServer } from '../server/index.js';
 import { EV } from '../shared/events.js';
 import { BUTTON } from '../shared/constants.js';
 import { selectableMaps } from '../shared/maps/index.js';
@@ -53,14 +52,11 @@ const SNAP = arg('snap', '');
 const SNAP_AT = String(arg('snap-at', '')).split(',').filter(Boolean).map(Number);
 const HEADED = flag('headed');
 const VIEW = { width: 1280, height: 720 };
-const sleep = (ms) => new Promise((r) => setTimeout(r, ms));
 // A software WebGL runner (UNKNEEL_GL=swiftshader) spends seconds on one frame: the waits on the page's
 // drawn state and the captures scale there (--slow N, software 3; a GPU is unchanged). The sleeps below are
 // dwells (wall time the game needs: a shot landing, a shell settling, the GC), not waits on a drawn frame: raw.
 // ci.yml's training row pins --slow 3 (the software-GL runner's slow factor).
-const SOFTWARE = process.env.UNKNEEL_GL === 'swiftshader';
-const SLOW = Number(arg('slow', SOFTWARE ? 3 : 1)) || 1;
-const waitMs = (ms) => (SOFTWARE ? ms * SLOW : ms);
+const { SOFTWARE, SLOW, waitMs, sleep } = slowScale(argv);
 // A capture waits on a composited frame, which software WebGL can spend minutes on (240 s, as sibling tools).
 const SHOT_MS = SOFTWARE ? 240000 * SLOW : 30000;
 if (SHOTS) mkdirSync(SHOTS, { recursive: true });

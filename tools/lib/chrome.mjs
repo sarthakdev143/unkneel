@@ -7,6 +7,7 @@
 import { existsSync, readdirSync } from 'node:fs';
 import { homedir } from 'node:os';
 import { join } from 'node:path';
+import { flag } from './argv.mjs';
 
 const WINDOWS_CHROME = 'C:\\Program Files\\Google\\Chrome\\Application\\chrome.exe';
 
@@ -61,3 +62,19 @@ export function glArgs() {
 
 /** Whether the environment chose the software flags (UNKNEEL_GL=swiftshader): a tool that adds none by default adds them then. */
 export const glChosen = () => process.env.UNKNEEL_GL === 'swiftshader';
+
+/**
+ * The slow-clock scale every browser check shares: on software WebGL a frame costs seconds, so waits on
+ * drawn state scale by --slow (ci.yml pins 3; software defaults to `software`, a GPU to `fallback`), and
+ * `sleep` stays raw wall-clock for dwells. A non-positive/non-finite --slow falls back to that same
+ * software/GPU default.
+ * @param {string[]} argv @param {{ software?: number, fallback?: number }} [opts]
+ */
+export function slowScale(argv, { software = 3, fallback = 1 } = {}) {
+  const SOFTWARE = glChosen();
+  const _s = Number(flag(argv, 'slow', SOFTWARE ? String(software) : String(fallback)));
+  const SLOW = Number.isFinite(_s) && _s > 0 ? _s : (SOFTWARE ? software : fallback);
+  const waitMs = (ms) => (SOFTWARE ? ms * SLOW : ms);
+  const sleep = (ms) => new Promise((r) => setTimeout(r, ms));
+  return { SOFTWARE, SLOW, waitMs, sleep };
+}

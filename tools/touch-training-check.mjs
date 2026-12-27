@@ -18,7 +18,7 @@
 // check, with the measured rects named in the failure detail.
 import { flag as flagValue } from './lib/argv.mjs';
 import { bootToolServer } from './lib/bootServer.mjs';
-import { chromePath, glArgs } from './lib/chrome.mjs';
+import { chromePath, glArgs, slowScale } from './lib/chrome.mjs';
 import { chromium } from 'playwright-core';
 import { mkdirSync } from 'node:fs';
 import { resolve, dirname } from 'node:path';
@@ -32,12 +32,9 @@ const ROOT = resolve(dirname(fileURLToPath(import.meta.url)), '..');
 const DIST = resolve(ROOT, arg('dist', 'dist'));
 const SHOTS = arg('shots', '');
 const VIEW = { width: 844, height: 390 };
-const sleep = (ms) => new Promise((r) => setTimeout(r, ms));
 // Same scaling as training-check.mjs: on a software-GL runner a frame costs seconds, so the
 // condition waits scale (--slow 3 there); the waits here are polls on page state, never sleeps.
-const SOFTWARE = process.env.UNKNEEL_GL === 'swiftshader';
-const SLOW = Number(arg('slow', SOFTWARE ? 3 : 1)) || 1;
-const waitMs = (ms) => (SOFTWARE ? ms * SLOW : ms);
+const { SOFTWARE, SLOW, waitMs, sleep } = slowScale(argv);
 const SHOT_MS = SOFTWARE ? 240000 * SLOW : 30000;
 if (SHOTS) mkdirSync(SHOTS, { recursive: true });
 

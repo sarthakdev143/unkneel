@@ -9,9 +9,7 @@ import { bootToolServer } from './lib/bootServer.mjs';
 import { chromium } from 'playwright-core';
 import { resolve, dirname } from 'node:path';
 import { fileURLToPath } from 'node:url';
-import { chromePath, glArgs } from './lib/chrome.mjs';
-import { startServer } from '../server/index.js';
-import { flag } from './lib/argv.mjs';
+import { chromePath, glArgs, slowScale } from './lib/chrome.mjs';
 
 const ROOT = resolve(dirname(fileURLToPath(import.meta.url)), '..');
 const GA = 'G-TEST12345';
@@ -19,10 +17,7 @@ const CLARITY = 'claritytest1';
 // A software WebGL runner (UNKNEEL_GL=swiftshader) spends seconds on a frame, so the boot and the
 // menu-state wait take that much longer. --slow N (software WebGL only) scales those waits; ci.yml's
 // analytics row passes --slow 3, and software defaults to 3 when it passes none (a GPU is unchanged).
-const SOFTWARE = process.env.UNKNEEL_GL === 'swiftshader';
-const _s = Number(flag(process.argv, 'slow', SOFTWARE ? '3' : '1'));
-const SLOW = Number.isFinite(_s) && _s > 0 ? _s : (SOFTWARE ? 3 : 1);
-const waitMs = (ms) => (SOFTWARE ? ms * SLOW : ms);
+const { SOFTWARE, SLOW, waitMs } = slowScale(process.argv);
 const failures = [];
 const check = (name, ok, detail = '') => {
   console.log(`${ok ? 'PASS' : 'FAIL'}  ${name}${detail ? `  (${detail})` : ''}`);
