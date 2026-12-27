@@ -272,7 +272,9 @@ try {
       return { x: r.x, y: r.y, width: r.width, height: r.height, opacity: cs.opacity, visibility: cs.visibility };
     }).catch(() => null) : null;
     report.firstPromptRect = rect;
-    if (rect) await shot('guide', rect);
+    // Clip carries ONLY geometry: opacity/visibility above are report data, and an unknown key
+    // in Playwright's clip can reject the shot (which the wrong-gate would then fail on).
+    if (rect) await shot('guide', { x: rect.x, y: rect.y, width: rect.width, height: rect.height });
   }
 
   // The ping corner: a steady 40, 260 and 420 ms for 6.5 s each (the page's own net, read by the HUD).

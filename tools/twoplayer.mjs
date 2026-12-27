@@ -274,7 +274,9 @@ try {
   try {
     await A.page.waitForFunction(({ n, t }) => {
       const f = window.__unkneel.ctx.debug.frame;
-      return f.frame > n && f.now - t >= 5000 && window.__unkneel.state() === 'postmatch';
+      // visibilityState guard: hidden frames advance debug.frame via game.update only
+      // (HIDDEN_STEPS, no shell.update) — they must not satisfy this latch.
+      return document.visibilityState === 'visible' && f.frame > n && f.now - t >= 5000 && window.__unkneel.state() === 'postmatch';
     }, dwellBase, { timeout: waitMs(60000), polling: 250 });
     heldOnSummary = true;
   } catch { heldOnSummary = false; }
