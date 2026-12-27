@@ -5,9 +5,10 @@
 // option reproduces the blocked-storage variant (SecurityError on read, QuotaExceededError
 // on write) the net identity code must survive. The retired .data view also fixed a latent
 // divergence: `k in data` answered true for inherited keys ('toString'); a Map does not.
-export function createFakeStorage(initial = {}, { throws = false } = {}) {
+export function createFakeStorage(initial = {}, { throws = false, countWrites = false } = {}) {
   const map = new Map(Object.entries(initial));
-  return {
+  let writes = 0;
+  const storage = {
     map,
     getItem(k) {
       if (throws) throw new Error('SecurityError');
@@ -15,10 +16,15 @@ export function createFakeStorage(initial = {}, { throws = false } = {}) {
     },
     setItem(k, v) {
       if (throws) throw new Error('QuotaExceededError');
+      if (countWrites) writes++;
       map.set(k, String(v));
     },
     removeItem(k) {
       map.delete(k);
     },
   };
+  // Opt-in write counter (core-settings' cross-tab echo guard): increments only on writes
+  // that actually land, so a same-value rewrite is visible where value-compare is blind.
+  if (countWrites) storage.writes = () => writes;
+  return storage;
 }

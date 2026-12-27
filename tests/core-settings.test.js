@@ -7,11 +7,13 @@ import { EV, createEventBus } from '../shared/events.js';
 import { DEFAULT_LOADOUT } from '../shared/loadouts.js';
 import { SCOPE_SURROUND } from '../shared/scope.js';
 import { HUD_SIZES, HUD_SIZE_DEFAULT, hudSizeScale } from '../shared/hudSize.js';
+import { createFakeStorage } from './support/fakeStorage.js';
 
+// Domain adapter over the shared fake storage (Tier 5.4 tail): seed is a settings record
+// JSON-stored under SETTINGS_KEY; read() parses it back. Writes are counted (echo guard).
 function memoryStorage(initial) {
-  const map = new Map(initial ? [[SETTINGS_KEY, JSON.stringify(initial)]] : []);
-  let writes = 0;
-  return { getItem: (k) => (map.has(k) ? map.get(k) : null), setItem: (k, v) => { writes++; map.set(k, v); }, read: () => JSON.parse(map.get(SETTINGS_KEY) || 'null'), writes: () => writes };
+  const storage = createFakeStorage(initial ? { [SETTINGS_KEY]: JSON.stringify(initial) } : {}, { countWrites: true });
+  return { ...storage, read: () => JSON.parse(storage.map.get(SETTINGS_KEY) || 'null') };
 }
 
 function memoryTarget() {
@@ -514,6 +516,7 @@ test('cross-tab: a storage event adopts the other tab\'s keys this tab has not c
   a.settings.set('fov', 95);
   a.settings.flush();
   assert.equal(storage.read().muted, false, 'A\'s whole-record write clobbered muted in storage');
+  assert.ok(storage.writes() >= 2, 'the counter counted both flushes (non-vacuous baseline for the echo guard below)');
   const writesBefore = storage.writes();
   target.dispatch('storage', { key: SETTINGS_KEY, newValue: storage.getItem(SETTINGS_KEY) });
   assert.equal(b.settings.get('fov'), 95, 'B adopts the key it never touched');

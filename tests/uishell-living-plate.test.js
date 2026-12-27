@@ -13,6 +13,7 @@ import { createFakeDom } from './support/fakeDom.js';
 import { createLivingPlate, loopAllowed, LOOP_DELAY_MS, FLYOVERS, FLYOVER_MAX_BYTES, MENU_FLYOVER_MAPS, MENU_FLYOVER_KEY, flyoverFor, menuFlyover, COVERING_PANELS, coversFlyover, FLYOVER_HOLD_MAX_MS, heldByWorld } from '../client/src/ui/shell/livingPlate.js';
 import { MAP_IDS, getMapMeta } from '../shared/maps/index.js';
 import { installDom } from './support/v3dom.js';
+import { createFakeStorage } from './support/fakeStorage.js';
 import { EV, createEventBus } from '../shared/events.js';
 import { TEAM } from '../shared/constants.js';
 import { DEFAULT_LOADOUT } from '../shared/loadouts.js';
@@ -881,22 +882,16 @@ test('flyover: a map without one (or none) leaves the still', () => {
   assert.equal(flyoverFor(undefined), null);
 });
 
-/** A storage that keeps strings, like localStorage. */
-function memoryStorage(init = {}) {
-  const data = { ...init };
-  return { data, getItem: (k) => (k in data ? data[k] : null), setItem: (k, v) => (data[k] = String(v)) };
-}
-
 test('flyover: the menu flies a different map each visit, in turn, over the maps that have one', () => {
   assert.deepEqual([...MENU_FLYOVER_MAPS], Object.keys(FLYOVERS));
-  const store = memoryStorage();
+  const store = createFakeStorage(); // a storage that keeps strings, like localStorage (Tier 5.4 tail)
   const seen = [];
   for (let i = 0; i < MENU_FLYOVER_MAPS.length * 2; i++) seen.push(menuFlyover(store));
   const order = MENU_FLYOVER_MAPS.map((id) => FLYOVERS[id]);
   assert.deepEqual(seen, [...order, ...order], 'each visit the next map, round and round');
-  assert.equal(store.data[MENU_FLYOVER_KEY], String(MENU_FLYOVER_MAPS.length - 1));
+  assert.equal(store.map.get(MENU_FLYOVER_KEY), String(MENU_FLYOVER_MAPS.length - 1));
   // Storage from another build, or junk: a valid map, never a throw.
-  for (const raw of ['7', '-1', 'x', '1.5', '']) assert.ok(order.includes(menuFlyover(memoryStorage({ [MENU_FLYOVER_KEY]: raw }))), `from ${JSON.stringify(raw)}`);
+  for (const raw of ['7', '-1', 'x', '1.5', '']) assert.ok(order.includes(menuFlyover(createFakeStorage({ [MENU_FLYOVER_KEY]: raw }))), `from ${JSON.stringify(raw)}`);
   const blocked = { getItem() { throw new Error('SecurityError'); }, setItem() { throw new Error('SecurityError'); } };
   assert.equal(menuFlyover(blocked), order[0], 'blocked storage: the first map');
   assert.equal(menuFlyover(null), order[0]);
