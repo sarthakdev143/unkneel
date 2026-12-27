@@ -356,8 +356,8 @@ test('the share image, icons and web app manifest exist and go out with their ty
 
 test('the name tokens: one constant fills the page and the manifest; another name changes both', async () => {
   assert.deepEqual([GAME_NAME_TOKEN, GAME_NAME_HEAD_TOKEN, GAME_NAME_TAIL_TOKEN], ['__GAME_NAME__', '__GAME_NAME_HEAD__', '__GAME_NAME_TAIL__']);
-  const source = await readFile(join(ROOT, 'client', 'index.html'), 'utf8');
-  assert.ok(source.includes(GAME_NAME_TOKEN) && source.includes(GAME_NAME_HEAD_TOKEN) && source.includes(GAME_NAME_TAIL_TOKEN), 'the page names itself only through the tokens');
+  // No source-token presence assert (Tier 6.1): behaviour below (a custom name fills title/OG/ld+json/
+  // manifest) plus the default-name test's no-token asserts prove the page names itself through the tokens.
   const handler = createStaticHandler(dist, { gameName: ['TEST', 'NAME'] });
   const server = createServer((req, res) => handler(req, res));
   await new Promise((done) => server.listen(0, '127.0.0.1', done));

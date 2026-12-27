@@ -87,12 +87,17 @@ function pinLines(file) {
   return n;
 }
 
-/** Measured 2026-12-26 under the v2 census: pin lines per file (104 lines, 31 files). */
+/**
+ * Measured under the v2 census. pin61 batch (2026-12-27): boot-splash (served fetch), server-seo
+ * (source-token asserts deleted), server-static (CSP hashes over served bytes), menu-interactions
+ * (DRAW_MS driven) and review-css (rulesAt decls) converted — their entries are gone (was 1/1/1/1/3,
+ * -7 lines, -5 files). Baseline now equals the measured census: 93 lines / 26 files; that includes
+ * correcting profile-panel 9 -> 4 (pre-existing slack: the file measured 4 while the baseline said 9).
+ */
 const BASELINE = Object.freeze({
   'audio-early-context.test.js': 1,
   'audio-foley.test.js': 2,
   'audio-world.test.js': 1,
-  'boot-splash.test.js': 1,
   'build-size.test.js': 2,
   'characters-scan.test.js': 1,
   'core-main-boot.test.js': 2,
@@ -103,8 +108,6 @@ const BASELINE = Object.freeze({
   'render-sky-standin.test.js': 1,
   'render-viewprobe.test.js': 2,
   'render-worldgate.test.js': 3,
-  'server-seo.test.js': 1,
-  'server-static.test.js': 1,
   'shared-contract.test.js': 7,
   'type-system.test.js': 1,
   'uishell-first-session.test.js': 5,
@@ -116,12 +119,10 @@ const BASELINE = Object.freeze({
   // pin debt. (match-end-notices briefly +2 for a dead helper, removed same day: back to 6.)
   'uishell-loadout-board.test.js': 2,
   'uishell-match-end-notices.test.js': 6,
-  'uishell-menu-interactions.test.js': 1,
   'uishell-postmatch-debrief.test.js': 1,
   'uishell-postmatch-report.test.js': 3,
-  'uishell-profile-panel.test.js': 9,
+  'uishell-profile-panel.test.js': 4,
   'uishell-redesign.test.js': 6,
-  'uishell-review-css.test.js': 3,
   'uishell-ux-journey.test.js': 5,
   'ux-pause.test.js': 3,
 });
