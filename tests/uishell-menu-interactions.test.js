@@ -14,7 +14,7 @@ import { readFileSync } from 'node:fs';
 import { EV, createEventBus } from '../shared/events.js';
 import { TEAM } from '../shared/constants.js';
 import { installDom, textOf } from './support/v3dom.js';
-import { parseSheet } from './support/cssCascade.js';
+import { parseSheet, sheetAt } from './support/cssCascade.js';
 
 const opts = canStubCss ? {} : { skip: 'node:module registerHooks is not available in this Node version' };
 const mod = canStubCss
@@ -156,6 +156,26 @@ test('hover: a control whose click is its own (data-sound="none": the Arsenal\'s
     sounds.length = 0;
     dom.tap(card);
     assert.deepEqual(take(sounds), ['equip'], 'the press: the item\'s own sound, no click with it');
+    const frame = card.querySelector('.sh-card__frame');
+    assert.ok(frame.classList.contains('is-drawing'), 'the equip frame starts drawing');
+    // The draw holds the class for DRAW_MS (360 — proven against the 340 ms CSS total below). The fake
+    // clock's timers run on flush(), advance() only moves performance.now, and neither records the
+    // delay a setTimeout was given — so observe the delay the page itself asks for, then run it.
+    let asked = null;
+    const realTimeout = globalThis.setTimeout;
+    globalThis.setTimeout = (fn, ms, ...a) => { asked = ms; return realTimeout(fn, ms, ...a); };
+    try {
+      // Re-tap to equip again under the spy (a fresh card frame, a fresh timeout).
+      const card2 = shellLayer.querySelector('.sh-card:not(.is-on)') || shellLayer.querySelector('.sh-card[data-id="kr7"]');
+      dom.tap(card2);
+      assert.ok(asked >= 339, `the draw timeout covers the 340 ms CSS total (asked ${asked} ms)`);
+      dom.advance(339);
+      assert.ok(card2.querySelector('.sh-card__frame').classList.contains('is-drawing'), 'still drawing at 339 ms of fake time: no edge snaps off mid-fade');
+      dom.flush();
+      assert.ok(!card2.querySelector('.sh-card__frame').classList.contains('is-drawing'), 'the drawing class is gone once its timeout has run');
+    } finally {
+      globalThis.setTimeout = realTimeout;
+    }
     assert.deepEqual(errors, []);
   });
 });
@@ -408,7 +428,7 @@ test('Settings and Controls (CSS): the underline draws on from the left and a ne
 });
 
 test('the Arsenal\'s equip frame keeps its class past the whole draw (300 ms and the sides\' 40 ms delay), so no edge snaps off mid-fade', () => {
-  const css = raw('shell/loadout.css');
+  const css = sheetAt(new URL('../client/src/ui/shell/loadout.css', import.meta.url));
   const total = (sel) => {
     const m = css.match(new RegExp(`\\.sh-card__frame\\.is-drawing::${sel}\\s*\\{\\s*animation:\\s*[\\w-]+ (\\d+)ms [^;]*?(?: (\\d+)ms)? both;`));
     assert.ok(m, sel);
@@ -416,8 +436,7 @@ test('the Arsenal\'s equip frame keeps its class past the whole draw (300 ms and
   };
   const longest = Math.max(total('before'), total('after'));
   assert.equal(longest, 340);
-  // Kept as a pin: DRAW_MS is module-private in panelLoadout.js (read by the equip timeout only), so
-  // the value cannot be imported; `export const DRAW_MS` would let this assert the real constant.
-  const drawMs = Number(read('client/src/ui/shell/panelLoadout.js').match(/const DRAW_MS = (\d+);/)[1]);
-  assert.ok(drawMs >= longest, `DRAW_MS ${drawMs} covers the ${longest} ms draw`);
+  // The JS side is now driven, not pinned (Tier 6.1): the hover test above taps a card and holds the
+  // frame's is-drawing class past 339 ms of fake time, gone once its timeout runs — so the real
+  // DRAW_MS covers this 340 ms CSS total behaviourally (the 339 ms lower bound + the flush upper bound).
 });

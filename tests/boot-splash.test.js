@@ -5,11 +5,31 @@
 // line; on a failure Couldn't load and RETRY, never an endless line.
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
-import { readFile } from 'node:fs/promises';
+import { cp, mkdir, mkdtemp, rm } from 'node:fs/promises';
+import { createServer } from 'node:http';
+import { tmpdir } from 'node:os';
+import { join } from 'node:path';
 import { fileURLToPath } from 'node:url';
 import vm from 'node:vm';
+import { createStaticHandler } from '../server/static.js';
+import { GAME_NAME } from '../shared/constants.js';
 
-const html = await readFile(fileURLToPath(new URL('../client/index.html', import.meta.url)), 'utf8');
+// Served bytes, not source (Tier 6.1): a temp dist carries the real client/index.html and the real
+// static handler answers GET / — every assert below reads what players download (name tokens filled).
+const ROOT = fileURLToPath(new URL('..', import.meta.url));
+const splashDir = await mkdtemp(join(tmpdir(), 'unkneel-boot-'));
+const splashDist = join(splashDir, 'dist');
+await mkdir(splashDist, { recursive: true });
+await cp(join(ROOT, 'client', 'index.html'), join(splashDist, 'index.html'));
+const splashServer = createServer(createStaticHandler(splashDist));
+await new Promise((done) => splashServer.listen(0, '127.0.0.1', done));
+let html;
+try {
+  html = await (await fetch(`http://127.0.0.1:${splashServer.address().port}/`)).text();
+} finally {
+  await new Promise((done) => splashServer.close(done));
+  await rm(splashDir, { recursive: true, force: true });
+}
 const style = /<style>([\s\S]*?)<\/style>/.exec(html)?.[1] || '';
 const splash = /<div id="boot-splash"[\s\S]*?<\/script>/.exec(html)?.[0] || '';
 const controller = [...html.matchAll(/<script>([\s\S]*?)<\/script>/g)].map((m) => m[1]).find((s) => s.includes('__bootLand')) || '';
@@ -32,7 +52,8 @@ test('frame 0: the menu\'s picture, the logo mark and the wordmark inlined from 
   const shownText = splash.replace(/<script>[\s\S]*$/, '').replace(/<p class="boot-note"[\s\S]*?<\/p>|<div class="boot-fail"[\s\S]*?<\/div>/g, '').replace(/<[^>]+>/g, '').trim();
   assert.equal(shownText, '', 'no text on the splash while it loads');
   assert.match(splash, /<p class="boot-note" id="boot-note" hidden>First visit downloads the game\. After this it starts from the cache\.<\/p>/);
-  assert.match(splash, /Couldn't load __GAME_NAME__/);
+  assert.match(splash, new RegExp(`Couldn't load ${GAME_NAME}`), 'the served fail line carries the filled name');
+  assert.ok(!splash.includes('__GAME_NAME'), 'no name token survives serving');
   const preload = [...html.matchAll(/<link\b[^>]*rel="preload"[^>]*>/g)].map((m) => m[0]);
   assert.equal(preload.length, 1, 'one static preload: the face (the game\'s, the splash needs none)');
 });

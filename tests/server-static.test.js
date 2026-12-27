@@ -5,7 +5,7 @@ import { test, before, after } from 'node:test';
 import assert from 'node:assert/strict';
 import { spawn } from 'node:child_process';
 import { request, createServer } from 'node:http';
-import { mkdtemp, mkdir, writeFile, symlink, rm, utimes, readFile } from 'node:fs/promises';
+import { cp, mkdtemp, mkdir, writeFile, symlink, rm, utimes, readFile } from 'node:fs/promises';
 import { createHash } from 'node:crypto';
 import { tmpdir } from 'node:os';
 import { join, resolve } from 'node:path';
@@ -97,14 +97,29 @@ test('the CSP hashes cover every executable inline script the page ships', async
     }
     return out;
   };
-  const fromSource = hashesOf(await readFile(join(ROOT, 'client', 'index.html'), 'utf8'));
-  assert.ok(fromSource.length >= 2, 'the boot inline scripts were found in client/index.html');
-  for (const hash of fromSource) assert.ok(csp.includes(hash), `${hash} (client/index.html) is in the CSP`);
-  // A build injects one more inline script (Vite's modulepreload polyfill): when dist/ exists its
-  // hashes must be covered too.
-  let built = null;
-  try { built = await readFile(join(ROOT, 'dist', 'index.html'), 'utf8'); } catch { built = null; }
-  if (built) for (const hash of hashesOf(built)) assert.ok(csp.includes(hash), `${hash} (dist/index.html) is in the CSP`);
+  // Served bytes, not source (Tier 6.1): a second temp dist carries the real client/index.html and
+  // the real static handler answers GET / — hashes of what players download vs that answer's own CSP.
+  const realDir = await mkdtemp(join(tmpdir(), 'unkneel-csp-'));
+  const realDist = join(realDir, 'dist');
+  const realServer = createServer(createStaticHandler(realDist));
+  try {
+    await mkdir(realDist, { recursive: true });
+    await cp(join(ROOT, 'client', 'index.html'), join(realDist, 'index.html'));
+    await new Promise((done) => realServer.listen(0, '127.0.0.1', done));
+    const servedRes = await fetch(`http://127.0.0.1:${realServer.address().port}/`);
+    const servedCsp = servedRes.headers.get('content-security-policy');
+    const fromServed = hashesOf(await servedRes.text());
+    assert.ok(fromServed.length >= 2, 'the boot inline scripts were found in the served page');
+    for (const hash of fromServed) assert.ok(servedCsp.includes(hash), `${hash} (served index.html) is in its CSP`);
+    // A build injects one more inline script (Vite's modulepreload polyfill): when dist/ exists its
+    // hashes must be covered too.
+    let built = null;
+    try { built = await readFile(join(ROOT, 'dist', 'index.html'), 'utf8'); } catch { built = null; }
+    if (built) for (const hash of hashesOf(built)) assert.ok(servedCsp.includes(hash), `${hash} (dist/index.html) is in the CSP`);
+  } finally {
+    await new Promise((done) => realServer.close(done));
+    await rm(realDir, { recursive: true, force: true });
+  }
 });
 
 test('index.html is revalidated, hashed assets are immutable, types are right', async () => {
