@@ -7,10 +7,10 @@
 import { canStubCss } from './support/cssStub.js';
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
-import { readFileSync } from 'node:fs';
 import { EV, createEventBus } from '../shared/events.js';
 import { TEAM, TEAM_NAMES } from '../shared/constants.js';
 import { installDom, textOf, focusName } from './support/v3dom.js';
+import { sheetAt } from './support/cssCascade.js';
 
 const opts = canStubCss ? {} : { skip: 'node:module registerHooks is not available in this Node version' };
 const mod = canStubCss
@@ -23,8 +23,6 @@ const mod = canStubCss
       model: await import('../client/src/ui/shell/model.js'),
     }
   : null;
-const css = (rel) => readFileSync(new URL(`../${rel}`, import.meta.url), 'utf8').replace(/\/\*[\s\S]*?\*\//g, '');
-
 const ROWS = [
   { id: 1, name: 'Vik', team: TEAM.ALPHA, kills: 27, deaths: 11, assists: 6, headshots: 9, score: 2950, bestStreak: 8 },
   { id: 2, name: 'Halden', team: TEAM.ALPHA, kills: 19, deaths: 15, assists: 4, headshots: 3, score: 2175, bestStreak: 4 },
@@ -314,7 +312,9 @@ test('debrief: no progress yet holds no XP bar (never a spinner); a degraded sto
 });
 
 test('debrief sheet: the Clean Debrief\'s language and four sizes; the sequence and the doors by transform and opacity', () => {
-  const sheet = css('client/src/ui/shell/postmatch.css');
+  // A whole-sheet census (absences, every radius/size/transition): no built element can judge
+  // what the sheet never says, so the text comes through the seam (sheetAt), not a pin here.
+  const sheet = sheetAt(new URL('../client/src/ui/shell/postmatch.css', import.meta.url));
   assert.doesNotMatch(sheet, /backdrop-filter|#4fe0bf|--bl-color-accent/);
   for (const m of sheet.matchAll(/border-radius:\s*([^;]+);/g)) assert.equal(m[1].trim(), '0');
   const sizes = new Set([...sheet.matchAll(/font-size:\s*([^;]+);/g)].map((m) => m[1].trim()));

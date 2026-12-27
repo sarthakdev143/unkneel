@@ -11,6 +11,7 @@ import { createEventBus, EV } from '../shared/events.js';
 import { MAP_IDS, getMapMeta } from '../shared/maps/index.js';
 import { UNLOCK_BY_ID } from '../shared/progression.js';
 import { makeProgress } from '../client/dev/shellFixtures.js';
+import { computed, rulesAt } from './support/cssCascade.js';
 
 const opts = canStubCss ? {} : { skip: 'node:module registerHooks is not available in this Node version' };
 
@@ -92,6 +93,13 @@ function withDom(run) {
   return Promise.resolve(run({ dom, flush })).finally(restore);
 }
 
+/** Ancestor chain (root first) of a fake-DOM node, as cssCascade nodes. */
+function chainOf(el) {
+  const chain = [];
+  for (let n = el; n; n = n.parentElement) chain.unshift({ tag: n.tagName, classes: (n._class || n.className || '').split(/\s+/).filter(Boolean) });
+  return chain;
+}
+
 function all(root, cls, out = []) {
   if (root.nodeType === 1 && root.classList.contains(cls)) out.push(root);
   for (const k of root.children || []) all(k, cls, out);
@@ -123,11 +131,7 @@ async function menuFixture({ config, profile = GUEST } = {}) {
 
 // ------------------------------------------------------------------- B1 ---
 test('B1: toasts sit at the bottom centre, are short, and can be cleared', opts, async () => {
-  const shell = css('client/src/ui/shell/shell.css');
-  const body = rule(shell, '.sh-toasts');
-  assert.match(body, /bottom:/, 'anchored to the bottom');
-  assert.equal(/\btop:/.test(body), false, 'not at the top, where they cover headers');
-  assert.match(body, /left:\s*50%|justify-content:\s*center|align-items:\s*center|margin:\s*0 auto/, 'centred');
+  // The stack's seat is judged on the built stack's cascaded values (below, once it exists).
   const { INVITE_NOTES, REFRESH_HINT } = await import('../client/src/ui/shell/copy.js');
   for (const [reach, text] of Object.entries(INVITE_NOTES)) {
     assert.ok(text.length <= 64, `${reach} is one short line (${text.length})`);
@@ -141,6 +145,18 @@ test('B1: toasts sit at the bottom centre, are short, and can be cleared', opts,
     const host = dom.document.createElement('div');
     const toasts = createToasts(host);
     const stack = host.children[0];
+    // The built stack's cascaded seat (shell.css through the cascade seam): bottom centre, never top.
+    const toastRules = rulesAt(new URL('../client/src/ui/shell/shell.css', import.meta.url));
+    const chain = chainOf(stack);
+    assert.ok(computed(toastRules, chain, 'bottom'), 'anchored to the bottom');
+    assert.equal(computed(toastRules, chain, 'top'), '', 'not at the top, where they cover headers');
+    assert.ok(
+      computed(toastRules, chain, 'left') === '50%'
+        || computed(toastRules, chain, 'justify-content') === 'center'
+        || computed(toastRules, chain, 'align-items') === 'center'
+        || /^0\s+auto\b/.test(computed(toastRules, chain, 'margin')),
+      'centred',
+    );
     toasts.push('Invite link copied.');
     toasts.push('Another one.', 'warn');
     assert.equal(stack.children.length, 2);
