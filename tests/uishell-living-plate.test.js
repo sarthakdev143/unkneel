@@ -141,7 +141,7 @@ function screenDom() {
   } catch {
     hadStorage = false;
   }
-  globalThis.localStorage = { data: {}, getItem(k) { return k in this.data ? this.data[k] : null; }, setItem(k, v) { this.data[k] = String(v); }, removeItem(k) { delete this.data[k]; } };
+  globalThis.localStorage = createFakeStorage(); // empty, string-keeping (Tier 5.4 tail)
   let next = 1;
   const timers = new Map();
   const intervals = new Map();
