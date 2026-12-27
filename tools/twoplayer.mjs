@@ -21,7 +21,7 @@ import { match2Verdict, lateJoinVerdict } from './lib/twoplayerBars.mjs';
 import { WS_CLOSE } from '../shared/constants.js';
 import { chromium } from 'playwright-core';
 import { spawn } from 'node:child_process';
-import { existsSync, mkdirSync, mkdtempSync } from 'node:fs';
+import { existsSync, mkdirSync, mkdtempSync, writeFileSync } from 'node:fs';
 import { tmpdir } from 'node:os';
 import { join, resolve } from 'node:path';
 import { chromePath, glArgs } from './lib/chrome.mjs';
@@ -94,8 +94,8 @@ const browser = await chromium.launch({
     '--disable-renderer-backgrounding', '--disable-backgrounding-occluded-windows'],
 });
 
-async function openPlayer(tag, path) {
-  const context = await browser.newContext({ viewport: { width: W, height: H }, deviceScaleFactor: 1 });
+async function openPlayer(tag, path, { width = W, height = H } = {}) {
+  const context = await browser.newContext({ viewport: { width, height }, deviceScaleFactor: 1 });
   const page = await context.newPage();
   page.on('console', (m) => { if (m.type() === 'error' || m.type() === 'warning') log(`[${tag} console.${m.type()}]`, m.text().slice(0, 300)); });
   page.on('pageerror', (e) => { failed = true; log(`[${tag} pageerror]`, (e.stack || e.message).slice(0, 600)); });
@@ -149,6 +149,7 @@ async function waitState(p, states, timeout = waitMs(240000), failOnClose = 0, d
       dialog: document.querySelector('[role="dialog"]')?.innerText?.replace(/\s+/g, ' ').slice(0, 300) || null,
     })).catch((e) => ({ evalFailed: e.message }));
     log(`[${p.tag}] waiting for ${states.join('|')} failed:`, JSON.stringify(diag));
+    err.diag = diag; // callers may retry on a provable signature (late-join ping-death)
     await shot(p, `stuck-${states.join('-')}`);
     throw err;
   }
@@ -358,18 +359,41 @@ try {
     }
   }));
   log('killfeed A:', JSON.stringify(feeds[0].slice(0, 160)), 'B:', JSON.stringify(feeds[1].slice(0, 160)));
-  // Evidence still (best-effort clip of the feed right after the latch resolves; the latch text
-  // above is the primary evidence — a 6.5 s row cannot be reliably photographed on SwiftShader).
-  // feedClipHasRow says whether the clip honestly caught a live row, so an empty clip can never
-  // be mistaken for visual evidence at review.
-  for (const [p, tag] of [[A, 'A'], [B2, 'B']]) {
+  // Evidence still: CDP-capture the newest live row's rect directly (both pages in parallel).
+  // The old element screenshot paid Playwright's pre-capture polls on SwiftShader, by which
+  // time the 6.5s row had expired — evaluate said true, the PNG showed wall (run 52065964750).
+  // feedClipHasRow now means the row text was live&painted on BOTH sides of the capture
+  // (pre-rect + post-check), so it can never claim true over an empty clip; the latch text
+  // above remains the verdict input, this stays evidence-only.
+  const clipFeedRow = async (p, tag) => {
     try {
-      const hasRow = await p.page.evaluate(() => document.querySelectorAll('.hud-feed__row:not(.is-free) .hud-feed__box:not(.is-note) .hud-feed__name:not(.is-hidden)').length > 0).catch(() => false);
-      const el = await p.page.locator('.hud-feed').first();
-      if (await el.count()) await el.screenshot({ path: join(OUT, `${tag}-05b-killfeed.png`), timeout: 30000 });
-      log(`killfeed clip ${tag}: feedClipHasRow=${hasRow}`);
+      const target = await p.page.evaluate(() => {
+        const rows = [...document.querySelectorAll('.hud-feed__row:not(.is-free):not(.is-leaving)')];
+        for (let i = rows.length - 1; i >= 0; i--) {
+          const names = [...rows[i].querySelectorAll('.hud-feed__box:not(.is-note) .hud-feed__name:not(.is-hidden)')]
+            .map((n) => n.textContent.trim()).filter(Boolean);
+          if (!names.length) continue;
+          const cs = getComputedStyle(rows[i]);
+          const r = rows[i].getBoundingClientRect();
+          if (cs.visibility === 'hidden' || Number(cs.opacity) === 0 || r.width === 0 || r.height === 0) continue;
+          const x = Math.max(0, r.x - 4), y = Math.max(0, r.y - 2);
+          return { text: names.join(' '), clip: { x, y, width: Math.min(r.width + 8, innerWidth - x), height: Math.min(r.height + 4, innerHeight - y) } };
+        }
+        return null;
+      }).catch(() => null);
+      if (!target) { log(`killfeed clip ${tag}: feedClipHasRow=false (no live row at rect)`); return; }
+      const cdp = await p.page.context().newCDPSession(p.page);
+      try {
+        const { data } = await cdp.send('Page.captureScreenshot', { format: 'png', fromSurface: true, clip: { ...target.clip, scale: 1 } });
+        writeFileSync(join(OUT, `${tag}-05b-killfeed.png`), Buffer.from(data, 'base64'));
+      } finally { await cdp.detach().catch(() => {}); }
+      const still = await p.page.evaluate((t) =>
+        [...document.querySelectorAll('.hud-feed__row:not(.is-free):not(.is-leaving) .hud-feed__box:not(.is-note) .hud-feed__name:not(.is-hidden)')]
+          .map((n) => n.textContent.trim()).filter(Boolean).join(' ').includes(t), target.text).catch(() => false);
+      log(`killfeed clip ${tag}: feedClipHasRow=${still} (row at rect: ${JSON.stringify(target.text.slice(0, 80))})`);
     } catch { /* evidence only */ }
-  }
+  };
+  await Promise.all([[A, 'A'], [B2, 'B']].map(([p, t]) => clipFeedRow(p, t)));
   const m2 = match2Verdict({ killsA: kills, killsB: scoresB, feeds });
   check(m2.ok, `match 2: ${m2.why}`);
   await shot(A, '05-match2');
@@ -390,13 +414,40 @@ try {
   // Scaled like every other wait here: on software GL the match clock is sim ms while C's
   // load is wall-costly, so an unscaled 240s gate can spuriously fail a healthy leg.
   check(aClock.state === 'live' && aClock.leftMs > waitMs(240000), `A is live with time for C to join (${JSON.stringify(aClock)})`);
-  const C = await openPlayer('C', `/?room=${code}&${Q}`);
-  await fillCallsign(C, 'CHARLIE', true);
-  await joinRoom(C);
-  // deadState: postmatch (clock ran out); deadAfterJoin: lobby once joined (the normal
-  // menu→loading path never passes through lobby, so lobby-after-join means the match
-  // ended under C's load and no MATCH_START is coming — fail in seconds, not 900s).
-  await waitState(C, ['live'], waitMs(300000), WS_CLOSE.ABUSE, 'postmatch', true);
+  // C opens at 640x360 (third software renderer: -36% raster vs the 800x450 others, the one
+  // load lever that exists — quality is already the low floor, deviceScaleFactor already 1).
+  // Bounded reopen on a provable ping-death (socket died, never loaded, match still live with
+  // clock re-gated): a wedged load is retried ONCE as a fresh cold link-join; anything else
+  // (reached live, match over) throws untouched so the verdict bar cannot soften.
+  async function attemptC(tag) {
+    const failedBefore = failed;
+    const p = await openPlayer(tag, `/?room=${code}&${Q}`, { width: 640, height: 360 });
+    try {
+      await fillCallsign(p, 'CHARLIE', true);
+      await joinRoom(p);
+      // deadState: postmatch (clock ran out); deadAfterJoin: lobby once joined (the normal
+      // menu→loading path never passes through lobby, so lobby-after-join means the match
+      // ended under C's load and no MATCH_START is coming — fail in seconds, not 900s).
+      await waitState(p, ['live'], waitMs(300000), WS_CLOSE.ABUSE, 'postmatch', true);
+      return p;
+    } catch (e) {
+      await p.context.close().catch(() => {});
+      if (failed !== failedBefore) failed = failedBefore; // a discarded attempt must not poison the exit code; its cause stays in the log
+      throw e;
+    }
+  }
+  let C;
+  try {
+    C = await attemptC('C');
+  } catch (e1) {
+    const d = e1.diag || {};
+    const clock = await A.page.evaluate(() => ({ state: window.__unkneel.state(), leftMs: window.__unkneel.ctx.game.getPhaseTimeLeft() }));
+    const pingDeath = (d.netStats?.closes >= 1 || d.netStats?.timeouts >= 1) && d.loaded !== true
+      && d.roomPhase !== 'lobby' && d.state !== 'live';
+    if (!pingDeath || clock.state !== 'live' || !(clock.leftMs > waitMs(240000))) throw e1;
+    log('[C] attempt 1 ping-death, match still live — reopening once:', JSON.stringify(d));
+    C = await attemptC('C2');
+  }
   const expectedRemotes = await C.page.evaluate(() => {
     const g = window.__unkneel.ctx.game;
     return (g.getRoom()?.players || []).filter((p) => p.id !== g.getLocalId()).length;
