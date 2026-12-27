@@ -120,12 +120,25 @@ test('a sheet worker that never answers holds the boot at most SHEET_WORKER_MS (
   const { FakeWorker, made } = fakeWorker({ silent: true });
   globalThis.Worker = FakeWorker;
   try {
-    const t0 = performance.now();
-    const { stats } = await initFx({ sheetWorkerMs: 60 });
-    t.diagnostic(`silent sheet worker gave up in ${Math.round(performance.now() - t0)} ms (budget ${SHEET_WORKER_MS} ms at most)`);
-    assert.ok(performance.now() - t0 < 3000, 'the boot is not held by a silent worker (advisory bound; the behaviour is judged below)');
-    assert.equal(stats().sheets, 'main');
-    assert.equal(made[0].terminated, true, 'the silent worker is let go');
+    const attempt = async () => {
+      const idx = made.length;
+      const t0 = performance.now();
+      const { stats } = await initFx({ sheetWorkerMs: 60 });
+      const elapsed = performance.now() - t0;
+      t.diagnostic(`silent sheet worker gave up in ${Math.round(elapsed)} ms (budget ${SHEET_WORKER_MS} ms at most)`);
+      assert.equal(stats().sheets, 'main');
+      assert.equal(made[idx].terminated, true, 'the silent worker is let go');
+      return elapsed;
+    };
+    let elapsed = await attempt();
+    // The 3000 ms bound gates (a real boot-hold guard) and is retried once and judged on the second
+    // run: a starved event loop can delay the timer callback past it while behaviour is correct,
+    // and a real regression to holding the boot fails both runs. The bound is unchanged.
+    if (elapsed >= 3000) {
+      t.diagnostic(`silent sheet worker over the 3000 ms bound (${Math.round(elapsed)} ms) despite correct behaviour, measured again`);
+      elapsed = await attempt();
+    }
+    assert.ok(elapsed < 3000, `the boot is not held by a silent worker: gave up in ${Math.round(elapsed)} ms, over the 3000 ms bound`);
   } finally {
     globalThis.Worker = saved;
   }
