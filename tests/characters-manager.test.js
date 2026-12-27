@@ -656,19 +656,29 @@ test('budget: 11 remote soldiers within 50 draw calls and 0.15 ms each', async (
   // Soldier 1 + stand-in weapon 1 here; real LOD 1 weapons are at most 2, tags 1: 11 x 4 = 44.
   assert.ok(calls <= 22 + 11, `${calls} draw calls`);
   assert.ok(triangles < 11 * 6200, `${triangles} triangles`);
-  const frames = 600;
-  const samples = [];
-  for (let i = 0; i < frames; i++) {
-    const f0 = performance.now();
-    advance();
-    t.characters.update(DT);
-    samples.push((performance.now() - f0) / views.length);
+  // Median of 3 blocks (Tier 6.3, the weaponmodels-models shape): the same
+  // 600 frames split into 3 blocks of 200; a transient stall lands in one
+  // block and the median ignores it, while a real regression slows all
+  // three. Budget (SOLDIER_BUDGET_MS) unchanged.
+  const framesPerBlock = 200;
+  const blocks = [];
+  for (let b = 0; b < 3; b++) {
+    const samples = [];
+    for (let i = 0; i < framesPerBlock; i++) {
+      const f0 = performance.now();
+      advance();
+      t.characters.update(DT);
+      samples.push((performance.now() - f0) / views.length);
+    }
+    blocks.push(soldierStats(samples));
   }
-  const stats = soldierStats(samples);
-  const budget = soldierBudget(samples);
-  console.log(`characters: ${stats.mean.toFixed(4)} ms per soldier per frame (p90 ${stats.p90.toFixed(4)}), ${calls} draw calls, ${triangles} triangles for 11 soldiers`);
-  assert.ok(budget.mean, `${stats.mean.toFixed(3)} ms per soldier (mean budget ${SOLDIER_BUDGET_MS})`);
-  assert.ok(budget.p90, `${stats.p90.toFixed(3)} ms per soldier at p90 (budget ${SOLDIER_BUDGET_MS})`);
+  const median3 = (xs) => [...xs].sort((a, b) => a - b)[1];
+  const mean = median3(blocks.map((b) => b.mean));
+  const p90 = median3(blocks.map((b) => b.p90));
+  const budget = { mean: mean < SOLDIER_BUDGET_MS, p90: p90 < SOLDIER_BUDGET_MS };
+  console.log(`characters: median-block ${mean.toFixed(4)} ms per soldier per frame (p90 ${p90.toFixed(4)}; block means ${blocks.map((b) => b.mean.toFixed(4)).join('/')}, block p90s ${blocks.map((b) => b.p90.toFixed(4)).join('/')}), ${calls} draw calls, ${triangles} triangles for 11 soldiers`);
+  assert.ok(budget.mean, `${mean.toFixed(3)} ms per soldier (median block mean, blocks ${blocks.map((b) => b.mean.toFixed(3)).join('/')}; mean budget ${SOLDIER_BUDGET_MS})`);
+  assert.ok(budget.p90, `${p90.toFixed(3)} ms per soldier at p90 (median block p90, blocks ${blocks.map((b) => b.p90.toFixed(3)).join('/')}; budget ${SOLDIER_BUDGET_MS})`);
   t.characters.dispose();
 });
 
