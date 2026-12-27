@@ -9512,8 +9512,10 @@ their measures are gated in the test job by the environment/prop-hold tests).
   +0.908 -> +0.020 MB, uploaded textures settling 98 -> 101 at match 2 then flat, geometries/programs/
   objects/DOM/listeners exactly flat), so match 3's sample is the baseline and matches 3-14 are eleven
   repeat cycles (pair matches 13 -> 14); a linear per-match leak still slopes at its rate inside the window
-  and fails. Its CI leg `clientsoak` runs it on 3210 with `--matches 14 --slow 3`; every wait is bounded, so
-  a match that never ends fails the leg.
+  and fails. Server heap is recorded per match after a forced GC, and its slope gate is record-only until
+  `--expose-gc` baselines on one SHA set `SERVER_HEAP_SLOPE_MB` in `tools/lib/levelsOff.mjs`. Its CI leg
+  `clientsoak` runs it on 3210 with `--matches 14 --slow 3`; every wait is bounded, so a match that never
+  ends fails the leg.
 - `vite.config.js` (architect) keeps one dependency cache per dev-server port
   (`node_modules/.vite-<VITE_PORT>`): several owners run dev servers side by side, and a shared
   cache would be rewritten under a running server whenever another one discovers a new

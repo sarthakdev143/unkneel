@@ -387,9 +387,11 @@ jobs:
           # its own runner under the job's 90-minute timeout; the first run's log times (~23 s a
           # match) are the measurement. Its own in-process server on 3210 (accounts off: nothing
           # under data/ is opened); a failed check exits 1.
+          # --expose-gc (before the script path): the server runs in-process via bootToolServer,
+          # so the tool's global.gc?.() before each serverHeapMB sample is a real forced GC.
           - check: clientsoak
             group: clientsoak
-            run: node tools/client-soak-check.mjs --port 3210 --matches 14 --shots ci-out/clientsoak --json=ci-out/clientsoak.json --slow 3
+            run: node --expose-gc tools/client-soak-check.mjs --port 3210 --matches 14 --shots ci-out/clientsoak --json=ci-out/clientsoak.json --slow 3
           # Touch Training layout (REL-TOUCH-LAYOUT recheck): an emulated 844x390 landscape phone
           # (hasTouch + isMobile) taps into Training, drives the virtual stick by real CDP touch
           # events, fires on the touch button, pauses on its ring, and the practice tally's rect
