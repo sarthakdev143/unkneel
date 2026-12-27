@@ -273,8 +273,10 @@ try {
     }).catch(() => null) : null;
     report.firstPromptRect = rect;
     // Clip carries ONLY geometry: opacity/visibility above are report data, and an unknown key
-    // in Playwright's clip can reject the shot (which the wrong-gate would then fail on).
-    if (rect) await shot('guide', { x: rect.x, y: rect.y, width: rect.width, height: rect.height });
+    // in Playwright's clip can reject the shot (which the wrong-gate would then fail on). A
+    // zero-area rect (collapsed guide mid-fade) must skip the clip too — Playwright rejects
+    // width/height <= 0 the same way (run 52035749888: 'Expected options.clip.width > 0').
+    if (rect && rect.width > 0 && rect.height > 0) await shot('guide', { x: rect.x, y: rect.y, width: rect.width, height: rect.height });
   }
 
   // The ping corner: a steady 40, 260 and 420 ms for 6.5 s each (the page's own net, read by the HUD).
