@@ -106,7 +106,13 @@ const waitMs = (ms) => (SOFTWARE ? ms * SLOW : ms);
 // A capture waits on a composited frame, which software WebGL can spend minutes on: the time it needs there
 // only (GPU unchanged). A picture is evidence, never a verdict, so a failed one is recorded and the run goes on.
 const SHOT_MS = SOFTWARE ? 240000 * SLOW : 30000;
-const DEATH_MS = Math.min(waitMs(8000), RESPAWN_HOLD_MAX * 1000 - 2000);
+// The death wait spans the hold cap (resume-leg precedent further down): the page-side
+// alive flag is written only per rendered frame, so one starved frame can straddle
+// death→cap-spawn and no poll ever sees !alive. The wait below latches on local:died
+// (the resume leg's __capEvents shape), which the snapshot edge emits in-page even when
+// the dead frame itself is never painted; the deadline only bounds a genuinely
+// never-processed death, after which the kill is restaged (bounded).
+const DEATH_MS = RESPAWN_HOLD_MAX * 1000 + waitMs(3000);
 const RESPAWN_MS = waitMs(15000);
 const BLEND_MS = waitMs(15000);
 
@@ -164,6 +170,12 @@ try {
   await press('.sh-lobby__start');
   await page.waitForFunction(() => window.__unkneel.ctx.app.getState() === 'live', null, { timeout: 180000, polling: 250 });
   await page.waitForFunction(() => window.__unkneel.ctx.game.getLocalView().alive, null, { timeout: 30000, polling: 100 });
+  // Death latch for dieAndRespawn (installed once, before any kill): counts local:died
+  // edges in-page, so a death whose only frame straddles the hold cap still registers.
+  await page.evaluate(() => {
+    window.__deathDied = 0;
+    window.__unkneel.ctx.events.on('local:died', () => { window.__deathDied++; });
+  });
   const match = room.match;
   if (!match) throw new Error('no match on the server');
   const all = () => [...match.players.values()];
@@ -213,15 +225,25 @@ try {
    */
   async function dieAndRespawn({ hold = false } = {}) {
     await keepAlive();
-    const s = human.state;
-    s.spawnProt = 0;
-    const by = all().find((p) => p.brain);
-    applyDamage(match, human, by ? by.id : 0, 1000, 'kr7', ZONE.HEAD, s.x, s.y + 1.6, s.z, s.x + 4, s.y + 1.6, s.z);
-    // room.holdRespawn (server/room.js): honoured only while dead, and killPlayer just cleared it.
-    room.holdRespawn(human.id, true);
-    const killedAt = Date.now();
-    await waitPage(() => !window.__unkneel.ctx.game.getLocalView().alive, DEATH_MS);
-    summary.deaths.push(Date.now() - killedAt);
+    for (let attempt = 0; attempt < 3; attempt++) {
+      const base = await page.evaluate(() => window.__deathDied ?? 0).catch(() => 0);
+      const s = human.state;
+      s.spawnProt = 0;
+      const by = all().find((p) => p.brain);
+      applyDamage(match, human, by ? by.id : 0, 1000, 'kr7', ZONE.HEAD, s.x, s.y + 1.6, s.z, s.x + 4, s.y + 1.6, s.z);
+      // room.holdRespawn (server/room.js): honoured only while dead, and killPlayer just cleared it.
+      room.holdRespawn(human.id, true);
+      const killedAt = Date.now();
+      const seen = await waitPage(
+        (b) => (window.__deathDied ?? 0) > b || !window.__unkneel.ctx.game.getLocalView().alive,
+        DEATH_MS, base,
+      ).then(() => true, () => false);
+      if (seen) { summary.deaths.push(Date.now() - killedAt); break; }
+      console.log(`INFO death attempt ${attempt + 1}: no latched death in ${DEATH_MS}ms serverAlive=${human.state.alive}; restaging`);
+      room.holdRespawn(human.id, false);
+      await waitPage(() => window.__unkneel.ctx.game.getLocalView().alive, RESPAWN_MS).catch(() => {});
+      if (attempt === 2) throw new Error(`death never drawn after 3 kills: serverAlive=${human.state.alive} page=${JSON.stringify(await page$.state().catch(() => null))}`);
+    }
     if (hold) return;
     room.holdRespawn(human.id, false);
     await waitPage(() => window.__unkneel.ctx.game.getLocalView().alive, RESPAWN_MS);
