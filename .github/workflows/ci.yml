@@ -226,7 +226,8 @@ jobs:
           # railyard/testrange); the other six maps are first measured by these legs.
           - check: budgets
             group: budgets
-            run: node tools/bench-gpu.mjs --boot=3199 --maps=drydock,sandhaven,railyard,cordon,bluestone,foundry,beacon,graveyard,testrange --quality=high --exp=base --repeat=1 --frames=20 --spots=1 --headings=2 --settle=8 --width=800 --height=450 --slow 3
+            # --shots: viewable frames for the final-review judged set (evidence only; the gate stays numeric).
+            run: node tools/bench-gpu.mjs --boot=3199 --maps=drydock,sandhaven,railyard,cordon,bluestone,foundry,beacon,graveyard,testrange --quality=high --exp=base --repeat=1 --frames=20 --spots=1 --headings=2 --settle=8 --width=800 --height=450 --slow 3 --shots=ci-out/budgets
           # The same budgets at low and medium (DS349, CRITIQUE 17.4): the presets weak
           # laptops actually run. tools/lib/budgets.mjs asserts the high ceilings there
           # because the authored construction bounds draw cost at <= high (decal/particle

@@ -221,7 +221,7 @@ try {
   check(timeLabel === 'Time limit: 5 min', `A: match setup stepped the time limit to ${timeLabel}`);
   // Back to the room's menu: START only exists outside the setup.
   await A.page.click('.sh-lobby__done');
-  await A.page.waitForFunction(() => !document.querySelector('.sh-lobby__col.is-setup'), null, { timeout: waitMs(15000) });
+  await A.page.waitForFunction(() => !document.querySelector('.sh-lobby__col.is-setup'), null, { timeout: waitMs(15000), polling: 250 }); // polling: rAF default dies on one >45 s starved frame
 
   // ---------------------------------------------------------------- join ---
   const B = await openPlayer('B', `/?room=${code}&${Q}`);
@@ -265,8 +265,20 @@ try {
   const postText = await A.page.evaluate(() => document.getElementById('layer-shell')?.innerText || document.body.innerText);
   log('post-match text:', postText.replace(/\s+/g, ' ').slice(0, 300));
   // Nothing moves a player off the summary by itself: BACK TO ROOM (the private summary's action).
-  await A.page.waitForTimeout(5000);
-  check(await A.page.evaluate(() => window.__unkneel.state() === 'postmatch'), 'A: still on the summary (no automatic return to the lobby)');
+  // A bare 5 s dwell passed vacuously on a frozen page (no frame = no shell.update = no auto-return
+  // could fire). Require a frame that BEGAN at/after the 5 s mark (debug.frame stamps beginFrame,
+  // step 1 of the frame whose steps include shell.update; interval polls are separate tasks, so
+  // observing it proves that frame completed) — one post-mark frame, no frame-rate assumption.
+  const dwellBase = await A.page.evaluate(() => ({ n: window.__unkneel.ctx.debug.frame.frame, t: performance.now() }));
+  let heldOnSummary = false;
+  try {
+    await A.page.waitForFunction(({ n, t }) => {
+      const f = window.__unkneel.ctx.debug.frame;
+      return f.frame > n && f.now - t >= 5000 && window.__unkneel.state() === 'postmatch';
+    }, dwellBase, { timeout: waitMs(60000), polling: 250 });
+    heldOnSummary = true;
+  } catch { heldOnSummary = false; }
+  check(heldOnSummary && (await A.page.evaluate(() => window.__unkneel.state() === 'postmatch')), 'A: still on the summary (no automatic return to the lobby)');
   // Through the real button, not an emitted event: the summary's own click handler is part of the flow.
   const backToRoom = A.page.locator('.sh-post__again');
   const backLabel = (await backToRoom.locator('.sh-fill__label').innerText()).trim();
@@ -284,7 +296,7 @@ try {
     await timeRow.click({ delay: 0 });
   }
   await A.page.click('.sh-lobby__done');
-  await A.page.waitForFunction(() => !document.querySelector('.sh-lobby__col.is-setup'), null, { timeout: waitMs(15000) });
+  await A.page.waitForFunction(() => !document.querySelector('.sh-lobby__col.is-setup'), null, { timeout: waitMs(15000), polling: 250 }); // polling: rAF default dies on one >45 s starved frame
   const B2 = await openPlayer('B2', `/?room=${code}&${Q}`);
   await fillCallsign(B2, 'BRAVO', true);
   await joinRoom(B2);
@@ -334,6 +346,14 @@ try {
     }
   }));
   log('killfeed A:', JSON.stringify(feeds[0].slice(0, 160)), 'B:', JSON.stringify(feeds[1].slice(0, 160)));
+  // Evidence still (best-effort clip of the feed while rows may still live; on SwiftShader the
+  // latch text above is the primary evidence — a 6.5 s row cannot be reliably photographed).
+  for (const [p, tag] of [[A, 'A'], [B2, 'B']]) {
+    try {
+      const el = await p.page.locator('.hud-feed').first();
+      if (await el.count()) await el.screenshot({ path: join(OUT, `${tag}-05b-killfeed.png`), timeout: 30000 });
+    } catch { /* evidence only */ }
+  }
   const m2 = match2Verdict({ killsA: kills, killsB: scoresB, feeds });
   check(m2.ok, `match 2: ${m2.why}`);
   await shot(A, '05-match2');

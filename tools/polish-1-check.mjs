@@ -680,6 +680,20 @@ try {
     })();
     if (!prompt) console.log(`INFO death card: first ON sighting across 3 deaths was ${JSON.stringify(await E.evaluate(() => window.__deathFirstOn).catch(() => null))} (null = the card never turned on in any frame)`);
     check('death card: the key prompt is [L] LOADOUT, no boxed cap', !!prompt && prompt.on === true && prompt.prompt === true && prompt.key === 'L' && /Loadout/.test(prompt.text) && prompt.before === '"["' && prompt.border === '0px', JSON.stringify(prompt));
+    // Evidence clip of the ON card itself, taken immediately (the full-frame shot below can land
+    // after respawn in the recorder path and show a live screen). onCardCaptured says whether the
+    // clip honestly shows the card; judge only true stills at review.
+    let onCardCaptured = false;
+    if (prompt && SHOTS) {
+      try {
+        const el = E.locator('.hud-death.is-on').first();
+        if (await el.count()) {
+          await el.screenshot({ path: resolve(SHOTS, 'looks-death-card-clip.png'), timeout: SHOT_TIMEOUT });
+          onCardCaptured = true;
+        }
+      } catch { onCardCaptured = false; }
+    }
+    console.log(`INFO death card: onCardCaptured=${onCardCaptured}`);
     await shot(E, 'looks-death-prompt');
     await E.context().close();
   }

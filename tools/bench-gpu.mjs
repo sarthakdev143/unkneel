@@ -59,7 +59,7 @@ const SOFTWARE = process.env.UNKNEEL_GL === 'swiftshader';
 const _s = Number(flag(process.argv, 'slow', SOFTWARE ? '3' : '1'));
 const SLOW = Number.isFinite(_s) && _s > 0 ? _s : (SOFTWARE ? 3 : 1);
 const waitMs = (ms) => (SOFTWARE ? ms * SLOW : ms);
-const SHOT_TIMEOUT = SOFTWARE ? 240000 * SLOW : 30000;
+const SHOT_TIMEOUT = SOFTWARE ? 60000 * SLOW : 30000; // evidence stills only: never let a starved frame eat the leg
 const num = (v, d) => (v === undefined || v === true || !Number.isFinite(Number(v)) ? d : Number(v));
 /** --boot[=<port>]: boot the real server in-process (a bare --boot is an ephemeral port; never 3000) instead of needing --url. */
 const booted = flags.boot ? await bootToolServer({ port: flags.boot === true ? 0 : Number(flags.boot) }) : null;
@@ -380,7 +380,8 @@ async function runPage(browser, map, exp, base) {
         await page.evaluate((s) => window.__unkneel.teleport(s.x, s.y, s.z, s.yaw, 0), spots[i]);
         // Dwell for the teleport to draw before the still (wall-clock): raw, not a frame-spanning budget.
         await page.waitForTimeout(800);
-        await page.screenshot({ path: join(SHOTS, `${map}-${QUALITY}-${exp.replace(/[^\w.-]+/g, '_')}-${i}.png`), timeout: SHOT_TIMEOUT });
+        // Evidence stills ride along with measurement; a starved frame must never kill the leg.
+        await page.screenshot({ path: join(SHOTS, `${map}-${QUALITY}-${exp.replace(/[^\w.-]+/g, '_')}-${i}.png`), timeout: SHOT_TIMEOUT }).catch((e) => console.log(`INFO bench shot ${map} spot ${i}: ${String(e?.message || e).split('\n')[0]}`));
       }
       if (SWEEP) {
         samples.push({ spot: i, ...(await measure(page, { pose: spots[i], settle: SETTLE, frames: 0, sweep: SWEEP, seconds: SECONDS, trace: TRACE })) });

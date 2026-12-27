@@ -197,7 +197,7 @@ async function leaveFromPause() {
 }
 
 /** Stand at ALPHA spawn 0 facing its way (the first knife target 1.6 m ahead, facing back) and fire. */
-async function shootTarget() {
+async function shootTarget(loopN = 0) {
   const placed = await evalSafe((fire) => {
     const bl = window.__unkneel;
     const sp = bl.ctx.mapDef.spawns.alpha[0];
@@ -221,6 +221,9 @@ async function shootTarget() {
     window.__hitOff = bl.ctx.events.on('combat:hitdealt', () => { window.__hits++; if (window.__hits > 0) window.__fire = 0; });
     return Math.round(off * 100) / 100;
   }, BUTTON.FIRE);
+  // Evidence (loop 1 only): the still taken while FIRE is held, before the first hit lands —
+  // the one frame that shows held-fire instead of the post-hit tally state. Evidence only.
+  if (loopN === 1) await shot(`${String(loopN).padStart(2, '0')}-range-holding`);
   await until(() => (window.__hits || 0) > 0 && Number(document.querySelector('.hud-practice__hits')?.textContent || 0) > 0, null, waitMs(15000), 'the shot and tally').catch(() => {});
   const out = await evalSafe(() => {
     window.__fire = 0;
@@ -322,7 +325,7 @@ try {
       await shot(tag('range'));
       const url = await evalSafe(() => location.pathname + location.search);
       L.url = url;
-      const shotRes = await shootTarget();
+      const shotRes = await shootTarget(loop);
       L.shoot = shotRes;
       check(`loop ${loop}: Training opens (${L.openMs} ms) and Knife 1 stands where it should and takes the shots`, shotRes.hits > 0 && shotRes.tally && shotRes.tallyHits > 0 && shotRes.placed >= 0 && shotRes.placed < 0.3, JSON.stringify(shotRes));
       await shot(tag('range-shot'));

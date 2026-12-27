@@ -252,13 +252,28 @@ try {
   // the live read; if a starved frame spanned the prompt's whole rest, the PROBE recorder's
   // latched sighting stands in (it stamps in a microtask after the mutation, so it cannot pass
   // a prompt that never showed) — presence gates below, the moment never does.
+  let guideSource = 'poll';
   const guide = await page
     .waitForFunction(() => document.querySelector('.hud-guide.is-on')?.textContent || '', null, { timeout: PROMPT_MS, polling: 100 })
     .then((h) => h.jsonValue())
-    .catch(async () => (await page.evaluate(() => window.__fm.guideSeen).catch(() => null))?.text || '');
+    .catch(async () => { guideSource = 'latch'; return (await page.evaluate(() => window.__fm.guideSeen).catch(() => null))?.text || ''; });
   report.firstPrompt = guide;
+  report.firstPromptSource = guideSource;
   report.firstPromptAt = (await page.evaluate(() => window.__fm.guideSeen).catch(() => null))?.at ?? null;
-  if (guide) await shot('guide');
+  if (guide) {
+    // Poll path: the prompt is ON right now — clip it for the record. Latch path: it showed and
+    // rested during the poll timeout, so no still can catch it (SwiftShader); the latch text +
+    // stamp in the report are the evidence, stated honestly rather than a blank full-frame shot.
+    const rect = guideSource === 'poll' ? await page.evaluate(() => {
+      const el = document.querySelector('.hud-guide.is-on');
+      if (!el) return null;
+      const cs = getComputedStyle(el);
+      const r = el.getBoundingClientRect();
+      return { x: r.x, y: r.y, width: r.width, height: r.height, opacity: cs.opacity, visibility: cs.visibility };
+    }).catch(() => null) : null;
+    report.firstPromptRect = rect;
+    if (rect) await shot('guide', rect);
+  }
 
   // The ping corner: a steady 40, 260 and 420 ms for 6.5 s each (the page's own net, read by the HUD).
   report.ping = {};
