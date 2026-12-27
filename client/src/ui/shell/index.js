@@ -20,9 +20,9 @@ import { uiScale, ownTeamKey, createSlotModel, panelGround, panelBackdrop, close
 import { createMenuScreen } from './screenMenu.js';
 import { createLobbyScreen } from './screenLobby.js';
 import { createLoadingScreen } from './screenLoading.js';
-// The shared column sheet stays in the first load here (where screenLoading.js imported it, so the
-// cascade keeps its order): Loading rides its tokens, Loadout and Profile build on its lines.
-import './column.css';
+// The shared column rules ride gentle.css's tail (Tier 5.5 merge): Loading still rides their
+// tokens, Loadout and Profile still build on their lines, and the sheet still loads after
+// loading.css, so the <=700px --sh-v-edge tie keeps today's outcome.
 import { createPostmatchScreen } from './screenPostmatch.js';
 import { createDisconnectedScreen } from './screenDisconnected.js';
 import { createLoadoutPanel } from './panelLoadout.js';

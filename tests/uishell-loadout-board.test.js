@@ -25,6 +25,12 @@ const mod = canStubCss
     }
   : null;
 const css = (rel) => sheetAt(new URL(`../${rel}`, import.meta.url));
+// Tier 5.5: the shared column rides gentle.css's tail (after the profile tail).
+const columnSlice = () => {
+  const raw = readFileSync(new URL('../client/src/ui/shell/gentle.css', import.meta.url), 'utf8');
+  const s = css('client/src/ui/shell/gentle.css');
+  return s.slice(raw.slice(0, raw.indexOf('/* The shared column (merged from column.css, Tier 5.5):')).replace(/\/\*[\s\S]*?\*\//g, '').length);
+};
 
 // Declaration pins that a built element's cascaded value can judge are driven through the harness
 // element + cssCascade (the DS339 hud-widgets / DS344 living-plate / DS352 touch-controls pattern):
@@ -591,7 +597,7 @@ test('arsenal sheet: no plates, no glass, square corners; four type sizes; motio
   assert.doesNotMatch(sheet, /backdrop-filter/);
   assert.doesNotMatch(sheet, /--bl-color-(accent|tile|cta)\b/);
   for (const m of sheet.matchAll(/border-radius:\s*([^;]+);/g)) assert.equal(m[1].trim(), '0', 'no rounded plates');
-  const sizes = new Set([...(sheet + css('client/src/ui/shell/column.css')).matchAll(/font-size:\s*([^;]+);/g)].map((m) => m[1].trim()));
+  const sizes = new Set([...(sheet + columnSlice()).matchAll(/font-size:\s*([^;]+);/g)].map((m) => m[1].trim()));
   assert.ok(sizes.size <= 4, [...sizes].join(', '));
   for (const m of sheet.matchAll(/transition:\s*([^;]+);/g)) for (const part of m[1].split(',')) assert.match(part.trim(), /^(opacity|transform|color|border-color|outline-color|background-color|none)\b/, part);
   for (const m of sheet.matchAll(/@keyframes [\w-]+\s*\{([\s\S]*?\}\s*)\}/g)) assert.doesNotMatch(m[1], /\b(width|height|left|top|right|bottom|margin|padding)\s*:/, 'keyframes move by transform');

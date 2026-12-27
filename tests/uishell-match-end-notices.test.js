@@ -167,6 +167,12 @@ test('idle: the removal says why; the warning goes with the match', opts, () => 
 
 // ---------------------------------------------------------------- key hints ---
 const sheet = (rel) => readFileSync(new URL(`../${rel}`, import.meta.url), 'utf8').replace(/\/\*[\s\S]*?\*\//g, '');
+// Tier 5.5: the shared column rides gentle.css's tail (after the profile tail).
+const columnSlice = () => {
+  const raw = readFileSync(new URL('../client/src/ui/shell/gentle.css', import.meta.url), 'utf8');
+  const s = sheet('client/src/ui/shell/gentle.css');
+  return s.slice(raw.slice(0, raw.indexOf('/* The shared column (merged from column.css, Tier 5.5):')).replace(/\/\*[\s\S]*?\*\//g, '').length);
+};
 /** Every declaration block whose selector list names `selector`. */
 function blocks(css, selector) {
   const out = [];
@@ -177,14 +183,14 @@ function blocks(css, selector) {
 test('key hints: one style everywhere outside Settings and Controls, "[ESC] BACK" (the key in brackets, capitals)', opts, async () => {
   // The shell's feet and hint rows: no rule keeps a key in mixed case ("[Esc]").
   for (const [rel, sel] of [
-    ['client/src/ui/shell/column.css', '.sh-v3__foot > b'],
+    ['client/src/ui/shell/gentle.css', '.sh-v3__foot > b'],
     ['client/src/ui/shell/lobby.css', '.sh-lobby__hints .sh-hint .bl-kbd'],
   ]) {
     const found = blocks(sheet(rel), sel);
     assert.ok(found.length > 0, `${rel}: ${sel}`);
     for (const b of found) assert.doesNotMatch(b, /text-transform:\s*none/, `${sel}: the key in capitals like Settings' [ESC]`);
   }
-  assert.match(blocks(sheet('client/src/ui/shell/column.css'), '.sh-v3__foot')[0], /text-transform:\s*uppercase/);
+  assert.match(blocks(sheet('client/src/ui/shell/gentle.css'), '.sh-v3__foot')[0], /text-transform:\s*uppercase/);
   // The HUD: every key in brackets, capitals; the death card's prompt is no boxed cap.
   const hud = sheet('client/src/ui/hud/hud.css');
   assert.match(blocks(hud, '.hud-key::before').join(''), /content:\s*'\['/);

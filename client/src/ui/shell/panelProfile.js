@@ -7,8 +7,8 @@
 // link that shares the game, Copy, WhatsApp, X; it earns nothing). The support link is a quiet line
 // in the foot.
 
-import './column.css';
-// Profile's sheet rides gentle.css's tail (Tier 5.5 merge; gentle loads with the shell entry).
+// Profile's sheet and the shared column both ride gentle.css's tail (Tier 5.5 merges;
+// gentle loads with the shell entry).
 import { EV } from '../../../../shared/events.js';
 import { NAME_MAX } from '../../../../shared/constants.js';
 import { sanitizeName } from '../../../../shared/protocol.js';
@@ -22,8 +22,8 @@ import { playerCallsign } from './callsign.js';
 import { challengeCard, unlockTile } from './progressKit.js';
 import { SUPPORT_LINK, SUPPORT_NOTE, supportLine, CALLSIGN_HELP } from './copy.js';
 
-// The column's pieces (column.css, CONTRACT 9.12): Profile's own copies. The sheet loads with the shell
-// entry (index.js); a line is a real button, so Enter, a click and a pad's A all press it,
+// The column's pieces (gentle.css tail, CONTRACT 9.12): Profile's own copies. The sheet loads
+// with the shell entry (index.js); a line is a real button, so Enter, a click and a pad's A all press it,
 // and it takes the focus when the pointer moves over it, so the one brass tick marks one line for
 // the mouse and the keys alike.
 

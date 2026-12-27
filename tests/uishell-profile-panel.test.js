@@ -21,6 +21,24 @@ const mod = canStubCss
     }
   : null;
 const css = (rel) => readFileSync(new URL(`../${rel}`, import.meta.url), 'utf8').replace(/\/\*[\s\S]*?\*\//g, '');
+// Tier 5.5: gentle.css carries plain gentle, then the profile tail, then the shared column
+// at EOF. profileSlice ends at the column banner so column rules can never leak into the
+// profile censuses (and vice versa); columnSlice is the merged column.css verbatim.
+const COLUMN_BANNER = '/* The shared column (merged from column.css, Tier 5.5):';
+// The delimiters must be found in the RAW sheet: css() strips comments, banner included.
+const rawGentle = () => readFileSync(new URL('../client/src/ui/shell/gentle.css', import.meta.url), 'utf8');
+const profileSlice = () => {
+  const raw = rawGentle();
+  const s = css('client/src/ui/shell/gentle.css');
+  const a = s.indexOf('.sh-modal.sh-prof');
+  const b = raw.slice(0, raw.indexOf(COLUMN_BANNER)).replace(/\/\*[\s\S]*?\*\//g, '').length;
+  return b > a ? s.slice(a, b) : s.slice(a);
+};
+const columnSlice = () => {
+  const raw = rawGentle();
+  const s = css('client/src/ui/shell/gentle.css');
+  return s.slice(raw.slice(0, raw.indexOf(COLUMN_BANNER)).replace(/\/\*[\s\S]*?\*\//g, '').length);
+};
 
 /** The panel open on a fixture profile (Vik, level 37, Sentinel, a 6-day streak, Cobalt and Aurora). */
 async function withProfile({ profile = { level: 37, frac: 0.35, equipped: { camo: 'cobalt', card: 'card_aurora', title: 't_warden' }, streakDays: 6, weekly: [96, 6] }, config = { google: 'g', support: 'https://buymeacoffee.com/x' }, portal = null, name = 'Vik' } = {}, fn) {
@@ -304,7 +322,7 @@ test('profile v4: leaving the callsign field (blur) with a refused name says the
 });
 
 test('profile polish 1: the action lines (Change callsign, Sign out, Sign in) never take the page tab\'s marker', () => {
-  const sheet = css('client/src/ui/shell/gentle.css').slice(css('client/src/ui/shell/gentle.css').indexOf('.sh-modal.sh-prof'));
+  const sheet = profileSlice();
   // Focused (a key, or the mouse over it: a line takes the focus on pointermove), an action line shows
   // its wash and full ink but never the brass tick; the tab of the page on show keeps the tick.
   assert.match(sheet, /\.sh-prof__menu \.sh-vi--quiet:focus::before\s*\{[^}]*opacity:\s*0/);
@@ -313,12 +331,12 @@ test('profile polish 1: the action lines (Change callsign, Sign out, Sign in) ne
 });
 
 test('profile v3 sheet: no plates, no teal, no glass; four sizes; one scrolling column below 1000 px', () => {
-  const sheet = css('client/src/ui/shell/gentle.css').slice(css('client/src/ui/shell/gentle.css').indexOf('.sh-modal.sh-prof'));
+  const sheet = profileSlice();
   // No glass: the shared challenge card's blur is switched off here.
   for (const m of sheet.matchAll(/backdrop-filter:\s*([^;]+);/g)) assert.equal(m[1].trim(), 'none', 'no glass');
   assert.doesNotMatch(sheet, /--bl-color-(accent|tile|cta|good)\b/);
   for (const m of sheet.matchAll(/border-radius:\s*([^;]+);/g)) assert.equal(m[1].trim(), '0', 'no rounded plates');
-  const sizes = new Set([...(sheet + css('client/src/ui/shell/column.css')).matchAll(/font-size:\s*([^;]+);/g)].map((m) => m[1].trim()));
+  const sizes = new Set([...(sheet + columnSlice()).matchAll(/font-size:\s*([^;]+);/g)].map((m) => m[1].trim()));
   assert.ok(sizes.size <= 4, [...sizes].join(', '));
   assert.match(sheet, /@media \(max-width: 999px\)\s*\{\s*\.sh-modal\.sh-prof\s*\{[^}]*overflow-y:\s*auto/);
 });
@@ -327,8 +345,8 @@ test('profile v3 sheet: no plates, no teal, no glass; four sizes; one scrolling 
 // (<html data-input>, core/input), Profile's own buttons never go under it. The desktop keeps its
 // dense heights: the touch rules raise the floor and never set a height.
 test('profile touch floors: every tap target is 44 u or more while touch drives; the desktop heights stay', () => {
-  const sheet = css('client/src/ui/shell/gentle.css').slice(css('client/src/ui/shell/gentle.css').indexOf('.sh-modal.sh-prof'));
-  const v3 = css('client/src/ui/shell/column.css');
+  const sheet = profileSlice();
+  const v3 = columnSlice();
   const touch = [...sheet.matchAll(/([^{}]+)\{([^{}]*)\}/g)]
     .filter((m) => m[1].includes("data-input='touch'"))
     .map((m) => ({ sel: m[1].replace(/\s+/g, ' ').trim(), body: m[2] }));
@@ -354,7 +372,7 @@ test('profile touch floors: every tap target is 44 u or more while touch drives;
 
 test('profile sheet (firstrun-2): below 1000 px the BACK foot is fixed to the window, on a band of shade under the column', () => {
   // coldeyes-4 111: at 907 x 510 the only BACK stood at y 779 of a 510 px frame, with nothing saying the page scrolls.
-  const sheet = css('client/src/ui/shell/gentle.css').slice(css('client/src/ui/shell/gentle.css').indexOf('.sh-modal.sh-prof'));
+  const sheet = profileSlice();
   const narrow = sheet.slice(sheet.indexOf('@media (max-width: 999px)'));
   const rules = [...narrow.matchAll(/\.sh-prof \.sh-v3__foot\s*\{([^}]*)\}/g)].map((m) => m[1]);
   const last = rules.at(-1) || '';
@@ -382,14 +400,14 @@ test('profile sheet (firstrun-2): below 1000 px the BACK foot is fixed to the wi
 // the old two-axis clip check (4b65c7b1). The geometry itself fits: at every narrow viewport the two
 // minmax(0, 1fr) stat columns and their contents stay inside the modal's inner width.
 test('profile narrow stats: the two-column career figures fit the modal inner width at 907, 915 and 412 (uxaudit cut)', () => {
-  const sheet = css('client/src/ui/shell/gentle.css').slice(css('client/src/ui/shell/gentle.css').indexOf('.sh-modal.sh-prof'));
+  const sheet = profileSlice();
   const shell = css('client/src/ui/shell/shell.css');
   const narrow = sheet.slice(sheet.indexOf('@media (max-width: 999px)'));
   const phone = narrow.slice(narrow.indexOf('@media (max-width: 700px)'));
   const short = sheet.slice(sheet.indexOf('@media (max-height: 700px)'));
   const num = (re, text, what) => {
     const m = re.exec(text);
-    assert.ok(m, `profile.css: ${what}`);
+    assert.ok(m, `gentle.css profile tail: ${what}`);
     return Number(m[1]);
   };
   const edgePx = num(/\.sh-modal\.sh-prof\s*\{[^}]*--sh-v-edge:\s*calc\((\d+) \* var\(--u\)\)/, narrow, 'narrow edge');
@@ -400,7 +418,7 @@ test('profile narrow stats: the two-column career figures fit the modal inner wi
   const gap = num(/gap:\s*0\s+calc\((\d+) \* var\(--u\)\)/, stats, 'narrow stat gap');
   const stat = /\.sh-prof__stat\s*\{([^}]*)\}/.exec(sheet)?.[1] || '';
   const pad = /padding:\s*calc\((\d+) \* var\(--u\)\)\s+calc\((\d+) \* var\(--u\)\)/.exec(stat);
-  assert.ok(pad, 'profile.css: stat cell padding');
+  assert.ok(pad, 'gentle.css profile tail: stat cell padding');
   const padX = Number(pad[2]);
   assert.match(stat, /border:\s*1px\s+solid/, 'stat cell has a 1 px side border');
   const shortStat = /\.sh-prof__stat\s*\{([^}]*)\}/.exec(short)?.[1] || '';
@@ -456,7 +474,7 @@ test('profile polish 1: a long callsign is shown whole, scaled down to its colum
   assert.ok(Math.abs(callsignFit(600, 290) - 288 / 600) < 1e-3, 'sixteen Ws: about half');
   assert.equal(callsignFit(2000, 290), 0.4, 'never under 0.4 of the title');
   assert.equal(callsignFit(100, 0), 1, 'nothing laid out yet (a test, a hidden page): no change');
-  const sheet = css('client/src/ui/shell/gentle.css').slice(css('client/src/ui/shell/gentle.css').indexOf('.sh-modal.sh-prof'));
+  const sheet = profileSlice();
   assert.match(sheet, /\.sh-prof__callsign\s*\{[^}]*zoom:\s*var\(--sh-name-fit, 1\)/, 'the fit scales the title as a whole (no fifth type size)');
 });
 
@@ -525,9 +543,9 @@ test('profile polish 4: an owned tile equips with confirm; a locked one says err
   });
 });
 
-// The column's pieces (column.css, CONTRACT 9.12) are Profile's own code: a line that takes the focus on
-// pointermove, the XP hairline, the BACK foot, and the focused control kept inside the one scrolling
-// column below 1000 px wide (profile.css; a phone, a short window).
+// The column's pieces (gentle.css tail, CONTRACT 9.12) are Profile's own code: a line that takes
+// the focus on pointermove, the XP hairline, the BACK foot, and the focused control kept inside
+// the one scrolling column below 1000 px wide (gentle tail; a phone, a short window).
 test('profile column: a line takes the focus on pointermove; the XP hairline fills; BACK closes; the focus stays in view', opts, async () => {
   await withProfile({}, async ({ dom, panel, q, profile: prof, closed }) => {
     const { bar } = mod.profile;
