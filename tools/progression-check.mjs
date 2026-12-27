@@ -392,6 +392,14 @@ try {
   check('HUD: no toast under the stamp', iStampOut > iStamp && !under);
   // How long each held the lane, in the page's own frame time: the stamp 1.5 s, the challenge 2.4 s, the set 3.2 s.
   const iSetOut = log.findIndex((e, i) => i > iSet && /hud-ptoast/.test(e.cls) && /is-set/.test(e.cls) && !/is-active/.test(e.cls));
+  // Post-lane re-sample (item 15): a period spike after the pre-lane sample must not leave the hold
+  // window built from the smaller pre-lane period alone; use max(pre, post), caps unchanged.
+  if (SOFTWARE) {
+    const post = await frameRate(FEED_MS);
+    const peak = Math.max(period, post.period);
+    if (peak > 0) HELD_MS = Math.min(Math.round(200 * SLOW + 2 * peak), HELD_CAP_MS);
+    if (peak > 0) STALL_MS = Math.min(Math.max(700 * SLOW, 3 * peak), STALL_CAP_MS);
+  }
   const held = [log[iStampOut].frame - log[iStamp].frame, log[iSet].frame - log[iDone].frame, iSetOut > 0 ? log[iSetOut].frame - log[iSet].frame : -1].map(Math.round);
   check('HUD: the stamp, the challenge and the set each hold the lane their time', Math.abs(held[0] - 1500) < HELD_MS && Math.abs(held[1] - 2400) < HELD_MS && Math.abs(held[2] - 3200) < HELD_MS, `${held.join(' / ')} ms, ±${HELD_MS}`);
   // The stills: the frame the screencast drew half a second into each (its entrance done), whatever this script's lag.
