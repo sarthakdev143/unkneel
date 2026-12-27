@@ -113,26 +113,36 @@ async function openPlayer(tag, path) {
 // other codes and keep polling, so restart/rejoin flows are untouched.
 // deadState: a state that makes the target unreachable for this match (postmatch while waiting for
 // live after the clock ran out during a page freeze) ends the wait at once instead of burning the
-// timeout; the catch below still logs the full diagnostic.
-async function waitState(p, states, timeout = waitMs(240000), failOnClose = 0, deadState = null) {
+// timeout; the catch below still logs the full diagnostic. deadAfterJoin: 'lobby' counts dead only
+// once the room is joined (getRoom set) — the normal path menu→loading never passes through lobby,
+// so lobby-after-join means the match ended under the load and no MATCH_START is coming.
+async function waitState(p, states, timeout = waitMs(240000), failOnClose = 0, deadState = null, deadAfterJoin = false) {
   try {
-    await p.page.waitForFunction(({ states, failOnClose, deadState }) => {
+    await p.page.waitForFunction(({ states, failOnClose, deadState, deadAfterJoin }) => {
       const s = window.__unkneel.state();
       if (states.includes(s)) return true;
       if (deadState && s === deadState) throw new Error(`reached ${deadState} while waiting for ${states.join('|')} (the match ended before this player went live)`);
+      if (deadAfterJoin && s === 'lobby' && window.__unkneel.ctx.game?.getRoom?.()) throw new Error(`reached lobby after joining while waiting for ${states.join('|')} (the match ended before this player went live)`);
       if (failOnClose && s === 'disconnected') {
         let code = 0;
         try { code = window.__unkneel.exec('net.stats')?.lastCloseCode || 0; } catch { /* no stats: keep polling */ }
         if (code === failOnClose) throw new Error(`disconnected after final close ${code}, waiting for ${states.join('|')}`);
       }
       return false;
-    }, { states, failOnClose, deadState }, { timeout, polling: 500 });
+    }, { states, failOnClose, deadState, deadAfterJoin }, { timeout, polling: 500 });
   } catch (err) {
     const diag = await p.page.evaluate(() => ({
       state: window.__unkneel.state(),
       net: window.__unkneel.ctx.net?.getStatus?.(),
       netStats: (() => { try { return window.__unkneel.exec('net.stats'); } catch { return null; } })(),
       room: window.__unkneel.ctx.game?.getRoom?.()?.code || null,
+      // Phase/roomPhase/matchId/loaded: distinguishes "never got MATCH_START" from "match already
+      // over" from "still loading" — the three ways a late-join wait can legitimately die
+      // (run 52060411320 burned 900s in lobby after the match clock expired during C's load).
+      phase: window.__unkneel.ctx.game?.getPhase?.() ?? null,
+      roomPhase: window.__unkneel.ctx.game?.getRoom?.()?.phase || null,
+      matchId: window.__unkneel.ctx.game?.getMatch?.()?.matchId || null,
+      loaded: (() => { try { const g = window.__unkneel.ctx.game; return g.getRoom()?.players?.find((x) => x.id === g.getLocalId())?.loaded ?? null; } catch { return null; } })(),
       panel: window.__unkneel.ctx.shell?.getPanel?.() || null,
       toasts: [...document.querySelectorAll('[class*="toast"]')].map((e) => e.innerText.trim()).filter(Boolean).slice(-5),
       errors: window.__unkneel.errors.map((e) => `${e.source || ''}: ${e.message || e}`.slice(0, 200)),
@@ -373,10 +383,18 @@ try {
   log('A netstats', JSON.stringify(net).slice(0, 300));
 
   // ------------------------------------------------- late join, mid-match ---
+  // Fail fast if the match is nearly over: C's world load under three software renderers can
+  // outlast the remaining clock, and a postmatch/lobby landing then burns the full wait
+  // (run 52060411320: C wedged twice in load, the clock expired, 900s in lobby).
+  const aClock = await A.page.evaluate(() => ({ state: window.__unkneel.state(), leftMs: window.__unkneel.ctx.game.getPhaseTimeLeft() }));
+  check(aClock.state === 'live' && aClock.leftMs > 240000, `A is live with time for C to join (${JSON.stringify(aClock)})`);
   const C = await openPlayer('C', `/?room=${code}&${Q}`);
   await fillCallsign(C, 'CHARLIE', true);
   await joinRoom(C);
-  await waitState(C, ['live'], waitMs(300000), WS_CLOSE.ABUSE, 'postmatch');
+  // deadState: postmatch (clock ran out); deadAfterJoin: lobby once joined (the normal
+  // menu→loading path never passes through lobby, so lobby-after-join means the match
+  // ended under C's load and no MATCH_START is coming — fail in seconds, not 900s).
+  await waitState(C, ['live'], waitMs(300000), WS_CLOSE.ABUSE, 'postmatch', true);
   const expectedRemotes = await C.page.evaluate(() => {
     const g = window.__unkneel.ctx.game;
     return (g.getRoom()?.players || []).filter((p) => p.id !== g.getLocalId()).length;
