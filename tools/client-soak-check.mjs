@@ -27,6 +27,8 @@
 // this leg's surface is the natural-end teardown (summary/Debrief, leave, next match build) the
 // training loop's Pause -> LEAVE MATCH never walks.
 //
+// Server heap is recorded per match (record-only, no budget yet — see the sample site).
+//
 //   npx vite build && node tools/client-soak-check.mjs [--port 3210] [--matches 14] [--map drydock]
 //       [--shots <dir>] [--json out.json] [--chrome <path>] [--slow 3]
 //
@@ -194,6 +196,14 @@ try {
     await sleep(500);
     check(`match ${i}: LEAVE ROOM lands on Home and the empty room is gone`, (await state()) === 'menu' && !rooms.get(code));
     const s = await sample();
+    // Server-process heap (record-only for now): the server runs in this process, so this
+    // series conflates driver heap — usable as a slope, never an absolute. Baseline first,
+    // budget only from measurement (Tier 0.4 rule cuts both ways). RSS stays record-only:
+    // V8 arena retention does not return to the OS; a plateau, not a slope, is its signal.
+    global.gc?.();
+    const mem = process.memoryUsage();
+    s.serverHeapMB = Math.round((mem.heapUsed / 1048576) * 100) / 100;
+    s.serverRssMB = Math.round((mem.rss / 1048576) * 100) / 100;
     summary.matches.push({ loop: i, sample: s });
     console.log(`match ${i}: ${Math.round((Date.now() - t0) / 1000)} s | heap ${s.heapMB} MB, ${s.geometries} geo (${s.geoUploaded} uploaded), ${s.textures} tex (${s.texUploaded} uploaded), ${s.programs} prog, ${s.objects} obj, ${s.dom} DOM, ${s.listeners} listeners, world ${s.world}`);
     check(`match ${i}: sampled on the pinned world`, s.world === MAP, `world ${s.world}`);

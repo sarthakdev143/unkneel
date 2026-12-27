@@ -9505,7 +9505,7 @@ their measures are gated in the test job by the environment/prop-hold tests).
   walks Home -> private room -> match -> natural end -> summary -> Leave room -> Home fourteen times on one
   pinned map (drydock; pinning is what makes the levels-off same-world pair exist), sampling the settled JS
   heap at Home after each match (training-check's sampler, same point) and judging it with the training
-  gate's verdict unmodified (`tools/lib/levelsOff.mjs`: same estimator, same 0.2 MB/match budget). The first
+  gate's verdict unmodified (`tools/lib/levelsOff.mjs`: same estimator, same 0.3 MB/match budget). The first
   two matches are warm-up, dropped before the verdict (`soakWindow`): on the pinned map the saturation loop
   is match 1, and CI run 51607424866 showed first/second-build warm-up decaying inside that span (heap steps
   +0.908 -> +0.020 MB, uploaded textures settling 98 -> 101 at match 2 then flat, geometries/programs/
