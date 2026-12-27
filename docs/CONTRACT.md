@@ -6981,11 +6981,13 @@ order 1000 (after every other opaque object, before the sky dome) on every prese
 Every preset draws the one sun shadow map (Tier 2.5): low at its reduced 1024 map, refreshed
 every third frame (`DETAIL.low.shadowEvery`); the pass is never switched off by preset.
 
-- **Budgets** (preset `high`). Main colour pass of `scene` + `viewScene`: ≤ 250 draw calls,
-  ≤ 700k triangles, split as environment 170 (static world 60 + props 110, including decals,
-  water, cables, fixtures and backdrop), characters 50 (soldiers, held weapons, corpses, name
-  tags, grenades), viewmodel 12, fx 10, engine 6 (sky dome and its own helpers; post passes are
-  not counted), 2 spare. Sun shadow pass: ≤ 150 draw calls, ≤ 350k triangles (only the casters of
+- **Budgets** (preset `high`). Main colour pass of `scene` + `viewScene`: ≤ 250 draw calls at
+  rest — ≤ 261 while remote soldiers reload (characters 50 at rest, +1 per reloading soldier
+  for its split magazine, at most 11 remote soldiers, so at most 61; §9.9) — ≤ 700k triangles,
+  split as environment 170 (static world 60 + props 110, including decals, water, cables,
+  fixtures and backdrop), characters 50 at rest (soldiers, held weapons, corpses, name tags,
+  grenades; +1 per reloading soldier), viewmodel 12, fx 10, engine 6 (sky dome and its own
+  helpers; post passes are not counted), 2 spare. Sun shadow pass: ≤ 150 draw calls, ≤ 350k triangles (only the casters of
   the table). Post chain ≤ 4 ms. `getStats()` reports the two passes separately (and the scope
   lens's world pass, when a scope is up), so the numbers can be checked against these budgets.
   `tools/bench-gpu.mjs` asserts the same ceilings at presets `low` and `medium` (via

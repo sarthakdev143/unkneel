@@ -1,9 +1,11 @@
 // CONTRACT 9.4's draw budgets as data, shared by the bench that measures them
 // (tools/bench-gpu.mjs) and its test. The `high` numbers are the contract's:
-// main colour pass ≤ 250 draw calls (median and per-view maximum) / ≤ 700k
-// triangles; sun shadow pass ≤ 150 / ≤ 350k. drawCallsMax is the median over
-// repeats of each run's per-view maximum: exact at the CI leg's repeat=1, a
-// median-of-maxima above that.
+// main colour pass ≤ 250 draw calls at rest (median) and ≤ 261 on the per-view
+// maximum — the +11 is §9.9's reload carve-out (characters 50 at rest, +1 per
+// reloading soldier, at most 11 remotes), which a bench frame can land on;
+// ≤ 700k triangles; sun shadow pass ≤ 150 / ≤ 350k. drawCallsMax is the median
+// over repeats of each run's per-view maximum: exact at the CI leg's repeat=1,
+// a median-of-maxima above that.
 //
 // `low` and `medium` carry the SAME ceilings — derived, not measured (no lane
 // can run the bench's Chrome/WebGL; the first CI budgets-low/medium legs are
@@ -30,7 +32,8 @@
 
 const HIGH_BUDGETS = Object.freeze({
   drawCalls: 250,
-  drawCallsMax: 250,
+  // 250 at rest + §9.9's +1 per reloading soldier (≤11 remotes) = 261 transient ceiling.
+  drawCallsMax: 261,
   triangles: 700000,
   shadowCalls: 150,
   shadowTriangles: 350000,

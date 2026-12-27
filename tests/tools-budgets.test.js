@@ -8,7 +8,7 @@ import assert from 'node:assert/strict';
 import { readFileSync } from 'node:fs';
 import { BUDGETED_PRESETS, DRAW_BUDGETS, PRESET_DRAW_BUDGETS, budgetBreaches, presetBreaches } from '../tools/lib/budgets.mjs';
 
-const AT_HIGH_LIMIT = { drawCalls: 250, drawCallsMax: 250, triangles: 700000, shadowCalls: 150, shadowTriangles: 350000, viewCalls: 12 };
+const AT_HIGH_LIMIT = { drawCalls: 250, drawCallsMax: 261, triangles: 700000, shadowCalls: 150, shadowTriangles: 350000, viewCalls: 12 };
 
 test('budgets: the CONTRACT 9.4 high-preset numbers', () => {
   assert.deepEqual({ ...DRAW_BUDGETS }, AT_HIGH_LIMIT);
@@ -25,19 +25,19 @@ test('budgets: low and medium carry the high ceilings, and exactly the budgeted 
 
 test('budgets: breaches name the map, the field and both numbers; numbers at the limit pass', () => {
   const table = {
-    'drydock|base': { drawCalls: 250, drawCallsMax: 250, triangles: 700000, shadowCalls: 150, shadowTriangles: 350000, viewCalls: 12 },
-    'sandhaven|base': { drawCalls: 251, drawCallsMax: 260, triangles: 100, shadowCalls: 150, shadowTriangles: 350001, viewCalls: 13 },
+    'drydock|base': { drawCalls: 250, drawCallsMax: 261, triangles: 700000, shadowCalls: 150, shadowTriangles: 350000, viewCalls: 12 },
+    'sandhaven|base': { drawCalls: 251, drawCallsMax: 262, triangles: 100, shadowCalls: 150, shadowTriangles: 350001, viewCalls: 13 },
   };
   assert.deepEqual(budgetBreaches(table), [
     'sandhaven|base: drawCalls 251 > 250',
-    'sandhaven|base: drawCallsMax 260 > 250',
+    'sandhaven|base: drawCallsMax 262 > 261',
     'sandhaven|base: shadowTriangles 350001 > 350000',
     'sandhaven|base: viewCalls 13 > 12',
-  ], 'the per-view maximum is gated too, not just the median (critic MEDIUM); CONTRACT 9.8 viewmodel ≤12 gates with it');
+  ], 'the per-view maximum is gated too, not just the median (critic MEDIUM); CONTRACT 9.8 viewmodel ≤12 gates with it; drawCallsMax 261 carries §9.9 reload carve-out');
 });
 
 test('budgets: per-preset ceilings apply at low and medium — a measurement over the ceiling fails there too', () => {
-  const over = { 'cordon|base': { drawCalls: 251, drawCallsMax: 250, triangles: 700001, shadowCalls: 150, shadowTriangles: 0, viewCalls: 12 } };
+  const over = { 'cordon|base': { drawCalls: 251, drawCallsMax: 261, triangles: 700001, shadowCalls: 150, shadowTriangles: 0, viewCalls: 12 } };
   for (const preset of ['low', 'medium', 'high']) {
     assert.deepEqual(budgetBreaches(over, preset), [
       'cordon|base: drawCalls 251 > 250',
@@ -72,7 +72,7 @@ test("budgets: CI's bench-gpu legs run exactly the budgeted presets, and the ben
   // Behavioural (Tier 6.1 conversion): the bench's gate is presetBreaches (lib/budgets.mjs),
   // which bench-gpu calls with the requested QUALITY — driven here on fixture tables. The
   // ci.yml read above stays (workflow wiring has no importable seam; the ratchet counts it).
-  const atLimit = { drawCalls: 250, drawCallsMax: 250, triangles: 700000, shadowCalls: 150, shadowTriangles: 350000, viewCalls: 12 };
+  const atLimit = { drawCalls: 250, drawCallsMax: 261, triangles: 700000, shadowCalls: 150, shadowTriangles: 350000, viewCalls: 12 };
   for (const preset of BUDGETED_PRESETS) {
     assert.deepEqual(presetBreaches({ 'drydock|base': { ...atLimit, preset } }, preset), [], `${preset}: measured at the requested preset passes`);
     assert.deepEqual(presetBreaches({ 'drydock|base': { ...atLimit, preset: 'low' } }, preset),
