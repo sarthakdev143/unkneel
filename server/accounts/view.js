@@ -104,7 +104,7 @@ export function createProfileView({ store, wallNow }) {
   /** The view of a profile nobody can save for (no store, a failing store, a vanished row). */
   function degradedView(identity) {
     return {
-      kind: identity && identity.kind === 'account' ? 'account' : 'guest', name: '', xp: 0, ...levelInfo(0), heldXp: 0, equipped: { ...DEFAULT_EQUIPPED },
+      kind: identity && identity.kind === 'account' ? 'account' : 'guest', name: '', xp: 0, ...levelInfo(0), prestige: 0, heldXp: 0, equipped: { ...DEFAULT_EQUIPPED },
       owned: [], mastery: [], loadouts: [], loadoutSlots: 1, challenges: [], streak: { days: 0, bonusXp: 0 }, stats: emptyStats(),
       // The visible tier of the (unknowable, degraded) rating: the first band, label only.
       ...skillTier(RATING.START),
@@ -118,7 +118,7 @@ export function createProfileView({ store, wallNow }) {
       id: 0, kind: 'guest', guestId, googleSub: null, email: null, name: '', mergedInto: null, createdAt: wallNow(), xp: 0, heldXp: 0, matches: 0,
       humanMatches: 0, wins: 0, kills: 0, deaths: 0, assists: 0, headshots: 0, shots: 0, hits: 0, lastMatchDay: -1, streakDays: 0, lastLoginDay: -1,
       sessionEpoch: 0, referralCode: null, referredBy: null, leanUntil: 0, supporter: 0, equipped: {}, loadouts: [],
-      rating: RATING.START, ratingRd: RATING.START_RD, ratedMatches: 0, ratedDay: -1, weekKey: '', weekXp: 0,
+      rating: RATING.START, ratingRd: RATING.START_RD, ratedMatches: 0, ratedDay: -1, weekKey: '', weekXp: 0, prestige: 0,
     };
   }
 
@@ -130,7 +130,7 @@ export function createProfileView({ store, wallNow }) {
     // A guest owns, wears and keeps loadouts by its level as an account does: its row is the server's
     // (keyed by its signed guest token) and so is its XP. Only the invite link is an account's.
     return {
-      kind: row.kind, name: row.name, xp: row.xp, level: info.level, into: info.into, need: info.need, heldXp: row.heldXp,
+      kind: row.kind, name: row.name, xp: row.xp, level: info.level, into: info.into, need: info.need, prestige: row.prestige || 0, heldXp: row.heldXp,
       equipped: equippedOf(row, info.level),
       // A guest with no row yet (it has earned nothing: I1) has nothing to keep a pick in, so it owns
       // only what it wears; its first match that earns something makes the row.

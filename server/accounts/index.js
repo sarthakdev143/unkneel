@@ -455,6 +455,16 @@ export function createAccounts({
     },
 
     /**
+     * Prestige at level 100 (CONTRACT 6.7 "Prestige"): opt-in; the count goes up by one and nothing
+     * else moves — XP (overflow included), stats and supply grants stay, so nothing re-locks.
+     * @param {Identity|null|undefined} identity
+     * @returns {null|{code: string, message: string}}
+     */
+    prestige(identity) {
+      return accountWrites.prestige(identity);
+    },
+
+    /**
      * One public leaderboard (CONTRACT 6.7 "Leaderboards"), rows as the store makes them
      * (profileId included for the HTTP layer's `you` mark only); null when no store can answer.
      * The `weekly` board is the week of the accounts wall clock (never the client's).

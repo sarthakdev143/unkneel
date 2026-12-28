@@ -1939,6 +1939,7 @@ knife), `createInputCmd`, `copyInputCmd`, `createSimOut`, `resetSimOut`),
  * @property {number} level
  * @property {number} into
  * @property {number} need
+ * @property {number} prestige  times this profile has prestiged at level 100 (6.7 "Prestige")
  * @property {number} heldXp
  * @property {{camo: string, card: string, title: string}} equipped
  * @property {string[]} owned   usable level and supply unlock ids
@@ -4294,6 +4295,7 @@ static server puts on its answers (`Content-Security-Policy: default-src 'none'`
 | `POST /api/auth/logout` | `{}` | 204 + the cleared cookie; the account's session epoch moves on, so every older session ends |
 | `POST /api/auth/delete` | `{ confirm: true }` (account, by the `bl_session` cookie) or `{ confirm: true, guest: <signed token> }` | 200 `{ ok: true, deleted: { profile, mergedGuests, weaponKills, challenges, receipts, supplyUnlocks, grants, referrals, pendingSupport } }` (+ the cleared cookie on the account path); 400 `{ error: 'fields' }` without `confirm: true`; 401 `{ error: 'session' }` with no session and no valid guest token; 404 `{ error: 'not found' }` for a guest with no row or an already-merged guest; 503 `{ error: 'unavailable' }` without a store ("Deleting an account" below) |
 | `POST /api/auth/export` | `{}` (account cookie) or `{ guest: <signed token> }` | 200 `unkneel.export` v1 + `Content-Disposition: attachment; filename="unkneel-export.json"`; 401/404/503 as delete ("Exporting your data" below) |
+| `POST /api/auth/prestige` | `{}` (account cookie) or `{ guest: <signed token> }` | 200 `{ ok: true, profile }`; 409 `{ error: 'prestige', message }` below level 100 (or unsavable); 429 `{ error: 'rate', message }` over the account-write budget (I2); 401 `{ error: 'session' }` with no session and no valid guest token; 503 `{ error: 'unavailable' }` without a store ("Prestige" below) |
 | `GET /r/<code>` | | 302 `Location: /`, plus `Set-Cookie: bl_ref=<code>` when the code is well-formed |
 | `GET /api/leaderboard?board=level\|wins\|matches\|weekly&n=<n>` | | 200 `{ board, entries }` (below); 400 `{ error: 'board' }` for an unknown board; 429 over 30/min per counted address; 503 `{ error: 'unavailable' }` without a store |
 | any other `/api/*` | | 404 JSON |
@@ -4520,6 +4522,8 @@ or wrote them either (the profile row carried them only as inert defaults).
 
 **Levels and unlocks.** `shared/progression.js` (5.7): levels 1–100. The XP curve is `xpToNext` in 5.7: about a match a level at the start, then a steady climb flattened by (1 + (L−1)/15), so the late levels are a grind that ends; `totalXpFor(100)` is 319,660, about 200 typical counted matches (1,600 XP: a kill, the win, the completion and the first of the day). An account owns every unlock
 up to its level, and so does a guest (its row is the server's, keyed by its signed guest token, and so is its XP): the same gates for both. A guest with no row yet (it has earned nothing, I1) owns only what it wears until its first match that earns something.
+
+**Prestige.** At level 100 a profile may prestige, opt-in (`POST /api/auth/prestige`, the routes table above; `accounts.prestige` in `writes.js`, the equip path's row, write budget (I2) and profile push): the `prestige` counter (migration 10, default 0) goes up by one and nothing else moves — XP is kept whole, the overflow past `totalXpFor(100)` included, so the level stays 100, and stats, equipped cosmetics and supply-drop grants are untouched, so nothing unlocks or re-locks (owned is still level ∪ supply, "Levels and unlocks" above). Below level 100 it is refused `NOT_ALLOWED` ("Prestige unlocks at level 100."); a row-less guest is level 1 and refused the same way, and a guest with a row prestiges as an account does. Repeatable: every prestige at level 100 adds one more. `ProfileView.prestige` carries the count to the client (0 before the first; the profile screen shows it beside the level), merging a guest adds its count to the account's, and the export's profile carries it too.
 
 **Degraded mode.** With no store (it could not open) or a store that throws, sockets still bind
 (guests with signed tokens; a valid token keeps its id), `profile.degraded` is true, nothing is

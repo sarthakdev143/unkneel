@@ -47,6 +47,7 @@ export function createGuestMerge({ store, wallNow }) {
         headshots: a.headshots + g.headshots,
         shots: a.shots + g.shots,
         hits: a.hits + g.hits,
+        prestige: (a.prestige || 0) + (g.prestige || 0),
         streakDays: Math.max(a.streakDays, g.streakDays),
         lastLoginDay: Math.max(a.lastLoginDay, g.lastLoginDay),
         lastMatchDay: Math.max(a.lastMatchDay, g.lastMatchDay),

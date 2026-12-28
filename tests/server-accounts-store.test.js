@@ -43,7 +43,7 @@ test('store: opens :memory:, applies every migration once and records it; a seco
 
 test('migration 9: drops the dead ads_watched / friends_spent columns; a fresh DB never has them and a version-8 row keeps everything else', async () => {
   const deadCols = (db) => db.prepare('PRAGMA table_info(profiles)').all().map((r) => r.name).filter((c) => c === 'ads_watched' || c === 'friends_spent');
-  assert.equal(MIGRATIONS.at(-1).version, 9, 'migration 9 is the last word');
+  assert.equal(MIGRATIONS.at(-1).version, 10, 'migration 10 (the prestige counter) is the last word');
   const fresh = await openStore({ file: ':memory:', log: recordingLog() });
   assert.ok(fresh);
   assert.deepEqual(deadCols(fresh.db), [], 'a fresh DB has neither dead column');
@@ -63,7 +63,7 @@ test('migration 9: drops the dead ads_watched / friends_spent columns; a fresh D
   db.prepare("INSERT INTO weapon_kills (profile_id, weapon, kills) VALUES (1, 'kr7', 5)").run();
   const store = new Store(db);
   store.migrate();
-  assert.equal(store.applied, 1, 'only migration 9 was pending on the version-8 database');
+  assert.equal(store.applied, 2, 'only migrations 9 and 10 were pending on the version-8 database');
   assert.deepEqual(deadCols(db), [], 'migration 9 dropped both columns');
   const vet = store.getByGuest('vet');
   assert.equal(vet.name, 'Vet');
@@ -73,6 +73,29 @@ test('migration 9: drops the dead ads_watched / friends_spent columns; a fresh D
   assert.equal('adsWatched' in vet, false);
   assert.equal('friendsSpent' in vet, false);
   assert.deepEqual(store.weaponKills(vet.id), [{ weapon: 'kr7', kills: 5 }], 'child rows are untouched');
+  store.close();
+});
+
+test('migration 10: adds the prestige counter at 0; a version-9 row keeps everything else', async () => {
+  assert.equal(MIGRATIONS.at(-1).version, 10, 'migration 10 is the last word');
+  const sqlite = await loadSqlite();
+  const db = new sqlite.DatabaseSync(':memory:');
+  db.exec('CREATE TABLE migrations (version INTEGER PRIMARY KEY, applied_at INTEGER NOT NULL)');
+  for (const m of MIGRATIONS.filter((x) => x.version <= 9)) {
+    db.exec(m.sql);
+    db.prepare('INSERT INTO migrations (version, applied_at) VALUES (?, 0)').run(m.version);
+  }
+  db.prepare("INSERT INTO profiles (kind, guest_id, name, created_at, xp, matches, kills) VALUES ('guest', 'vet', 'Vet', 3, 319660, 40, 9)").run();
+  const store = new Store(db);
+  store.migrate();
+  assert.equal(store.applied, 1, 'only migration 10 was pending on the version-9 database');
+  const vet = store.getByGuest('vet');
+  assert.equal(vet.prestige, 0, 'the counter starts at 0');
+  assert.equal(vet.xp, 319660, 'xp survives the additive column');
+  assert.equal(vet.matches, 40, 'stats survive the additive column');
+  assert.equal(vet.kills, 9);
+  store.updateProfile(vet.id, { prestige: 2 });
+  assert.equal(store.getProfile(vet.id).prestige, 2, 'the counter is writable through the row');
   store.close();
 });
 

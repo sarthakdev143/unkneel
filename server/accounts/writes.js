@@ -1,4 +1,4 @@
-// Account writes (CONTRACT 6.7 equip/saveLoadout path): the row a write lands
+// Account writes (CONTRACT 6.7 equip/saveLoadout/prestige path): the row a write lands
 // on, the per-profile write budget (I2), and the equip/loadout checks and
 // saves themselves. The accounts service owns the guard (the outage state
 // behind it), the socket adoption a row-less guest gets on its first write,
@@ -8,7 +8,7 @@
 
 import { ERR } from '../../shared/constants.js';
 import { sanitizeLoadout } from '../../shared/loadouts.js';
-import { levelInfo, UNLOCK_BY_ID, loadoutSlotsFor, LOADOUT_SLOT_LEVELS } from '../../shared/progression.js';
+import { LEVEL_MAX, levelInfo, UNLOCK_BY_ID, loadoutSlotsFor, LOADOUT_SLOT_LEVELS } from '../../shared/progression.js';
 import { SlidingWindow } from '../limits.js';
 import { DEFAULT_EQUIPPED } from './view.js';
 
@@ -19,7 +19,7 @@ import { DEFAULT_EQUIPPED } from './view.js';
 
 const EQUIP_KINDS = new Set(['camo', 'card', 'title']);
 const notAllowed = (message) => ({ code: ERR.NOT_ALLOWED, message });
-/** Account writes (equip, saveLoadout) a profile may make: [writes, window ms] across all its sockets (I2). */
+/** Account writes (equip, saveLoadout, prestige) a profile may make: [writes, window ms] across all its sockets (I2). */
 export const ACCOUNT_WRITES = Object.freeze([6, 3000]);
 const TOO_MANY_WRITES = Object.freeze({ code: ERR.RATE_LIMIT, message: 'Too many changes. Wait a moment.' });
 
@@ -45,7 +45,7 @@ export function createAccountWrites({ store, guard, view, adoptGuestRow, profile
     return row;
   }
 
-  /** One account write by a profile (equip, saveLoadout), unless it used up ACCOUNT_WRITES (I2). */
+  /** One account write by a profile (equip, saveLoadout, prestige), unless it used up ACCOUNT_WRITES (I2). */
   function takeWrite(profileId) {
     let w = writeBudget.get(profileId);
     if (!w) {
@@ -114,5 +114,24 @@ export function createAccountWrites({ store, guard, view, adoptGuestRow, profile
     return null;
   }
 
-  return { equip, saveLoadout, forgetWrite };
+  /**
+   * Prestige at level 100 (CONTRACT 6.7 "Prestige"): opt-in, and it only counts. XP (the overflow past
+   * level 100 included), stats, equipped and supply grants are untouched, so nothing unlocks or re-locks;
+   * the count goes up by one each time. Accounts and guests alike, like equip; a row-less guest is
+   * level 1 and refused below 100 like anyone else.
+   * @param {Identity|null|undefined} identity
+   * @returns {null|{code: string, message: string}}
+   */
+  function prestige(identity) {
+    if (!identity) return notAllowed('Your progress cannot be saved right now.');
+    const row = writableRow(identity, 'prestige');
+    if (!row && identity.kind === 'account') return notAllowed('Your progress cannot be saved right now.');
+    if (!row || levelInfo(row.xp).level < LEVEL_MAX) return notAllowed(`Prestige unlocks at level ${LEVEL_MAX}.`);
+    if (!takeWrite(row.id)) return TOO_MANY_WRITES;
+    if (!guard('prestige', () => (store.updateProfile(row.id, { prestige: (row.prestige || 0) + 1 }), true), false)) return notAllowed('Your progress cannot be saved right now.');
+    profilePush.schedule(row.id, false);
+    return null;
+  }
+
+  return { equip, saveLoadout, prestige, forgetWrite };
 }
