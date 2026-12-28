@@ -42,6 +42,7 @@ import { bootToolServer } from './lib/bootServer.mjs';
 import { chromePath, glArgs, slowScale } from './lib/chrome.mjs';
 import { endMatchNow } from './lib/endMatch.mjs';
 import { evaluateLevelsOff, heapSlope, soakWindow, SERVER_HEAP_SLOPE_MB, SOAK_WARMUP_MATCHES } from './lib/levelsOff.mjs';
+import { makeShot } from './lib/shot.mjs';
 import { chromium } from 'playwright-core';
 import { mkdirSync, writeFileSync } from 'node:fs';
 import { resolve, dirname } from 'node:path';
@@ -86,15 +87,7 @@ page.on('pageerror', (e) => errors.push(e.message));
 const cdp = await context.newCDPSession(page);
 const summary = { map: MAP, matches: [] };
 const shotErrors = [];
-/** Evidence, never a verdict (training-check's shot, trimmed): a timed-out capture is recorded. */
-const shot = async (name) => {
-  if (!SHOTS) return;
-  const err = await page.screenshot({ path: resolve(SHOTS, `${name}.jpg`), type: 'jpeg', quality: 70, timeout: waitMs(60000) })
-    .then(() => '', (e) => String((e && e.message) || e).slice(0, 120));
-  if (!err) return;
-  shotErrors.push(`${name}: ${err}`);
-  console.log(`INFO screenshot ${name} failed: ${err}`);
-};
+const shot = makeShot({ page, shotsDir: SHOTS, timeoutMs: waitMs(60000), errors: shotErrors });
 /** page.evaluate that survives a document on its way (training-check's evalSafe, verbatim). */
 async function evalSafe(fn, a) {
   for (let i = 0; ; i++) {

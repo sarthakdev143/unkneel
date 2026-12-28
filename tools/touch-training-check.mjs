@@ -19,6 +19,7 @@
 import { flag as flagValue } from './lib/argv.mjs';
 import { bootToolServer } from './lib/bootServer.mjs';
 import { chromePath, glArgs, slowScale } from './lib/chrome.mjs';
+import { makeShot } from './lib/shot.mjs';
 import { chromium } from 'playwright-core';
 import { mkdirSync } from 'node:fs';
 import { resolve, dirname } from 'node:path';
@@ -65,14 +66,7 @@ await page.addInitScript(() => {
 });
 
 const shotErrors = [];
-const shot = async (name) => {
-  if (!SHOTS) return;
-  const err = await page.screenshot({ path: resolve(SHOTS, `${name}.jpg`), type: 'jpeg', quality: 70, timeout: SHOT_MS })
-    .then(() => '', (e) => String((e && e.message) || e).slice(0, 120));
-  if (!err) return;
-  shotErrors.push(`${name}: ${err}`);
-  console.log(`INFO screenshot ${name} failed: ${err}`);
-};
+const shot = makeShot({ page, shotsDir: SHOTS, timeoutMs: SHOT_MS, errors: shotErrors });
 
 async function until(fn, timeout = waitMs(120000), what = 'condition') {
   const end = Date.now() + timeout;
