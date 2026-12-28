@@ -186,6 +186,54 @@ test('equip and saveLoadout: at most ACCOUNT_WRITES writes per profile per windo
   assert.equal(t.accounts.equip({ kind: 'account', profileId: other, guestId: '' }, 'camo', 'sand'), null, 'another profile has its own budget');
 });
 
+test('prestige: refused below level 100, for accounts and row-less guests alike (6.7)', async () => {
+  const t = await testAccounts();
+  const { profileId } = t.accounts.signInDev('Almost');
+  t.store.updateProfile(profileId, { xp: totalXpFor(99) });
+  const identity = { kind: 'account', profileId, guestId: '' };
+  assert.deepEqual(t.accounts.prestige(identity), { code: ERR.NOT_ALLOWED, message: 'Prestige unlocks at level 100.' });
+  assert.equal(t.store.getProfile(profileId).prestige, 0, 'a refusal writes nothing');
+  // A guest that has earned nothing yet is level 1: the same refusal, no row made.
+  assert.deepEqual(t.accounts.prestige({ kind: 'guest', profileId: 0, guestId: 'g'.repeat(32) }), { code: ERR.NOT_ALLOWED, message: 'Prestige unlocks at level 100.' });
+  assert.equal(t.store.getByGuest('g'.repeat(32)), null, 'no row was created to refuse it');
+  // No identity at all: the equip path's cannot-save refusal.
+  assert.deepEqual(t.accounts.prestige(undefined), { code: ERR.NOT_ALLOWED, message: 'Your progress cannot be saved right now.' });
+});
+
+test('prestige: at level 100 it increments, keeps every XP point (overflow included) and leaves stats and supply grants alone; again means +1 again', async () => {
+  const t = await testAccounts();
+  const { profileId } = t.accounts.signInDev('Centurion');
+  const xp = totalXpFor(100) + 12345;
+  t.store.updateProfile(profileId, { xp, matches: 210, wins: 100, kills: 500, deaths: 400 });
+  t.store.grantSupplyUnlock(profileId, 'gilded');
+  const identity = { kind: 'account', profileId, guestId: '' };
+  assert.equal(t.accounts.profileView(identity).prestige, 0, 'the view exposes the counter at 0 before');
+
+  assert.equal(t.accounts.prestige(identity), null);
+  let row = t.store.getProfile(profileId);
+  assert.equal(row.prestige, 1);
+  assert.equal(row.xp, xp, 'the overflow past level 100 is kept, not spent');
+  assert.deepEqual([row.matches, row.wins, row.kills, row.deaths], [210, 100, 500, 400], 'stats are untouched');
+  assert.deepEqual(t.store.supplyUnlocks(profileId), ['gilded'], 'supply grants survive');
+  const view = t.accounts.profileView(identity);
+  assert.equal(view.level, 100, 'still level 100');
+  assert.equal(view.prestige, 1, 'the view carries the new count');
+  assert.ok(view.owned.includes('gilded'), 'the supply-owned finish is still owned');
+  assert.ok(view.owned.includes('apex'), 'the level-100 finish unlocks by level and stays');
+
+  assert.equal(t.accounts.prestige(identity), null, 'prestige is repeatable at level 100');
+  row = t.store.getProfile(profileId);
+  assert.equal(row.prestige, 2);
+  assert.equal(row.xp, xp);
+  assert.equal(t.accounts.profileView(identity).prestige, 2);
+
+  // A guest with a row prestiges the same way (the equip path's row, adopted by its sockets).
+  const grow = t.store.createGuest('h'.repeat(32), t.clock.now);
+  t.store.updateProfile(grow.id, { xp: totalXpFor(100) });
+  assert.equal(t.accounts.prestige({ kind: 'guest', profileId: 0, guestId: 'h'.repeat(32) }), null);
+  assert.equal(t.store.getProfile(grow.id).prestige, 1);
+});
+
 test('equip: three changes in one loop turn send one profile per socket and one roomState per room (I2)', async () => {
   const t = await testAccounts();
   const h = createHarness({ humans: 2, accounts: t.accounts, start: false });

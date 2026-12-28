@@ -270,4 +270,13 @@ ALTER TABLE profiles DROP COLUMN ads_watched;
 ALTER TABLE profiles DROP COLUMN friends_spent;
 `,
   }),
+  // The prestige count (CONTRACT 6.7 "Prestige"): how many times a level-100 profile has
+  // prestiges. The prestige action itself lives in writes.js; this is only the counter's home.
+  // Adds one column only: nothing is dropped or rewritten.
+  Object.freeze({
+    version: 10,
+    sql: `
+ALTER TABLE profiles ADD COLUMN prestige INTEGER NOT NULL DEFAULT 0;
+`,
+  }),
 ]);

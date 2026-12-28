@@ -79,13 +79,14 @@ export function resolveDbFile(dir) {
  * @property {number} ratedDay     UTC day of the last match that moved it (-1: none): rd widens from it
  * @property {string} weekKey      `periods().weekly.key` of `weekXp` ('' before it: the first record resets)
  * @property {number} weekXp       XP earned in `weekKey` (the `weekly` board's column)
+ * @property {number} prestige     times this profile has prestiged at level 100 (migration 10)
  */
 
 const PROFILE_FIELDS = [
   'id', 'kind', 'guestId', 'googleSub', 'email', 'name', 'mergedInto', 'createdAt', 'xp', 'heldXp', 'matches', 'humanMatches', 'wins',
   'kills', 'deaths', 'assists', 'headshots', 'shots', 'hits', 'lastMatchDay', 'streakDays', 'lastLoginDay', 'sessionEpoch',
   'referralCode', 'referredBy', 'leanUntil', 'supporter', 'equipped', 'loadouts',
-  'rating', 'ratingRd', 'ratedMatches', 'ratedDay', 'weekKey', 'weekXp',
+  'rating', 'ratingRd', 'ratedMatches', 'ratedDay', 'weekKey', 'weekXp', 'prestige',
 ];
 const snake = (name) => name.replace(/[A-Z]/g, (c) => `_${c.toLowerCase()}`);
 /** camelCase field -> column */

@@ -6,6 +6,7 @@
 // site (an Origin header whose host is ours), carry JSON of at most 16 KiB,
 // and stay under 30 requests a minute per address.
 
+import { ERR } from '../../shared/constants.js';
 import { sanitizeName } from '../../shared/protocol.js';
 import { SILENT_LOG } from '../log.js';
 import { clientAddress, sameOrigin, secureRequest, parseProxyTrust } from '../address.js';
@@ -246,6 +247,22 @@ export function createAccountRoutes(accounts, { proxyTrust = parseProxyTrust('')
     return sendJson(res, 200, { ok: true, deleted: out });
   }
 
+  /** `POST /api/auth/prestige`: the opt-in level-100 prestige (CONTRACT 6.7 "Prestige"), for the signed-in
+   *  account or the guest of `guest`; answers the profile it just changed. */
+  async function prestige(req, res) {
+    const g = await guarded(req, res);
+    if (!g.ok) return true;
+    if (!accounts.store) return sendJson(res, 503, { error: 'unavailable' });
+    const identity = identityOf(req, g.body);
+    if (!identity) return sendJson(res, 401, { error: 'session' });
+    const err = accounts.prestige(identity);
+    if (err) {
+      if (err.code === ERR.RATE_LIMIT) return sendJson(res, 429, { error: 'rate', message: err.message }, { 'Retry-After': '60' });
+      return sendJson(res, 409, { error: 'prestige', message: err.message });
+    }
+    return sendJson(res, 200, { ok: true, profile: accounts.profileView(identity) });
+  }
+
   /** `POST /api/auth/export`: everything saved for the signed-in account, or for the guest of `guest`. */
   async function exportData(req, res) {
     const g = await guarded(req, res);
@@ -311,7 +328,7 @@ export function createAccountRoutes(accounts, { proxyTrust = parseProxyTrust('')
 
   const POST_ROUTES = {
     '/api/auth/google': google, '/api/auth/dev': dev, '/api/auth/logout': logout,
-    '/api/auth/delete': deleteProfile, '/api/auth/export': exportData,
+    '/api/auth/delete': deleteProfile, '/api/auth/export': exportData, '/api/auth/prestige': prestige,
     '/api/webhooks/bmc': bmcWebhook,
   };
 

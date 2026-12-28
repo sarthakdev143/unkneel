@@ -10,6 +10,7 @@ import { testAccounts, TEST_SECRET, TEST_WALL_START } from '../server/accounts/t
 import { createAccountRoutes } from '../server/accounts/http.js';
 import { signSession, signGuest } from '../server/accounts/tokens.js';
 import { createFakeConn } from './support/fakeConn.js';
+import { totalXpFor } from '../shared/progression.js';
 
 const CHILD_TABLES = ['weapon_kills', 'challenges', 'grants', 'match_receipts', 'supply_unlocks'];
 
@@ -46,7 +47,7 @@ async function post(route, path, body, { cookie, origin = 'http://127.0.0.1:3000
 }
 
 test('migration 6: openStore turns foreign_keys on and every child table cascades from profiles; the referrals index survives', async () => {
-  assert.equal(MIGRATIONS.at(-1).version, 9, 'migration 9 (dead ads/friends counters dropped) is the last word');
+  assert.equal(MIGRATIONS.at(-1).version, 10, 'migration 10 (the prestige counter) is the last word');
   const store = await openStore({ file: ':memory:' });
   try {
     assert.equal(store.db.prepare('PRAGMA foreign_keys').get().foreign_keys, 1, 'the pragma is on for this connection');
@@ -126,8 +127,8 @@ test('migration 6 on a populated version-5 database: one migration, orphans gone
   const store = new Store(db);
   try {
     store.migrate();
-    assert.equal(store.applied, 4, 'migrations 6, 7, 8 and 9 were pending');
-    assert.deepEqual(db.prepare('SELECT version FROM migrations ORDER BY version').all().map((r) => r.version), [1, 2, 3, 4, 5, 6, 7, 8, 9]);
+    assert.equal(store.applied, 5, 'migrations 6, 7, 8, 9 and 10 were pending');
+    assert.deepEqual(db.prepare('SELECT version FROM migrations ORDER BY version').all().map((r) => r.version), [1, 2, 3, 4, 5, 6, 7, 8, 9, 10]);
     assert.deepEqual(store.weaponKills(1), [{ weapon: 'kr7', kills: 3 }], 'the valid row came across byte for byte');
     assert.equal(store.addReceipt(1, 'r1'), false, 'the valid receipt is still claimed');
     assert.deepEqual(store.supplyUnlocks(2), ['u1']);
@@ -433,4 +434,32 @@ test('http export: an account and a guest get their data with the hidden rating 
   const res = await post(route, '/api/auth/export', {});
   assert.equal(res.status, 503);
   assert.deepEqual(res.body, { error: 'unavailable' });
+});
+
+test('http prestige: level 100 answers the changed profile with its XP kept; below 100 is 409; no auth is 401 (6.7)', async () => {
+  const { accounts, store } = await testAccounts();
+  try {
+    const account = store.createAccount({ googleSub: 'max', email: 'max@example.com', name: 'Max', now: 100, referralCode: null, referredBy: null });
+    store.updateProfile(account.id, { xp: totalXpFor(100) + 7 });
+    const route = createAccountRoutes(accounts);
+    const cookie = `bl_session=${signSession(TEST_SECRET, account.id, account.sessionEpoch, Math.floor(TEST_WALL_START / 1000))}`;
+
+    const res = await post(route, '/api/auth/prestige', {}, { cookie });
+    assert.equal(res.status, 200);
+    assert.equal(res.body.ok, true);
+    assert.equal(res.body.profile.prestige, 1, 'the answer carries the new count');
+    assert.equal(res.body.profile.level, 100);
+    assert.equal(store.getProfile(account.id).xp, totalXpFor(100) + 7, 'the overflow is kept, not spent');
+
+    const young = store.createAccount({ googleSub: 'ned', email: 'ned@example.com', name: 'Ned', now: 100, referralCode: null, referredBy: null });
+    const youngCookie = `bl_session=${signSession(TEST_SECRET, young.id, young.sessionEpoch, Math.floor(TEST_WALL_START / 1000))}`;
+    const no = await post(route, '/api/auth/prestige', {}, { cookie: youngCookie });
+    assert.equal(no.status, 409);
+    assert.deepEqual(no.body, { error: 'prestige', message: 'Prestige unlocks at level 100.' });
+    assert.equal(store.getProfile(young.id).prestige, 0, 'a refusal writes nothing');
+
+    assert.deepEqual((await post(route, '/api/auth/prestige', {})).body, { error: 'session' });
+  } finally {
+    store.close();
+  }
 });

@@ -1569,6 +1569,7 @@
  * @property {number} level
  * @property {number} into
  * @property {number} need
+ * @property {number} prestige  times this profile has prestiged at level 100 (6.7 "Prestige")
  * @property {number} heldXp
  * @property {{camo: string, card: string, title: string}} equipped
  * @property {string[]} owned   usable level and supply unlock ids
