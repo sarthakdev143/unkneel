@@ -49,8 +49,9 @@ async function withProfile({ profile = { level: 37, frac: 0.35, equipped: { camo
   const prof = profile === null ? null : mod.fixtures.makeProfile(profile);
   const ctx = { events, portal, settings: { get: () => name }, game: { getProfile: () => prof, getAccountConfig: () => config } };
   const opened = [];
+  const toasts = [];
   let closed = 0;
-  const panel = mod.profile.createProfilePanel(ctx, { closePanel: () => closed++, openPanel: (p) => opened.push(p), toast() {} });
+  const panel = mod.profile.createProfilePanel(ctx, { closePanel: () => closed++, openPanel: (p) => opened.push(p), toast: (text, kind, ms) => toasts.push([text, kind, ms]) });
   dom.doc.body.append(panel.el);
   // Esc goes the shell's own way (index.js escapePanel): the panel first, else the shell closes it,
   // which hides it and takes the focus out of it (inert, then gone), as a browser blurs the field.
@@ -66,7 +67,7 @@ async function withProfile({ profile = { level: 37, frac: 0.35, equipped: { camo
   try {
     panel.show();
     panel.focusTarget().focus();
-    await fn({ dom, panel, sent, q, opened, closed: () => closed, profile: prof, events });
+    await fn({ dom, panel, sent, q, opened, toasts, closed: () => closed, profile: prof, events });
   } finally {
     keys.dispose();
     panel.dispose();
@@ -592,5 +593,79 @@ test('profile column: a line takes the focus on pointermove; the XP hairline fil
       if (saved === undefined) delete globalThis.getComputedStyle;
       else globalThis.getComputedStyle = saved;
     }
+  });
+});
+
+// Prestige (CONTRACT 6.7 "Prestige"): the opt-in POST /api/auth/prestige, offered only at level 100
+// (the server's 409 is the authority; the gate here is courtesy). Microtasks only, as the fake DOM
+// owns the timers (uishell-profile-leaderboard.test.js's tick).
+const tickPrestige = async () => {
+  for (let i = 0; i < 10; i++) await Promise.resolve();
+};
+/** Stub fetch: records every call; `prestigeRes` answers the prestige POST, the boards answer empty. */
+async function withPrestigeFetch(prestigeRes, fn) {
+  const calls = [];
+  const realFetch = globalThis.fetch;
+  globalThis.fetch = async (url, init) => {
+    calls.push([String(url), init]);
+    if (String(url) === '/api/auth/prestige') return prestigeRes;
+    return { ok: true, status: 200, json: async () => ({ entries: [] }) };
+  };
+  try {
+    await fn(calls);
+  } finally {
+    globalThis.fetch = realFetch;
+  }
+}
+
+test('profile prestige (6.7): no Prestige line below level 100; at 100 it stands beside the level count', opts, async () => {
+  await withProfile({}, async ({ q }) => {
+    assert.equal(shown(q('.sh-prof__prestige')), false, 'level 37: no line (hidden, as Sign in / Sign out hide)');
+    assert.equal(q('.sh-prof__prestige').hidden, true);
+  });
+  await withProfile({ profile: { level: 100 } }, async ({ q, profile: prof, events }) => {
+    assert.equal(shown(q('.sh-prof__prestige')), true, 'level 100: the line is there');
+    assert.equal(textOf(q('.sh-prof__prestige')), 'Prestige', 'no count before the first prestige');
+    prof.prestige = 2;
+    events.emit(EV.PROFILE, {});
+    assert.equal(textOf(q('.sh-prof__prestige')), 'Prestige 2', 'the count rides beside it, as in the who-line');
+    assert.match(textOf(q('.sh-prof__who')), /Level 100 · Prestige 2/);
+  });
+});
+
+test('profile prestige (6.7): a press POSTs like sign-in (account.js post) and re-renders from the server profile', opts, async () => {
+  // The mocked answer carries 5, though the panel held 1: only the server's number may show.
+  let answer = null;
+  await withPrestigeFetch({ ok: true, status: 200, json: async () => ({ ok: true, profile: answer }) }, async (calls) => {
+    await withProfile({ profile: { level: 100 } }, async ({ q, profile: prof, toasts }) => {
+      prof.prestige = 1;
+      answer = { ...prof, prestige: 5 };
+      q('.sh-prof__prestige').click();
+      await tickPrestige();
+      const hit = calls.find(([url]) => url === '/api/auth/prestige');
+      assert.ok(hit, 'the press POSTed to /api/auth/prestige');
+      assert.equal(hit[1].method, 'POST');
+      assert.equal(hit[1].credentials, 'same-origin', 'the session cookie rides, as account.js post sends it');
+      assert.equal(hit[1].headers['Content-Type'], 'application/json');
+      assert.deepEqual(JSON.parse(hit[1].body), {}, 'an account sends no guest token');
+      assert.match(textOf(q('.sh-prof__who')), /Level 100 · Prestige 5/, 're-rendered from the returned profile, never incremented locally');
+      assert.equal(textOf(q('.sh-prof__prestige')), 'Prestige 5');
+      assert.deepEqual(toasts.filter(([, kind]) => kind === 'error'), [], 'no error said');
+    });
+  });
+});
+
+test('profile prestige (6.7): a 409 surfaces the server message through shell.toast and changes nothing', opts, async () => {
+  await withPrestigeFetch({ ok: false, status: 409, json: async () => ({ error: 'prestige', message: 'Prestige unlocks at level 100.' }) }, async (calls) => {
+    await withProfile({ profile: { level: 100 } }, async ({ q, profile: prof, toasts, events }) => {
+      prof.prestige = 3;
+      events.emit(EV.PROFILE, {});
+      assert.equal(textOf(q('.sh-prof__prestige')), 'Prestige 3');
+      q('.sh-prof__prestige').click();
+      await tickPrestige();
+      assert.ok(calls.some(([url]) => url === '/api/auth/prestige'));
+      assert.deepEqual(toasts, [['Prestige unlocks at level 100.', 'error', undefined]], 'the server words, through the panel notice path');
+      assert.equal(textOf(q('.sh-prof__prestige')), 'Prestige 3', 'the refused press invents no count');
+    });
   });
 });
