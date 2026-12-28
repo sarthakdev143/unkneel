@@ -15,7 +15,11 @@ import { AFTER_GUNS, PER_MAP, FOREGROUND_LATER } from './recordedOnly.js';
 import { footstepClass, handlingFamily, reloadTimeline } from './mix.js';
 import { WEAPONS } from '../../../shared/weapons.js';
 
-/** Opus in WebM where the browser plays it, else the MP3 copy. */
+/**
+ * Opus in WebM where the browser plays it, else the MP3 copy. An entry may narrow this with its
+ * own `formats` (the voice lines ship MP3 only: fetchId intersects the two, so a browser without
+ * WebM is unaffected and a WebM browser never asks for a file that does not exist).
+ */
 const SAMPLE_FORMATS = Object.freeze(['webm', 'mp3']);
 /**
  * Files are built with 3 ms of silence before their attack (the codecs' pre-echo goes there);
@@ -160,7 +164,7 @@ export function trimLead(ac, buf, lead = 0) {
  * @param {{
  *   ac: BaseAudioContext,
  *   bank: ReturnType<typeof import('./bank.js').createBank>,
- *   table?: Record<string, {files: readonly string[], v: string, loop?: readonly number[], loops?: readonly (readonly number[])[]}>,
+ *   table?: Record<string, {files: readonly string[], v: string, formats?: readonly string[], loop?: readonly number[], loops?: readonly (readonly number[])[]}>,
  *   base?: string,
  *   fetchImpl?: (url: string) => Promise<any>,
  *   canPlayType?: ((type: string) => string)|null,
@@ -240,7 +244,9 @@ export function createSamples(deps) {
   async function fetchId(id) {
     const entry = table[id];
     if (!entry || !doFetch) return false;
-    for (const ext of formats) {
+    // a per-entry `formats` narrows the global choice (the voice lines: MP3 only); none: unchanged
+    const entryFormats = entry.formats ? formats.filter((x) => entry.formats.includes(x)) : formats;
+    for (const ext of entryFormats) {
       try {
         // an id's files together (three or four small requests)
         // the foley always asks at low priority, even when a match asks for it while it loads
@@ -254,7 +260,7 @@ export function createSamples(deps) {
         return true;
       } catch (err) {
         if (disposed) return false;
-        if (ext === formats[formats.length - 1]) onError(err);
+        if (ext === entryFormats[entryFormats.length - 1]) onError(err);
       }
     }
     // neither format: silent (a bank with recipes, in the tests and the tools, renders the recipe)

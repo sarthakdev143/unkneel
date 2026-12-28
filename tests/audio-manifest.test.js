@@ -1,7 +1,7 @@
 // audio: the folder's manifest (tools/sfx/manifest.mjs). What every clip ships as, how many bytes
 // each format takes, and the ids that have one format but not the other: the numbers the
-// single-format decision rests on. The pairs are symmetric today and that list is pinned, so a new
-// asymmetry fails here instead of shipping (dropping a format is a later, measured decision).
+// single-format decision rests on. The one asymmetry is the voice lines (MP3 only, pinned exactly
+// below): any other asymmetry fails here instead of shipping.
 import test from 'node:test';
 import assert from 'node:assert/strict';
 import { mkdtempSync, readdirSync, rmSync, statSync, writeFileSync } from 'node:fs';
@@ -36,7 +36,7 @@ test('manifest: what the tool reports is a fresh readdir/stat scan of the folder
   assert.equal(files, readdirSync(AUDIO).filter((f) => /\.(webm|mp3)$/.test(f)).length, 'every file counted once');
 });
 
-test('manifest: every id in the table is a catalogue id and ships both formats', () => {
+test('manifest: every id in the table is a catalogue id and ships its formats (both, unless its entry names fewer)', () => {
   const m = scanAudio(AUDIO);
   const catalogue = new Set(SOUND_INDEX.map((e) => e.id));
   for (const [id, e] of Object.entries(SAMPLE_FILES)) {
@@ -44,7 +44,7 @@ test('manifest: every id in the table is a catalogue id and ships both formats',
     for (const f of e.files) {
       const have = m.ids[f];
       assert.ok(have, `${f} is in the folder`);
-      for (const x of AUDIO_FORMATS) assert.ok(have[x] > 0, `${f}.${x} ships`);
+      for (const x of e.formats ?? AUDIO_FORMATS) assert.ok(have[x] > 0, `${f}.${x} ships`);
     }
   }
 });
@@ -75,27 +75,36 @@ test('manifest: one-shot census — single-variant one-shots are exactly the int
   for (const [id, e] of Object.entries(SAMPLE_FILES)) {
     if (e.loop) assert.equal(e.files.length, 1, `${id}: a loop bed/emitter is one file`);
   }
-  // DS295: the three prop emitters are multi-take loops (`loops`, one exact pair per file, aligned
-  // with `files`): the shipped take first, then the ElevenLabs alternates. No other loop may grow
-  // takes: it is added here deliberately, with its pairs pinned in audio-world.test.js.
-  const MULTI_LOOP = { 'emit:ac': 3, 'emit:generator': 3, 'emit:fire': 2 };
+  // DS295's emitter alternates were dropped 2026-12-28 (portal 1,500-file cap): no entry ships a
+  // multi-take `loops` any more, and the three prop emitters are one file with one `loop` pair
+  // like the beds (their pairs are pinned in audio-world.test.js). A new multi-take loop must be
+  // added here deliberately.
   for (const [id, e] of Object.entries(SAMPLE_FILES)) {
-    if (e.loops) {
-      assert.ok(id in MULTI_LOOP, `${id}: a multi-take loop (only emit:ac/generator/fire)`);
-      assert.equal(e.files.length, MULTI_LOOP[id], `${id}: ${MULTI_LOOP[id]} takes`);
-      assert.equal(e.loops.length, e.files.length, `${id}: one loop pair per file`);
-      for (const p of e.loops) assert.ok(p[1] > p[0] && p[0] >= 0.1, `${id}: sane pair [${p}]`);
-    }
+    assert.ok(!e.loops, `${id}: no multi-take loops ship (the DS295 emitter alternates were dropped)`);
   }
-  for (const id of Object.keys(MULTI_LOOP)) assert.ok(SAMPLE_FILES[id]?.loops, `${id} ships its takes`);
+  for (const id of ['emit:ac', 'emit:generator', 'emit:fire']) {
+    assert.equal(SAMPLE_FILES[id].files.length, 1, `${id}: its shipped take only`);
+    assert.ok(SAMPLE_FILES[id].loop, `${id}: the single loop pair`);
+  }
 });
 
-test('manifest: the format pairs are symmetric today; this is the pinned asymmetry list', () => {
-  // Pinned: every clip in client/public/audio ships a .webm (Opus) and an .mp3 (587 pairs, none
-  // asymmetric). A new entry here is a clip with one format only: add its pair, or record the
-  // asymmetry here deliberately with the reason. Never replace this with an assert that any
-  // asymmetry is fine: a lone copy is a 404 on the browsers that ask for the other format.
-  assert.deepEqual(scanAudio(AUDIO).asymmetric, {});
+test('manifest: the format pairs are symmetric except the voice lines; this is the pinned asymmetry list', () => {
+  // Pinned: every clip in client/public/audio ships a .webm (Opus) and an .mp3, except the eight
+  // voice lines, which ship MP3 only (their entries carry `formats: ['mp3']`, so samples.js never
+  // asks a WebM browser for the missing copy — the portal 1,500-file cap, 2026-12-28). A new entry
+  // here is a clip with one format only: add its pair, or record the asymmetry here deliberately
+  // with the reason. Never replace this with an assert that any asymmetry is fine: a lone copy
+  // whose entry does not say so is a 404 on the browsers that ask for the other format.
+  assert.deepEqual(scanAudio(AUDIO).asymmetric, {
+    'voice-near-victory-1': ['mp3'],
+    'voice-one-minute-1': ['mp3'],
+    'voice-streak10-1': ['mp3'],
+    'voice-streak15-1': ['mp3'],
+    'voice-streak20-1': ['mp3'],
+    'voice-streak5-1': ['mp3'],
+    'voice-streak6-1': ['mp3'],
+    'voice-streak7-1': ['mp3'],
+  });
 });
 
 test('manifest: it reads the folder it is given, live (a clip added, half-paired or completed shows up)', () => {

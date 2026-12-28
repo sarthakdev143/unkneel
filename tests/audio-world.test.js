@@ -23,7 +23,9 @@ const WORLD = [...WORLD_COMBAT_IDS, ...WORLD_AMBIENCE_IDS];
  *  Raised 1.8 -> 2.0 MiB (2026-12-19): measured 1,921,980 B after tinnitus grew 1 -> 3 variants
  *  and distant:hydra joined the block. Raised 2.0 -> 2.2 MiB webm and 4.6 -> 5.2 MiB both
  *  (2026-12-23, DS295): measured 2,147,484 B webm / 5,128,856 B both after the five ElevenLabs
- *  emitter takes (+570,868 B both formats) joined emit:ac, emit:generator and emit:fire. */
+ *  emitter takes (+570,868 B both formats) joined emit:ac, emit:generator and emit:fire.
+ *  The five alternates were dropped again 2026-12-28 (portal cap, -570,868 B both): the caps
+ *  above are ceilings, not re-measured baselines, so they do not move for a deletion. */
 const BUDGET_WEBM = 2.2 * 1024 * 1024;
 const BUDGET_BOTH = 5.2 * 1024 * 1024;
 const BEDS = ['amb:wind', 'amb:desert', 'amb:range', 'amb:harbour', 'amb:room'];
@@ -71,15 +73,13 @@ test('world: distant reports ship their pinned take counts, recipe and files in 
   }
 });
 
-/** DS295: the emitters' takes, shipped loop pairs per file (variant 0 the original recording,
- *  then the ElevenLabs alternates measured by DS293), pinned exactly. */
+/** The emitters' shipped takes, one loop pair per file, pinned exactly. DS295's ElevenLabs
+ *  alternates (further pairs, measured by DS293) were dropped 2026-12-28 (portal 1,500-file
+ *  cap): each emitter keeps its original recording only, as a single `loop`. */
 const EMIT_LOOPS = {
-  'emit:ac': [[0.12, 10.1427], [0.12, 10.147], [0.12, 10.1649]],
-  // DS293 measured the generator alternates' aligned lengths at 12.095/12.133 on its unfiltered
-  // measurement chain; through the recipe's own filters (kept, per DS293's own baseline rule) the
-  // build's align search lands at 12.1105/12.0922: same cuts, same window, seamless either way.
-  'emit:generator': [[0.12, 12.1077], [0.12, 12.1105], [0.12, 12.0922]],
-  'emit:fire': [[0.12, 16.12], [0.12, 12.12]],
+  'emit:ac': [[0.12, 10.1427]],
+  'emit:generator': [[0.12, 12.1077]],
+  'emit:fire': [[0.12, 16.12]],
 };
 
 test('world: beds loop for 30 s or more between their loop points, emitters loop, one-shots do not', () => {
@@ -92,8 +92,9 @@ test('world: beds loop for 30 s or more between their loop points, emitters loop
     if (!loops) continue;
     assert.equal(e.files.length, pairs.length, `${id}: one loop pair per file`);
     if (EMITTERS.includes(id)) {
-      assert.deepEqual(pairs, EMIT_LOOPS[id], `${id}: its takes' shipped loop pairs`);
-      assert.equal(e.files.length, EMIT_LOOPS[id].length, `${id}: the original take plus the accepted alternates`);
+      assert.deepEqual(pairs, EMIT_LOOPS[id], `${id}: its shipped loop pair`);
+      assert.equal(e.files.length, EMIT_LOOPS[id].length, `${id}: the original take only (the alternates were dropped)`);
+      assert.ok(!e.loops, `${id}: a single \`loop\`, no multi-take \`loops\``);
     } else {
       assert.equal(e.files.length, 1, `${id}: a bed is one file`);
       assert.ok(!e.loops, `${id}: a bed keeps the single \`loop\` shape`);
@@ -156,10 +157,10 @@ test('world: every recording is CC0, its licence quoted from its page, with its 
   assert.ok(section.length > 100, 'LICENSES.md has the block\'s section');
   const keys = new Set(WORLD.filter((id) => SAMPLE_FILES[id]).flatMap((id) => SAMPLE_FILES[id].sources));
   assert.ok(keys.size >= 40);
-  // DS295 + DS294: six takes are the owner's ElevenLabs generations (commercial account,
-  // 2026-12-23), not freesound pages: their provenance is that account and date, and no page
-  // quote exists to carry.
-  const ELEVENLABS = new Set(['elAc2', 'elAc3', 'elGen2', 'elGen3', 'elFire3', 'elHydraDistant']);
+  // DS294: one shipped take is the owner's ElevenLabs generation (commercial account,
+  // 2026-12-23; DS295's five emitter alternates were dropped 2026-12-28), not a freesound page:
+  // its provenance is that account and date, and no page quote exists to carry.
+  const ELEVENLABS = new Set(['elHydraDistant']);
   for (const key of keys) {
     const s = SOURCES[key];
     assert.ok(s, key);
@@ -180,10 +181,11 @@ test('world: every recording is CC0, its licence quoted from its page, with its 
     assert.ok(row.includes(s.url) && row.includes(s.author) && row.includes(s.quote), `${key}: page, author and the quoted licence`);
   }
   for (const key of ELEVENLABS) assert.ok(keys.has(key), `${key}: its take ships in the block`);
+  for (const key of ['elAc2', 'elAc3', 'elGen2', 'elGen3', 'elFire3']) assert.ok(!keys.has(key), `${key}: its alternate take was dropped (2026-12-28)`);
   for (const id of WORLD) {
     if (SAMPLE_FILES[id]) assert.ok(section.includes(`\`${id}\``), `${id} is listed with its files`);
   }
-  // The world's own block is CC0 but the six ElevenLabs takes above. The announcer's voice lines are CC BY and credited.
+  // The world's own block is CC0 but the one ElevenLabs take above. The announcer's voice lines are CC BY and credited.
   assert.doesNotMatch(section, /CC[- ]BY|Attribution 3|Attribution 4|NonCommercial/i, 'the world block is CC0');
 });
 

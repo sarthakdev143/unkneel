@@ -151,8 +151,9 @@ test('voice: every line is a recorded file, never a tone', () => {
     const e = SAMPLE_FILES[id];
     assert.ok(e, `${id} is in the table`);
     assert.equal(e.synth, false, `${id} plays its recording only`);
+    assert.deepEqual([...e.formats], ['mp3'], `${id}: MP3 only (the scoped voice exception, CONTRACT 9.11)`);
     for (const f of e.files) {
-      assert.ok(existsSync(join(AUDIO, f + '.webm')), `${id}: ${f}.webm ships`);
+      assert.ok(!existsSync(join(AUDIO, f + '.webm')), `${id}: ${f}.webm does not ship`);
       assert.ok(existsSync(join(AUDIO, f + '.mp3')), `${id}: ${f}.mp3 ships`);
     }
   }

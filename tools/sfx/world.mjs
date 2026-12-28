@@ -524,20 +524,12 @@ const AMBIENCE = [
   loop('amb:desert', 'bed-desert', 'desertGrass', { from: 97, len: 32, rate: RATE.bed, hp: 45 }),
   loop('amb:range', 'bed-range', 'windGrass', { from: 66, len: 32, rate: RATE.bed, hp: 45 }),
   loop('amb:room', 'bed-room', 'hallTone', { from: 186, len: 32, rate: RATE.bed, hp: 75, eq: [['peak', 420, 0.8, 2]] }),
-  // DS295: each emitter keeps its shipped take and gains the accepted ElevenLabs alternates as
-  // further variants (same filters, baseline and ceiling; emit-fire-2 was rejected: rumble and pops,
-  // not crackle). Loop pairs are pinned in tests/audio-world.test.js.
-  loop('emit:generator', 'emit-generator', 'dieselGen', { from: 40, len: 12, xfade: 0.6, channels: 1, rate: RATE.emitter, hp: 110, eq: [['peak', 500, 0.8, 4], ['peak', 1600, 0.8, 3]], align: 0.05, takes: [
-    { src: 'elGen2', from: 0.5, len: 11.98 },
-    { src: 'elGen3', from: 0, len: 12.01 },
-  ] }),
-  loop('emit:ac', 'emit-ac', 'acUnit', { from: 18, len: 10, xfade: 0.6, channels: 1, rate: RATE.emitter, hp: 50, align: 0.05, takes: [
-    { src: 'elAc2', from: 1.5, len: 10.03 },
-    { src: 'elAc3', from: 13.0, len: 10.05 },
-  ] }),
-  loop('emit:fire', 'emit-fire', 'fireAmb', { from: 4, len: 16, xfade: 0.8, channels: 1, rate: RATE.emitter, hp: 60, ceiling: 0.56, takes: [
-    { src: 'elFire3', from: 0.5, len: 12 },
-  ] }),
+  // DS295's five ElevenLabs alternates were dropped 2026-12-28 (portal 1,500-file cap): each
+  // emitter keeps its shipped (first) take only, one file and one `loop` pair, as the beds do.
+  // Loop pairs are pinned in tests/audio-world.test.js.
+  loop('emit:generator', 'emit-generator', 'dieselGen', { from: 40, len: 12, xfade: 0.6, channels: 1, rate: RATE.emitter, hp: 110, eq: [['peak', 500, 0.8, 4], ['peak', 1600, 0.8, 3]], align: 0.05 }),
+  loop('emit:ac', 'emit-ac', 'acUnit', { from: 18, len: 10, xfade: 0.6, channels: 1, rate: RATE.emitter, hp: 50, align: 0.05 }),
+  loop('emit:fire', 'emit-fire', 'fireAmb', { from: 4, len: 16, xfade: 0.8, channels: 1, rate: RATE.emitter, hp: 60, ceiling: 0.56 }),
   oneShot('amb:gull', 'amb-gull', [
     [['gullCall', 0.43, { len: 1.2, hold: 0.8, tau: 0.25, hp: 400, pre: 0.05, win: 0.2 }]],
     [['gullPass', 6.29, { len: 1.6, hold: 1.0, tau: 0.3, hp: 400, pre: 0.05, win: 0.3 }]],

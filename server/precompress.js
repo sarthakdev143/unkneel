@@ -15,18 +15,21 @@ import { COMPRESSIBLE_EXTENSIONS, COMPRESS_MAX_BYTES } from './static.js';
 const brotliAsync = promisify(brotliCompress);
 
 /**
- * Build-time siblings only from 512 KiB up (the portal dist file budget: every .br counts
+ * Build-time siblings only from 1 MiB up (the portal dist file budget: every .br counts
  * toward CrazyGames' 1,500-file cap). Raised from 32 KiB on 2026-12-26 with measurement: the
  * 32 KiB floor minted 21 siblings over a 1,498-file base (1,519 shipped vs the cap).
  * the build-size test — which skips precompress for CPU reasons — stayed green. A first raising to 192 KiB still predicted 3 siblings in CI
  * (run 51867393864: 1,498 + 3 = 1,501): three.js (657,759 B), soldier.bin (504,280 B),
  * world chunk (317,690 B); soldier.bin was the missed third file. At 512 KiB
- * only three.js keeps a q11 sibling (1,499 predicted); soldier.bin and the world chunk are compressed
+ * only three.js kept a q11 sibling (1,499 predicted); soldier.bin and the world chunk are compressed
  * on the fly by the static server (brotli q5, cached in memory), at no measurable cost. The
  * build-size portal test now counts predicted siblings honestly (collectPrecompressible).
+ * Raised to 1 MiB on 2026-12-28: three.js (657,759 B) is now served on the fly q5 like
+ * soldier.bin and the world chunk, so no file keeps a q11 sibling (0 predicted) — the headroom
+ * pays for the voice lines' MP3 files under the same 1,500 cap.
  * The serving threshold itself (COMPRESS_MIN_BYTES) is unchanged.
  */
-const PRECOMPRESS_MIN_BYTES = 512 * 1024;
+const PRECOMPRESS_MIN_BYTES = 1024 * 1024;
 
 const SKIP = new Set(['index.html', 'site.webmanifest']);
 

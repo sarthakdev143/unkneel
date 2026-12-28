@@ -102,8 +102,10 @@ export const VOICE_SOURCES = {
 };
 
 /**
- * Opus (WebM) and MP3 bit rates (kbps) of the voice lines (mono). Speech at 40 kbps Opus keeps
- * the voices whole; the MP3 copy is the one a browser without WebM gets.
+ * Opus (WebM) and MP3 bit rates (kbps) of the voice lines (mono). The lines ship MP3 only
+ * (`formats: ['mp3']` below — the scoped exception to the two-formats decision, CONTRACT 9.11:
+ * eight small files against the portal cap, and MP3 covers every browser); the WebM rate is
+ * kept named here only as the rate a future dual-format rebuild would encode.
  */
 export const VOICE_RATE = Object.freeze({ webm: 40, mp3: 64 });
 
@@ -180,6 +182,9 @@ function line(id, file, source, { hp = 0, presenceDb = BAND.presenceDb } = {}) {
     variants: 1,
     channels: 1,
     rate: VOICE_RATE,
+    // MP3 only (2026-12-28, portal 1,500-file cap): build.mjs encodes just this kind and writes
+    // `formats: ['mp3']` into the table, so samples.js never asks a WebM browser for a .webm copy
+    formats: ['mp3'],
     sources: [source],
     // The line's own corner/lift on top of the shared channel (0 / BAND.presenceDb when it takes
     // the channel as-is): what its build runs, and what tests/audio-voice pins against the

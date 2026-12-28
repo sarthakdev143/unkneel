@@ -376,11 +376,6 @@ loudness-matched, never synthesised (`tools/sfx/world.mjs`). An id with no recor
 | dogEcho | dog barks far echo.flac | kyles | https://freesound.org/people/kyles/sounds/453433/ | CC0 1.0 (https://creativecommons.org/publicdomain/zero/1.0/): "You can copy, modify, distribute and perform the sound, even for commercial purposes, all without the need of asking permission to the author." | amb:dog: dog barks far off, with echo |
 | dogFar | Angry big dog barking - Far [d15].wav | v23 | https://freesound.org/people/v23/sounds/440865/ | CC0 1.0 (https://creativecommons.org/publicdomain/zero/1.0/): "You can copy, modify, distribute and perform the sound, even for commercial purposes, all without the need of asking permission to the author." | amb:dog: a big dog barking, 30-40 m away |
 | dynamiteFar | Dynamite explosion in the mountain | felix.blume | https://freesound.org/people/felix.blume/sounds/251401/ | CC0 1.0 (https://creativecommons.org/publicdomain/zero/1.0/): "You can copy, modify, distribute and perform the sound, even for commercial purposes, all without the need of asking permission to the author." | explosion:frag_far: dynamite blasting rock on a mountain road, its echoes |
-| elAc2 | emit-ac-2.wav (ElevenLabs generation) | ElevenLabs Sound Effects (commercial account) | ElevenLabs Sound Effects (commercial account) | ElevenLabs Sound Effects (commercial account), generated 2026-12-23 | emit:ac variant 2: an air-conditioning unit hum |
-| elAc3 | emit-ac-3.wav (ElevenLabs generation) | ElevenLabs Sound Effects (commercial account) | ElevenLabs Sound Effects (commercial account) | ElevenLabs Sound Effects (commercial account), generated 2026-12-23 | emit:ac variant 3: an air-conditioning unit hum |
-| elFire3 | emit-fire-3.wav (ElevenLabs generation) | ElevenLabs Sound Effects (commercial account) | ElevenLabs Sound Effects (commercial account) | ElevenLabs Sound Effects (commercial account), generated 2026-12-23 | emit:fire variant 2: a fire crackling (the weakest accept: a hiss swell repeats) |
-| elGen2 | emit-generator-2.wav (ElevenLabs generation) | ElevenLabs Sound Effects (commercial account) | ElevenLabs Sound Effects (commercial account) | ElevenLabs Sound Effects (commercial account), generated 2026-12-23 | emit:generator variant 2: a running generator |
-| elGen3 | emit-generator-3.wav (ElevenLabs generation) | ElevenLabs Sound Effects (commercial account) | ElevenLabs Sound Effects (commercial account) | ElevenLabs Sound Effects (commercial account), generated 2026-12-23 | emit:generator variant 3: a running generator |
 | elHydraDistant | Rocket launcher shot, distant | ElevenLabs Sound Effects | ElevenLabs Sound Effects (generated 2026-12-23) | ElevenLabs Sound Effects, commercial plan, generated 2026-12-23 | distant:hydra variant 4: a distant launcher shot, cut and darkened like its siblings |
 | fireAmb | fire ambience, flames, crackles, pops, burning | ahriik | https://freesound.org/people/ahriik/sounds/508110/ | CC0 1.0 (https://creativecommons.org/publicdomain/zero/1.0/): "You can copy, modify, distribute and perform the sound, even for commercial purposes, all without the need of asking permission to the author." | emit:fire: a fire burning, crackles and pops |
 | firecrackerCity | Firecracker Explosion | unfa | https://freesound.org/people/unfa/sounds/609588/ | CC0 1.0 (https://creativecommons.org/publicdomain/zero/1.0/): "You can copy, modify, distribute and perform the sound, even for commercial purposes, all without the need of asking permission to the author." | explosion:flash: a firecracker in a concrete city street |
@@ -493,9 +488,9 @@ loudness-matched, never synthesised (`tools/sfx/world.mjs`). An id with no recor
 | `distant:p9` | dist-p9-1, dist-p9-2, dist-p9-3 | dist9mm, distPistolMid, distRange9mm |
 | `distant:vesper` | dist-vesper-1, dist-vesper-2, dist-vesper-3 | dist9mm, distPistolFar, distRange9mm |
 | `distant:warden` | dist-warden-1, dist-warden-2, dist-warden-3 | distM110, distRifleBoom, distWoods |
-| `emit:ac` | emit-ac-1, emit-ac-2, emit-ac-3 | acUnit, elAc2, elAc3 |
-| `emit:fire` | emit-fire-1, emit-fire-2 | fireAmb, elFire3 |
-| `emit:generator` | emit-generator-1, emit-generator-2, emit-generator-3 | dieselGen, elGen2, elGen3 |
+| `emit:ac` | emit-ac-1 | acUnit |
+| `emit:fire` | emit-fire-1 | fireAmb |
+| `emit:generator` | emit-generator-1 | dieselGen |
 | `explosion:flash` | flash-1, flash-2 | firecrackerCity, cherryBomb |
 | `explosion:frag` | frag-1, frag-2 | tanneriteNear, tanneriteTree |
 | `explosion:frag_far` | frag-far-1, frag-far-2 | dynamiteFar |

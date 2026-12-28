@@ -110,7 +110,7 @@ test('samples: every gun, the hit feedback, the stingers and the interface have 
   }
 });
 
-test('samples: every listed file ships in both formats, stamped by its bytes, within the size budget', () => {
+test('samples: every listed file ships in its formats (both, unless its entry names fewer), stamped by its bytes, within the size budget', () => {
   let all = 0;
   let webm = 0;
   const listed = new Set();
@@ -118,7 +118,7 @@ test('samples: every listed file ships in both formats, stamped by its bytes, wi
     const hash = createHash('sha1');
     let bytes = 0;
     for (const f of e.files) {
-      for (const ext of ['webm', 'mp3']) {
+      for (const ext of e.formats ?? ['webm', 'mp3']) {
         const p = join(AUDIO, `${f}.${ext}`);
         assert.ok(existsSync(p), `${f}.${ext}`);
         const buf = readFileSync(p);
@@ -152,9 +152,10 @@ test('samples: LICENSES.md names every source with its page, author and its lice
   for (const key of used) {
     const s = SOURCES[key];
     assert.ok(s, `source ${key} is described in tools/sfx/sources.mjs`);
-    // the six ElevenLabs takes (DS294 ammo/Hydra, DS295 emitters) have no source page: their
-    // "url" names the generator and their licence names the commercial account and date
-    const elevenLabs = ['elAmmoLand', 'elHydraDistant', 'elAc2', 'elAc3', 'elGen2', 'elGen3', 'elFire3'].includes(key);
+    // the two shipped ElevenLabs takes (DS294 ammo/Hydra; DS295's five emitter alternates were
+    // dropped 2026-12-28) have no source page: their "url" names the generator and their licence
+    // names the commercial account and date
+    const elevenLabs = ['elAmmoLand', 'elHydraDistant'].includes(key);
     if (elevenLabs) assert.match(s.licence, /^ElevenLabs Sound Effects(?: \(commercial account\)|, commercial plan), generated 2026-12-23$/, `${key}: its licence`);
     else assert.match(s.url, /^https:\/\/(freesound\.org\/people\/[^/]+\/sounds\/\d+\/|kenney\.nl\/assets\/[a-z-]+|github\.com\/sgossner\/VSCO-2-CE\/blob\/master\/[A-Za-z0-9/_%-]+\.wav|opengameart\.org\/content\/[a-z0-9-]+)$/, key);
     // CC0 for every recording but the announcer's voice lines: their sources are CC BY and ask for the
@@ -295,6 +296,20 @@ test('samples: Opus in WebM where the browser plays it, else MP3', () => {
   assert.equal(pickFormat(() => {
     throw new Error('no media');
   }), 'mp3');
+});
+
+test('samples: a per-entry formats override fetches only those formats, even where WebM plays (the voice lines ship MP3 only)', async () => {
+  const table = Object.freeze({
+    'voice:streak5': { files: ['voice-streak5-1'], v: 'aaa', formats: Object.freeze(['mp3']) },
+    'ui:click': { files: ['ui-click-1'], v: 'bbb' },
+  });
+  const { ac } = fakeAc();
+  const bank = createRecipeBank({ deferred: Object.keys(table) });
+  const f = fakeFetch();
+  const s = createSamples({ ac, bank, table, fetchImpl: f.fn, canPlayType: () => 'probably' });
+  await s.load(['voice:streak5', 'ui:click']);
+  assert.deepEqual(f.urls, ['audio/voice-streak5-1.mp3?v=aaa', 'audio/ui-click-1.webm?v=bbb'], 'the override entry takes MP3 only; an entry without one keeps the global WebM-first behaviour');
+  assert.equal(s.state('voice:streak5'), 'ready');
 });
 
 /** A context that decodes "files" whose bytes say how many samples of leading silence they have. */
@@ -558,7 +573,9 @@ test('engine: everything loads from the first gesture: the loadout\'s guns first
     const first = ['longbow-1', 'longbow-2', 'longbow-3', 'judge-1', 'judge-2', 'judge-3'].map((f) => `audio/shot-${f}.webm`);
     assert.deepEqual(urls.slice(0, 6).map((u) => u.split('?')[0]), first, 'the loadout first, at once');
     for (let i = 0; i < 60 && e.commands['audio.stats']().samples.ready < LOADED.length; i++) await settle(10);
-    assert.ok(urls.every((u) => /^audio\/[a-z0-9-]+\.webm\?v=[0-9a-f]{10}$/.test(u)));
+    assert.ok(urls.every((u) => /^audio\/[a-z0-9-]+\.(?:webm|mp3)\?v=[0-9a-f]{10}$/.test(u)));
+    assert.ok(urls.filter((u) => u.includes('.mp3')).every((u) => u.includes('voice-')), 'only the voice lines (formats: [\'mp3\']) fetch MP3 on a WebM browser');
+    assert.ok(urls.some((u) => u.includes('voice-streak5-1.mp3')), 'and the voice lines do fetch their MP3');
     assert.equal(urls.length, ALL_FILES, 'every file, each once');
     e.events.emit(EV.APP_STATE, { state: 'loading', prev: 'menu' });
     await settle();
