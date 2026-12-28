@@ -26,6 +26,7 @@ import { bootToolServer } from './lib/bootServer.mjs';
 import { chromePath, glArgs, slowScale } from './lib/chrome.mjs';
 import { holdMatchClocks } from './lib/endMatch.mjs';
 import { evaluateLevelsOff } from './lib/levelsOff.mjs';
+import { makeShot } from './lib/shot.mjs';
 import { chromium } from 'playwright-core';
 import { execSync } from 'node:child_process';
 import { mkdirSync, writeFileSync } from 'node:fs';
@@ -139,15 +140,7 @@ await page.addInitScript(
 );
 
 const shotErrors = [];
-/** Evidence, never a verdict: a capture that times out (a software frame can take minutes) is recorded, not thrown. */
-const shot = async (name) => {
-  if (!SHOTS) return;
-  const err = await page.screenshot({ path: resolve(SHOTS, `${name}.jpg`), type: 'jpeg', quality: 70, timeout: SHOT_MS })
-    .then(() => '', (e) => String((e && e.message) || e).slice(0, 120));
-  if (!err) return;
-  shotErrors.push(`${name}: ${err}`);
-  console.log(`INFO screenshot ${name} failed: ${err}`);
-};
+const shot = makeShot({ page, shotsDir: SHOTS, timeoutMs: SHOT_MS, errors: shotErrors });
 /** page.evaluate that survives a document on its way (an older build reloads into and out of Training). */
 async function evalSafe(fn, a) {
   const deadline = Date.now() + waitMs(30000);
