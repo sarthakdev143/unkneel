@@ -28,16 +28,17 @@ export const HEAP_SLOPE_MB = 0.3;
 export const SOAK_WARMUP_MATCHES = 2;
 
 // Server-heap slope budget (MB a match over the soak window) for heapSlope below.
-// RECORD-ONLY until baselines exist: null means the gate prints the measured slope
-// but does not judge it. Set it only from 3-5 `node --expose-gc` baseline runs on
-// one SHA (without --expose-gc global.gc?.() is a no-op and the series is
-// uncollected garbage, invalid for a threshold): budget = measured slope * 2,
-// floored at 3σ√2/repeats from the baseline samples' noise. Procedure: GOAL/prep lane.
-// Convention (pinned in tests/tools-training-gate.test.js): budget null => ok null
-// (not judged; the caller treats null-ok as pass-with-warning); a malformed series
-// => slope null and ok false even when the budget is null, so a caller that has
-// exposed GC can still fail closed on it.
-export const SERVER_HEAP_SLOPE_MB = null;
+// Set from `node --expose-gc` baseline runs (without --expose-gc global.gc?.() is a
+// no-op and the series is uncollected garbage, invalid for a threshold): measured
+// W=2 endpoint slopes 0.0673 (run 52134019085 @da7d29ae, 48.78->49.52), 0.0664
+// (run 52140689397 @f1c21353, 48.77->49.50) and 0.0691 (run 52156813778 @f1c21353,
+// 48.76->49.52), all over 11 repeats; per-run noise floors 3σ√2/repeats 0.020-0.026.
+// Budget = max(2 x worst slope = 0.138, floor) rounded up to 2dp = 0.14 — a real
+// per-match leak slopes far above the bounded retained-cache drift these baselines
+// measure. Convention (pinned in tests/tools-training-gate.test.js):
+// an explicit budget judges slope <= budget; a malformed series => slope null and
+// ok false regardless, so a caller that has exposed GC fails closed on it.
+export const SERVER_HEAP_SLOPE_MB = 0.14;
 
 /**
  * Endpoint heap slope over a soak window, mirroring evaluateLevelsOff: window is
