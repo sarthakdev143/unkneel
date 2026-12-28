@@ -12,7 +12,7 @@
 import { EV } from '../../../../shared/events.js';
 import { NAME_MAX } from '../../../../shared/constants.js';
 import { sanitizeName } from '../../../../shared/protocol.js';
-import { UNLOCKS, UNLOCK_BY_ID, totalXpFor } from '../../../../shared/progression.js';
+import { UNLOCKS, UNLOCK_BY_ID, totalXpFor, LEVEL_MAX } from '../../../../shared/progression.js';
 import { h, setText, setClass, focusEl } from './dom.js';
 import { requestSound, textField } from './controls.js';
 import { ground } from './frame.js';
@@ -258,9 +258,19 @@ export function createProfilePanel(ctx, shell) {
   });
   nameField.addEventListener('blur', () => commitName(true));
   const rename = line('Change callsign', () => startEdit(), { quiet: true, cls: 'sh-prof__rename' });
+  // Prestige (6.7): opt-in at level 100 only (paint hides the line below it; the server's 409 is the
+  // authority). The profile the prestige POST answers with, until the next PROFILE push supersedes it:
+  // the HTTP route does not push over the socket, and paint reads getProfile(), which only account.js
+  // sets. A plain press: nothing is lost (XP, level and unlocks all stay), so no confirm step.
+  const prestigeBtn = line('Prestige', () => prestige(), { quiet: true, cls: 'sh-prof__prestige' });
+  prestigeBtn.hidden = true;
+  const prestigeLabel = prestigeBtn.querySelector('.sh-vi__label');
+  /** @type {any} the server's profile from the last prestige answer, or null */
+  let prestigeView = null;
+  let prestiging = false;
   const signOut = line('Sign out', () => emit(EV.UI_SIGN_OUT, {}), { quiet: true, sound: 'back', cls: 'sh-prof__signout' });
   const signIn = line('Sign in', () => shell.openPanel('signin'), { quiet: true, cls: 'sh-prof__signin' });
-  const menu = h('nav.sh-v3__menu.sh-prof__menu', { 'aria-label': 'Profile' }, [pageLines.career, pageLines.unlocks, pageLines.invite, h('hr.sh-v3__rule'), rename, signOut, signIn]);
+  const menu = h('nav.sh-v3__menu.sh-prof__menu', { 'aria-label': 'Profile' }, [pageLines.career, pageLines.unlocks, pageLines.invite, h('hr.sh-v3__rule'), rename, prestigeBtn, signOut, signIn]);
   const column = h('section.sh-prof__col.sh-block', { style: '--sh-i: 0' }, [
     h('div.sh-v3__kicker', { text: 'Profile' }),
     h('div.sh-prof__name', null, [callsign, nameField, card]),
@@ -456,6 +466,47 @@ export function createProfilePanel(ctx, shell) {
     else manual();
   }
 
+  // Prestige (6.7): POST /api/auth/prestige shaped as account.js's post() (game/account.js:87) — same
+  // method, JSON headers, same-origin credentials and guest token in the body, never throws: the
+  // answer's status and body decide. 200 re-renders from the returned profile (the server's count,
+  // never a local increment); 409/429/401 say the server's message through shell.toast, the panel's
+  // one notice path. The post() abort deadline is not mirrored: this panel's own fetch (loadBoard)
+  // has none, and its timers are the fake DOM's in tests.
+  async function prestige() {
+    if (prestiging) return;
+    prestiging = true;
+    prestigeBtn.disabled = true;
+    try {
+      if (typeof fetch !== 'function') throw new Error('no fetch');
+      const res = await fetch('/api/auth/prestige', {
+        method: 'POST',
+        headers: { 'Content-Type': 'application/json' },
+        credentials: 'same-origin',
+        body: JSON.stringify({ guest: ctx.net?.getGuestToken?.() || undefined }),
+      });
+      /** @type {any} */
+      let body = null;
+      try {
+        body = await res.json();
+      } catch {
+        body = null;
+      }
+      if (res.status === 200 && body?.profile) {
+        prestigeView = body.profile;
+        paint(true);
+        shell.toast('Prestige done.', 'info');
+        return;
+      }
+      const message = body && typeof body.message === 'string' && body.message ? body.message : res.status === 401 ? 'Sign in again to prestige.' : 'Prestige failed. Try again.';
+      shell.toast(message, 'error');
+    } catch {
+      shell.toast('Prestige failed. Try again.', 'error');
+    } finally {
+      prestiging = false;
+      prestigeBtn.disabled = false;
+    }
+  }
+
   // ---------------------------------------------------------------- paint ---
   // M5: the panel is repainted for a new profile (every PROFILE is a new object) or a new minute (the
   // weekly clocks), not every frame.
@@ -463,7 +514,7 @@ export function createProfilePanel(ctx, shell) {
   let paintedMinute = -1;
   function paint(force) {
     const game = ctx.game;
-    const profile = game?.getProfile?.() || null;
+    const profile = prestigeView || game?.getProfile?.() || null;
     const config = game?.getAccountConfig?.() || null;
     const now = Date.now();
     const minute = Math.floor(now / 60000);
@@ -568,6 +619,9 @@ export function createProfilePanel(ctx, shell) {
     }
 
     // Foot and the sign line.
+    const atMax = !!profile && profile.level === LEVEL_MAX;
+    prestigeBtn.hidden = !atMax;
+    if (atMax && prestigeLabel) setText(prestigeLabel, (profile.prestige || 0) > 0 ? `Prestige ${profile.prestige}` : 'Prestige');
     signOut.hidden = !account;
     signIn.hidden = account || !profile || !config || unset;
     setText(footText, account ? 'Signed in with Google' : profile ? 'Playing as a guest: progress is kept on this browser' : '');
@@ -668,7 +722,10 @@ export function createProfilePanel(ctx, shell) {
   el.addEventListener('keydown', onKey);
 
   const offs = [
-    ctx.events.on(EV.PROFILE, () => paint(true)),
+    ctx.events.on(EV.PROFILE, () => {
+      prestigeView = null; // a server push supersedes the prestige answer's profile
+      paint(true);
+    }),
     ctx.events.on(EV.SETTINGS_CHANGED, (p) => {
       if (p.key === 'callsign' && !editing) paint(true);
     }),
