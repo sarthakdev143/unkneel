@@ -136,9 +136,15 @@ const SHEET_WORKER_GZIP = 5190;
  * Mantis, four distinct recordings, keeps its four): -181,430 B both formats, 22 files,
  * taking audio/ to 9,550,166 bytes (.webm 4,011,046 + .mp3 5,539,120 by tools/sfx/manifest.mjs);
  * dist/ falls by the same delta. 22 files is the portal-cap lever: 1,514 -> 1,492 files.
+ * Re-baselined (2026-12-28, bundled portal-cap slice): the eight voice lines' .webm copies
+ * (-82,870 B, 8 files; they ship MP3 only now) and DS295's five emitter alternates (-570,868 B
+ * both formats, 10 files) were deleted: -653,738 B and -18 files in all, taking audio/ to
+ * 8,896,428 bytes in 1,150 files (.webm 3,702,672 + .mp3 5,193,756 by tools/sfx/manifest.mjs);
+ * dist/ falls by the same delta. With the precompress floor at 1 MiB (0 predicted .br
+ * siblings), the predicted shipped total is 1,480 files (was 1,499 at the 512 KiB floor).
  */
-const DIST_TOTAL_BYTES = 52124530;
-const AUDIO_TOTAL_BYTES = 9550166;
+const DIST_TOTAL_BYTES = 51470792;
+const AUDIO_TOTAL_BYTES = 8896428;
 /**
  * Portal bundle gate (docs/PORTALS.md, CrazyGames requirements, read 2026-12-18): "Keep the complete
  * build at or below 250 MB, at or below 1,500 files, and initial download at or below 50 MB".
@@ -499,7 +505,7 @@ async function walk(dir, rel = '') {
  * The recorded sounds (CONTRACT 9.11) are Opus in WebM under audio/: audio, not video. Exactly the
  * files sampleFiles.js lists, so no video can hide among them.
  */
-const SOUND_FILES = new Set(Object.values(SAMPLE_FILES).flatMap((e) => e.files.map((f) => `audio/${f}.webm`)));
+const SOUND_FILES = new Set(Object.values(SAMPLE_FILES).flatMap((e) => (e.formats && !e.formats.includes('webm') ? [] : e.files.map((f) => `audio/${f}.webm`))));
 const isVideo = (p) => /\.(mp4|webm|mov|m4v)$/i.test(p) && !SOUND_FILES.has(p);
 
 test('the recorded sounds are the only WebM files under audio/, and nothing names them up front', async () => {

@@ -13,11 +13,12 @@ import { writePrecompressed, collectPrecompressible } from '../server/precompres
 
 /** Bytes whose brotli quality 11 and gzip level 9 differ from on-the-fly quality 5 / level 6. */
 function payload() {
-  // One copy is 43,020 bytes; 16 copies (688,320 B) put the payload over the 512 KiB sibling
-  // floor (raised 2026-12-26: at 192 KiB CI predicted three.js + soldier.bin + world = 1,501).
+  // One copy is 43,020 bytes; 32 copies (1,376,640 B) put the payload over the 1 MiB sibling
+  // floor (raised 2026-12-28 from 512 KiB: at 512 KiB three.js 657,759 B still kept the last
+  // predicted sibling; at 192 KiB CI in Dec predicted three.js + soldier.bin + world = 1,501).
   let text = '';
   for (let i = 0; i < 700; i++) text += `unkneel load ${i} ${'abc'.repeat(i % 7)} ${(i * 17).toString(36)}\n`;
-  return Buffer.concat(Array.from({ length: 16 }, () => Buffer.from(text + text)));
+  return Buffer.concat(Array.from({ length: 32 }, () => Buffer.from(text + text)));
 }
 
 const brotli11 = (raw) => brotliCompressSync(raw, { params: { [zlib.BROTLI_PARAM_QUALITY]: 11, [zlib.BROTLI_PARAM_SIZE_HINT]: raw.length } });
@@ -30,8 +31,11 @@ test('writePrecompressed: only eligible files gain a q11 brotli sibling (never a
     await writeFile(join(root, 'assets', 'app.js'), raw);
     await writeFile(join(root, 'index.html'), '<!doctype html><title>x</title>');
     await writeFile(join(root, 'assets', 'tiny.js'), 'export const n = 1;\n');
-    // 128 KiB: over the old 32 KiB floor, under the portal-budget 512 KiB floor — no sibling.
+    // 128 KiB: over the old 32 KiB floor, under the portal-budget 1 MiB floor — no sibling.
+    // (A 512 KiB file sits here too now: three.js at 657,759 B gets no sibling either.)
     await writeFile(join(root, 'assets', 'mid.js'), Buffer.alloc(128 * 1024, 97));
+    // 640 KiB: over the old 512 KiB floor (three.js's size class), under the 1 MiB floor.
+    await writeFile(join(root, 'assets', 'threeish.js'), Buffer.alloc(640 * 1024, 98));
     await writeFile(join(root, 'assets', 'song.mp3'), raw);
     await writeFile(join(root, 'assets', 'world-x-mesh.bin'), gzipSync(raw));
     const n = await writePrecompressed(root);
@@ -39,8 +43,9 @@ test('writePrecompressed: only eligible files gain a q11 brotli sibling (never a
     assert.ok((await readFile(join(root, 'assets', 'app.js.br'))).equals(brotli11(raw)), 'brotli quality 11');
     await assert.rejects(readFile(join(root, 'assets', 'app.js.gz')), 'no gzip sibling: the server compresses on the fly');
     await assert.rejects(readFile(join(root, 'index.html.br')), 'rendered page gets no sibling');
-    await assert.rejects(readFile(join(root, 'assets', 'tiny.js.br')), 'below the 512 KiB sibling floor');
-    await assert.rejects(readFile(join(root, 'assets', 'mid.js.br')), '128 KiB is below the 512 KiB sibling floor');
+    await assert.rejects(readFile(join(root, 'assets', 'tiny.js.br')), 'below the 1 MiB sibling floor');
+    await assert.rejects(readFile(join(root, 'assets', 'mid.js.br')), '128 KiB is below the 1 MiB sibling floor');
+    await assert.rejects(readFile(join(root, 'assets', 'threeish.js.br')), '640 KiB is below the 1 MiB sibling floor (it kept a sibling at 512 KiB)');
     await assert.rejects(readFile(join(root, 'assets', 'song.mp3.br')), 'audio gets no sibling');
     await assert.rejects(readFile(join(root, 'assets', 'world-x-mesh.bin.br')), 'gzip streams get no sibling');
   } finally {
@@ -52,8 +57,8 @@ test('collectPrecompressible: prediction matches the writer — a gzip-stream .b
   const root = await mkdtemp(join(tmpdir(), 'unkneel-pre-count-'));
   try {
     const raw = payload();
-    const gz = Buffer.alloc(640 * 1024, 97);
-    gz[0] = 0x1f; gz[1] = 0x8b; // gzip magic, over the 512 KiB floor: compressOne skips it
+    const gz = Buffer.alloc(1152 * 1024, 97);
+    gz[0] = 0x1f; gz[1] = 0x8b; // gzip magic, over the 1 MiB floor: compressOne skips it
     await mkdir(join(root, 'assets'), { recursive: true });
     await writeFile(join(root, 'assets', 'app.js'), raw);
     await writeFile(join(root, 'assets', 'world-big.bin'), gz);
