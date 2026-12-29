@@ -562,11 +562,17 @@ if (isMain) {
             return held;
           };
           let held = { tuple: '(no sample)', stillDead: false };
-          for (let attempt = 0; attempt < 3; attempt++) {
+          // Up to five death windows (was three): on a runner whose frame cadence exceeds the
+          // 4 s dead window, whole windows can pass with no settled still-dead frame recorded
+          // (run 52240224999 history + run 52430615365: tuple visible,visible,hidden,
+          // deadLeft −7137 after three attempts). Criteria unchanged — a settled tuple
+          // recorded stillDead is still the only pass; more windows, not a wider window.
+          for (let attempt = 0; attempt < 5; attempt++) {
             held = await judgeBoardOnce();
             if (held.tuple === 'visible,hidden,hidden' && held.stillDead === true) break;
+            console.log(`INFO board-held attempt ${attempt + 1}: tuple=${held.tuple} stillDead=${held.stillDead} deadLeft=${held.deadLeft ?? '?'}`);
             await board(false);
-            if (attempt < 2 && !(await nextDeath())) break;
+            if (attempt < 4 && !(await nextDeath())) break;
           }
           // Stop the recorder before releasing the hold, so its per-frame re-assert cannot undo it.
           await pm.evaluate(() => (window.__navHoldStop = true)).catch(() => {});
