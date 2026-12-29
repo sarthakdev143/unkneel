@@ -46,8 +46,9 @@ async function withProfile({ profile = { level: 37, frac: 0.35, equipped: { camo
   const events = createEventBus();
   const sent = [];
   for (const ev of [EV.UI_EQUIP, EV.UI_SIGN_OUT, EV.UI_SET_SETTING]) events.on(ev, (p) => sent.push([ev, p]));
-  const prof = profile === null ? null : mod.fixtures.makeProfile(profile);
-  const ctx = { events, portal, settings: { get: () => name }, game: { getProfile: () => prof, getAccountConfig: () => config } };
+  let prof = profile === null ? null : mod.fixtures.makeProfile(profile);
+  // Mirrors account.js's setProfile: replace the mirror, then the PROFILE notify a push would make.
+  const ctx = { events, portal, settings: { get: () => name }, game: { getProfile: () => prof, setProfile: (p) => { prof = p; events.emit(EV.PROFILE, { profile: p }); }, getAccountConfig: () => config } };
   const opened = [];
   const toasts = [];
   let closed = 0;
@@ -67,7 +68,7 @@ async function withProfile({ profile = { level: 37, frac: 0.35, equipped: { camo
   try {
     panel.show();
     panel.focusTarget().focus();
-    await fn({ dom, panel, sent, q, opened, toasts, closed: () => closed, profile: prof, events });
+    await fn({ dom, panel, sent, q, opened, toasts, closed: () => closed, profile: prof, liveProfile: () => prof, events });
   } finally {
     keys.dispose();
     panel.dispose();
@@ -637,7 +638,7 @@ test('profile prestige (6.7): a press POSTs like sign-in (account.js post) and r
   // The mocked answer carries 5, though the panel held 1: only the server's number may show.
   let answer = null;
   await withPrestigeFetch({ ok: true, status: 200, json: async () => ({ ok: true, profile: answer }) }, async (calls) => {
-    await withProfile({ profile: { level: 100 } }, async ({ q, profile: prof, toasts }) => {
+    await withProfile({ profile: { level: 100 } }, async ({ q, profile: prof, liveProfile, toasts }) => {
       prof.prestige = 1;
       answer = { ...prof, prestige: 5 };
       q('.sh-prof__prestige').click();
@@ -650,6 +651,7 @@ test('profile prestige (6.7): a press POSTs like sign-in (account.js post) and r
       assert.deepEqual(JSON.parse(hit[1].body), {}, 'an account sends no guest token');
       assert.match(textOf(q('.sh-prof__who')), /Level 100 · Prestige 5/, 're-rendered from the returned profile, never incremented locally');
       assert.equal(textOf(q('.sh-prof__prestige')), 'Prestige 5');
+      assert.equal(liveProfile(), answer, 'the game mirror itself holds the answer: Home/lobby getProfile() is fresh with no PROFILE push');
       assert.deepEqual(toasts.filter(([, kind]) => kind === 'error'), [], 'no error said');
     });
   });

@@ -113,6 +113,23 @@ test('account: profile / progress / challenge messages update the getters and em
   assert.equal(a.account.handleMessage({ t: S2C.ROOM_STATE, room: null, you: 0 }), false, 'other messages are not consumed');
 });
 
+test('account: setProfile (the prestige POST answer) replaces the mirror and emits PROFILE like a socket push, so getProfile readers are fresh without one', () => {
+  const a = setup({ state: 'menu' });
+  a.open();
+  a.account.handleMessage({ t: S2C.PROFILE, profile: guestProfile({ level: 100, prestige: 1 }) });
+  const before = a.of(EV.PROFILE).length;
+  const next = guestProfile({ level: 100, prestige: 2 });
+  a.account.setProfile(next);
+  assert.equal(a.account.getProfile(), next, 'the mirror is the HTTP answer itself, no socket push awaited');
+  assert.equal(a.of(EV.PROFILE).length, before + 1);
+  assert.deepEqual(a.of(EV.PROFILE).at(-1), { profile: next });
+  assert.equal(a.account.getAccountStatus().status, 'guest', 'resting status follows the new profile, as on a push');
+  const signed = accountProfile({ level: 100, prestige: 3 });
+  a.account.setProfile(signed);
+  assert.equal(a.account.getProfile(), signed);
+  assert.equal(a.account.getAccountStatus().status, 'account');
+});
+
 test('account: a level message (the live level, 6.7) emits LEVEL_UP with the level; a tick-only message never does, nor a bad level', () => {
   const a = setup({ state: 'live' });
   a.open();

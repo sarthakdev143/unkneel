@@ -259,14 +259,12 @@ export function createProfilePanel(ctx, shell) {
   nameField.addEventListener('blur', () => commitName(true));
   const rename = line('Change callsign', () => startEdit(), { quiet: true, cls: 'sh-prof__rename' });
   // Prestige (6.7): opt-in at level 100 only (paint hides the line below it; the server's 409 is the
-  // authority). The profile the prestige POST answers with, until the next PROFILE push supersedes it:
-  // the HTTP route does not push over the socket, and paint reads getProfile(), which only account.js
-  // sets. A plain press: nothing is lost (XP, level and unlocks all stay), so no confirm step.
+  // authority). The prestige POST answers over HTTP (no socket push), so its profile goes through
+  // account.js's setProfile — the same replacement a PROFILE push makes — and Home/lobby read the
+  // new count at once. A plain press: nothing is lost (XP, level and unlocks all stay), so no confirm step.
   const prestigeBtn = line('Prestige', () => prestige(), { quiet: true, cls: 'sh-prof__prestige' });
   prestigeBtn.hidden = true;
   const prestigeLabel = prestigeBtn.querySelector('.sh-vi__label');
-  /** @type {any} the server's profile from the last prestige answer, or null */
-  let prestigeView = null;
   let prestiging = false;
   const signOut = line('Sign out', () => emit(EV.UI_SIGN_OUT, {}), { quiet: true, sound: 'back', cls: 'sh-prof__signout' });
   const signIn = line('Sign in', () => shell.openPanel('signin'), { quiet: true, cls: 'sh-prof__signin' });
@@ -492,7 +490,7 @@ export function createProfilePanel(ctx, shell) {
         body = null;
       }
       if (res.status === 200 && body?.profile) {
-        prestigeView = body.profile;
+        ctx.game?.setProfile?.(body.profile);
         paint(true);
         shell.toast('Prestige done.', 'info');
         return;
@@ -514,7 +512,7 @@ export function createProfilePanel(ctx, shell) {
   let paintedMinute = -1;
   function paint(force) {
     const game = ctx.game;
-    const profile = prestigeView || game?.getProfile?.() || null;
+    const profile = game?.getProfile?.() || null;
     const config = game?.getAccountConfig?.() || null;
     const now = Date.now();
     const minute = Math.floor(now / 60000);
@@ -722,10 +720,7 @@ export function createProfilePanel(ctx, shell) {
   el.addEventListener('keydown', onKey);
 
   const offs = [
-    ctx.events.on(EV.PROFILE, () => {
-      prestigeView = null; // a server push supersedes the prestige answer's profile
-      paint(true);
-    }),
+    ctx.events.on(EV.PROFILE, () => paint(true)),
     ctx.events.on(EV.SETTINGS_CHANGED, (p) => {
       if (p.key === 'callsign' && !editing) paint(true);
     }),
