@@ -23,11 +23,11 @@
 // ~0.04-0.06 at 10). Exits 1 on any failed check. Waits while anyone plays on :3000.
 import { flag as flagValue } from './lib/argv.mjs';
 import { bootToolServer } from './lib/bootServer.mjs';
-import { chromePath, glArgs, slowScale } from './lib/chrome.mjs';
+import { slowScale } from './lib/chrome.mjs';
 import { holdMatchClocks } from './lib/endMatch.mjs';
 import { evaluateLevelsOff } from './lib/levelsOff.mjs';
 import { makeShot } from './lib/shot.mjs';
-import { chromium } from 'playwright-core';
+import { bootPage } from './lib/pageBoot.mjs';
 import { execSync } from 'node:child_process';
 import { mkdirSync, writeFileSync } from 'node:fs';
 import { resolve, dirname } from 'node:path';
@@ -51,7 +51,6 @@ const MATCH = !flag('no-match');
 /** --snap <dir> --snap-at 4,12: heap snapshots after those loops (dev: what a loop keeps). */
 const SNAP = arg('snap', '');
 const SNAP_AT = String(arg('snap-at', '')).split(',').filter(Boolean).map(Number);
-const HEADED = flag('headed');
 const VIEW = { width: 1280, height: 720 };
 // A software WebGL runner (UNKNEEL_GL=swiftshader) spends seconds on one frame: the waits on the page's
 // drawn state and the captures scale there (--slow N, software 3; a GPU is unchanged). The sleeps below are
@@ -95,19 +94,16 @@ const server = await bootToolServer({ port: PORT, distDir: DIST });
 const MAPS = selectableMaps().length;
 const MIN_LOOPS = Math.max(2, MAPS + 10);
 const LOOPS = Number(arg('loops', Math.max(MIN_LOOPS, 2 * MAPS + 1)));
-const browser = await chromium.launch({
-  executablePath: chromePath(),
-  headless: !HEADED,
-  args: [
-    ...(HEADED ? [] : ['--headless=new']), ...glArgs(), '--mute-audio', '--enable-precise-memory-info',
-    '--disable-backgrounding-occluded-windows', '--disable-renderer-backgrounding', '--disable-background-timer-throttling',
-  ],
-});
-const context = await browser.newContext({ viewport: VIEW });
-const page = await context.newPage();
 const errors = [];
-page.on('pageerror', (e) => errors.push(e.message));
-const cdp = await context.newCDPSession(page);
+const { browser, context, page, cdp } = await bootPage({
+  argv,
+  viewport: VIEW,
+  muteAudio: true,
+  preciseMemory: true,
+  backgrounding: true,
+  errors,
+  cdp: true,
+});
 const summary = { dist: DIST, quality: QUALITY, training: TRAINING, loops: [] };
 
 // Every document: the saved quality (an older build's reload into Training drops the query), the 40 Hz
