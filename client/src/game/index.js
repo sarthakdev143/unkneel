@@ -537,6 +537,7 @@ export function createGame({
 
     // account (the server's progression; null / offline before it answers)
     getProfile: () => account?.getProfile() || null,
+    setProfile: (p) => account?.setProfile(p),
     getProgress: () => account?.getProgress() || null,
     getAccountConfig: () => account?.getAccountConfig() || null,
     /** Room requests (create, join, Quick Play) this page has sent. */

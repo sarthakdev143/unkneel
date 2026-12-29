@@ -209,6 +209,9 @@ export function createAccount(g, opts = {}) {
       offs.length = 0;
     },
     getProfile: () => profile,
+    // The prestige POST's answer (panelProfile): replaces the mirror through the same
+    // PROFILE emit + resting status as a socket push, so every reader is fresh at once.
+    setProfile,
     /** Only the progress of the result on screen: a late one for an older match never shows. */
     getProgress: () => (progress && g.result && progress.matchId === g.result.matchId ? progress : null),
     getAccountConfig: () => config,
