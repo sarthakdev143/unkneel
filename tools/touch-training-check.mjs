@@ -18,9 +18,9 @@
 // check, with the measured rects named in the failure detail.
 import { flag as flagValue } from './lib/argv.mjs';
 import { bootToolServer } from './lib/bootServer.mjs';
-import { chromePath, glArgs, slowScale } from './lib/chrome.mjs';
+import { slowScale } from './lib/chrome.mjs';
 import { makeShot } from './lib/shot.mjs';
-import { chromium } from 'playwright-core';
+import { bootPage } from './lib/pageBoot.mjs';
 import { mkdirSync } from 'node:fs';
 import { resolve, dirname } from 'node:path';
 import { fileURLToPath } from 'node:url';
@@ -46,16 +46,17 @@ const check = (name, ok, detail = '') => {
 };
 
 const server = await bootToolServer({ port: PORT, distDir: DIST });
-const browser = await chromium.launch({
-  executablePath: chromePath(),
-  headless: true,
-  args: ['--headless=new', ...glArgs(), '--mute-audio', '--disable-backgrounding-occluded-windows', '--disable-renderer-backgrounding', '--disable-background-timer-throttling'],
-});
-const context = await browser.newContext({ viewport: VIEW, hasTouch: true, isMobile: true });
-const page = await context.newPage();
 const errors = [];
-page.on('pageerror', (e) => errors.push(e.message));
-const cdp = await context.newCDPSession(page);
+const { browser, context, page, cdp } = await bootPage({
+  argv,
+  headedMode: 'always-headless',
+  viewport: VIEW,
+  contextOptions: { hasTouch: true, isMobile: true },
+  muteAudio: true,
+  backgrounding: true,
+  errors,
+  cdp: true,
+});
 
 await page.addInitScript(() => {
   try {

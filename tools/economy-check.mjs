@@ -13,13 +13,13 @@
 // balance line, the ledger a frame applies - since a software frame can be seconds and a read lands a
 // frame late (ci.yml: --slow 3). Waits on the room's own objects are wall-clock: the server is this
 // process, not the page.
-import { chromium } from 'playwright-core';
 import fs from 'node:fs';
 import path from 'node:path';
 import { fileURLToPath } from 'node:url';
 import { bootToolServer } from './lib/bootServer.mjs';
+import { bootPage } from './lib/pageBoot.mjs';
 import { PHASE } from '../shared/constants.js';
-import { chromePath, glArgs, slowScale } from './lib/chrome.mjs';
+import { slowScale } from './lib/chrome.mjs';
 import { BUY_SLOTS, CREDIT_CAP, START_CREDITS, PRICES, priceOf } from '../shared/economy.js';
 import { flag } from './lib/argv.mjs';
 
@@ -28,8 +28,6 @@ if (PORT === 3000 || PORT === 3100) throw new Error("never 3000 (the live game) 
 const ROOT = path.resolve(path.dirname(fileURLToPath(import.meta.url)), '..');
 const DIST = path.resolve(flag(process.argv, 'dist', path.resolve(ROOT, 'dist')));
 const SHOTS = flag(process.argv, 'shots', '');
-const HEADED = !process.argv.includes('--headless');
-const executablePath = flag(process.argv, 'chrome', chromePath());
 const VIEW = { width: 1366, height: 768 };
 /** A slow machine (software WebGL on a runner): the waits on drawn state, times this. */
 const { SOFTWARE, SLOW, waitMs, sleep } = slowScale(process.argv);
@@ -64,20 +62,21 @@ if (SHOTS) fs.mkdirSync(SHOTS, { recursive: true });
 
 const server = await bootToolServer({ port: PORT, distDir: DIST });
 const rooms = server.rooms;
-const browser = await chromium.launch({
-  executablePath,
-  headless: !HEADED,
-  args: [
-    ...(HEADED ? [] : ['--headless=new']), ...glArgs(), '--mute-audio', `--window-size=${VIEW.width + 16},${VIEW.height + 120}`,
-    '--disable-backgrounding-occluded-windows', '--disable-renderer-backgrounding', '--disable-background-timer-throttling',
-  ],
-});
 const errors = [];
-const page = await browser.newPage({ viewport: VIEW });
 // Playwright's 30 s actionability (a click, a text read) is a GPU figure: a software page answers late.
-page.setDefaultTimeout(waitMs(30000));
-page.on('pageerror', (e) => errors.push(String(e)));
-page.on('console', (m) => { if (m.type() === 'error') errors.push(m.text()); });
+const { browser, page } = await bootPage({
+  argv: process.argv,
+  headedMode: 'opt-out',
+  viewport: VIEW,
+  useContext: false,
+  muteAudio: true,
+  backgrounding: true,
+  extraArgs: [`--window-size=${VIEW.width + 16},${VIEW.height + 120}`],
+  errors,
+  errorText: (e) => String(e),
+  consoleErrors: true,
+  defaultTimeoutMs: waitMs(30000),
+});
 
 /** The room this page is in: the one with a human in it and a match running. */
 const findRoom = async (ms = waitMs(120000)) => {
