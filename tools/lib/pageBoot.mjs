@@ -19,7 +19,8 @@ export function resolveHeadless({ argv = process.argv, headedMode = 'opt-in', he
   if (headedMode === 'opt-out') return argv.includes('--headless');
   if (headedMode === 'always-headed') return false;
   if (headedMode === 'always-headless') return true;
-  return !argv.includes('--headed');
+  if (headedMode === 'opt-in') return !argv.some((a) => a === '--headed' || a.startsWith('--headed='));
+  throw new Error(`bootPage: unknown headedMode ${JSON.stringify(headedMode)} (opt-in | opt-out | always-headed | always-headless)`);
 }
 
 /**

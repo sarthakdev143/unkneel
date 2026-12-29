@@ -227,6 +227,7 @@ export function createFixture(stage, opts = {}) {
     getServerTime: () => Date.now(),
     getLocalView: () => ({ active: appState === 'live', alive: true }),
     getProfile: () => profile,
+    setProfile: (next) => { profile = next; events.emit(EV.PROFILE, { profile }); },
     getProgress: () => (progress && result && progress.matchId === result.matchId ? progress : null),
     getAccountConfig: () => config,
     getAccountStatus: () => status,

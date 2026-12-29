@@ -95,7 +95,7 @@ const MAPS = selectableMaps().length;
 const MIN_LOOPS = Math.max(2, MAPS + 10);
 const LOOPS = Number(arg('loops', Math.max(MIN_LOOPS, 2 * MAPS + 1)));
 const errors = [];
-const { browser, context, page, cdp } = await bootPage({
+const { browser, page, cdp } = await bootPage({
   argv,
   viewport: VIEW,
   muteAudio: true,

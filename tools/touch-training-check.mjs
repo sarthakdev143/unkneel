@@ -47,7 +47,7 @@ const check = (name, ok, detail = '') => {
 
 const server = await bootToolServer({ port: PORT, distDir: DIST });
 const errors = [];
-const { browser, context, page, cdp } = await bootPage({
+const { browser, page, cdp } = await bootPage({
   argv,
   headedMode: 'always-headless',
   viewport: VIEW,

@@ -77,6 +77,7 @@ export function createAccount(g, opts = {}) {
   const restingStatus = () => (!config ? 'offline' : profile && profile.kind === 'account' ? 'account' : 'guest');
 
   function setProfile(next) {
+    if (!next) return;
     profile = next;
     bus.emit(EV.PROFILE, { profile });
     if (status.status !== 'signing-in') setStatus(restingStatus());
