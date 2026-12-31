@@ -29,7 +29,7 @@ const sizes = flag(args, 'sizes', '1280x720,1920x1080').split(',').map((s) => s.
 // pictures are for looking at, so a capture that times out is logged and the sweep continues.
 const SOFTWARE = process.env.UNKNEEL_GL === 'swiftshader';
 // --slow N (software only; ci.yml passes 3, software defaults to 3) scales the viewer's ready wait
-// via waitMs; the DOM-selector wait, the node fetch-poll and the dwell stay raw.
+// and the board-row wait via waitMs; the node fetch-poll and the dwell stay raw.
 const _s = Number(flag(args, 'slow', SOFTWARE ? '3' : '1'));
 const SLOW = Number.isFinite(_s) && _s > 0 ? _s : (SOFTWARE ? 3 : 1);
 const waitMs = (ms) => (SOFTWARE ? ms * SLOW : ms);
@@ -110,7 +110,7 @@ try {
       page.on('pageerror', (e) => errors.push(e.message));
       await page.goto(`${base}/dev/viewer.html?asset=ui:${view.id}`);
       await page.waitForFunction(() => window.__viewer?.ready || window.__viewer?.error, null, { timeout: waitMs(120000) });
-      await page.waitForSelector('.sh-pb__row', { timeout: 60000 });
+      await page.waitForSelector('.sh-pb__row', { timeout: waitMs(60000) });
       await page.waitForTimeout(1200);
 
       const boards = await page.evaluate(() => {

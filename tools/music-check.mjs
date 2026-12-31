@@ -56,8 +56,8 @@ const MAX_RMS_DB = -20;
 const SR = 48000;
 /** The volume settings a fresh install has (client/src/core/settings.js): what the level is measured at. */
 const DEFAULTS = { volMaster: 0.8, volEffects: 1, volAmbience: 0.7, volMusic: 0.35, volUi: 0.8, muted: false };
-// A software WebGL runner draws a frame in seconds, so the waits on the live page scale there. A GPU,
-// and the level page (no frames), are unchanged.
+// A software WebGL runner draws a frame in seconds and loads modules slowly, so the waits on the page
+// scale there. A GPU is unchanged.
 const SOFTWARE = process.env.UNKNEEL_GL === 'swiftshader';
 /** --slow N; ci.yml's music row pins --slow 3, and software defaults to 3 (a GPU, and an explicit --slow, are unchanged). */
 const _s = Number(flag(args, 'slow', SOFTWARE ? '3' : '1'));
@@ -203,8 +203,8 @@ async function levelMode() {
   try {
     const page = await browser.newPage();
     page.on('pageerror', (e) => console.log('[pageerror] ' + e.message));
-    await page.goto('http://127.0.0.1:' + PORT + '/music.html', { waitUntil: 'load', timeout: 60000 });
-    await page.waitForFunction('window.__ready === true', null, { timeout: 30000 });
+    await page.goto('http://127.0.0.1:' + PORT + '/music.html', { waitUntil: 'load', timeout: waitMs(60000) });
+    await page.waitForFunction('window.__ready === true', null, { timeout: waitMs(30000) });
     const levels = await page.evaluate((o) => window.__levels(o), { manifest, volumes: DEFAULTS, seconds: 12 });
     report.volumes = DEFAULTS;
     console.log('the volumes of a fresh install: ' + JSON.stringify(DEFAULTS));
