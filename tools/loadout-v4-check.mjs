@@ -279,8 +279,8 @@ if (isMain) {
   }
   async function waitHome(page) {
     await page.waitForFunction(() => window.__unkneel?.ctx?.app?.getState?.() === 'menu', null, { timeout: waitMs(120000) });
-    await page.waitForFunction(() => window.__unkneel?.ctx?.net?.getStatus?.() === 'open', null, { timeout: 60000 });
-    await page.waitForFunction(() => !!window.__unkneel?.ctx?.game?.getProfile?.(), null, { timeout: 30000 }).catch(() => {});
+    await page.waitForFunction(() => window.__unkneel?.ctx?.net?.getStatus?.() === 'open', null, { timeout: waitMs(60000) });
+    await page.waitForFunction(() => !!window.__unkneel?.ctx?.game?.getProfile?.(), null, { timeout: waitMs(30000) }).catch(() => {});
     await sleep(600);
   }
   /**
@@ -559,7 +559,7 @@ if (isMain) {
     if (!quick) await sleep(headed ? 1200 : 0);
     const started = Date.now();
     const m = mouse(page, quick);
-    await page.waitForSelector(door, { state: 'visible', timeout: 15000 });
+    await page.waitForSelector(door, { state: 'visible', timeout: waitMs(15000) });
     await m.click(door);
     const opened = await page.waitForSelector('.sh-card[data-id="longbow"]', { state: 'visible', timeout: waitMs(15000) }).then(() => true, () => false);
     if (!opened) {
@@ -605,7 +605,7 @@ if (isMain) {
     // Setting up (not counted): the spawn swap window (4.2) has passed. A pick inside it closes every
     // panel by the click (CONTRACT 9.12), so the board this path measures would be gone before its
     // BACK button could be pressed.
-    await page.waitForFunction(() => !(window.__unkneel?.ctx?.game?.getSpawnSwap?.() > 0), null, { timeout: 30000 }).catch(() => {});
+    await page.waitForFunction(() => !(window.__unkneel?.ctx?.game?.getSpawnSwap?.() > 0), null, { timeout: waitMs(30000) }).catch(() => {});
     // Setting up (not counted): the Pause is open (Esc in play).
     await page.evaluate(() => window.__unkneel.exec('shell.panel', 'pause'));
     await sleep(600);
@@ -845,7 +845,7 @@ if (isMain) {
         await page.evaluate(() => (window.__lv4mark = performance.now()));
         const target = other(d.primary);
         const o = await openBoard(d, target).catch((e) => ({ at: null, why: String(e.message || e) }));
-        await page.waitForFunction((ms) => performance.now() - window.__lv4mark >= ms, atMs, { timeout: 20000, polling: 100 }).catch(() => {});
+        await page.waitForFunction((ms) => performance.now() - window.__lv4mark >= ms, atMs, { timeout: waitMs(20000), polling: 100 }).catch(() => {});
         const held = await page.evaluate(() => ({ dead: window.__unkneel.ctx.game.getLocalView?.()?.alive === false, panel: window.__unkneel.ctx.shell.getPanel(), at: (performance.now() - window.__lv4mark) / 1000 }));
         const acted = await act(o, held);
         const t0 = Date.now();
@@ -1117,7 +1117,7 @@ if (isMain) {
     const still = await page.evaluate(() => matchMedia('(prefers-reduced-motion: reduce)').matches);
     check('Soldier preview: motion is reduced for this run (the stage spins not)', still, String(still));
     await clickAt(page, '.sh-home__tile--loadout');
-    await page.waitForSelector('.sh-loadout__canvas', { state: 'attached', timeout: 30000 }).catch(() => {});
+    await page.waitForSelector('.sh-loadout__canvas', { state: 'attached', timeout: waitMs(30000) }).catch(() => {});
     await sleep(1200);
     const gun = await stageUntil(page, (s) => s.changed > 500, 60000);
     // Triage run 50189377672: measured head ratios 0.33 (the soldier) and 0.67 (the Longbow's), so 0.8
@@ -1329,8 +1329,8 @@ if (isMain) {
     if (touch) {
       // Before the tap: counters on the button, the button on screen, and its baseline state.
       await installBrowseDiag(page);
-      await page.locator('.sh-arsenal__browse').waitFor({ state: 'visible', timeout: 10000 }).catch(() => {});
-      await page.locator('.sh-arsenal__browse').scrollIntoViewIfNeeded({ timeout: 10000 }).catch(() => {});
+      await page.locator('.sh-arsenal__browse').waitFor({ state: 'visible', timeout: waitMs(10000) }).catch(() => {});
+      await page.locator('.sh-arsenal__browse').scrollIntoViewIfNeeded({ timeout: waitMs(10000) }).catch(() => {});
       const before = await browseState(page);
       info(`${tag}: Browse camo before tap`, browseDetail(before));
       await page.tap('.sh-arsenal__browse');
@@ -1357,7 +1357,7 @@ if (isMain) {
       const open = after.expanded === 'true';
       let shown = false;
       if (open) {
-        if (h <= 600) await page.locator('.sh-sw[data-id="stock"]').scrollIntoViewIfNeeded({ timeout: 10000 }).catch(() => {});
+        if (h <= 600) await page.locator('.sh-sw[data-id="stock"]').scrollIntoViewIfNeeded({ timeout: waitMs(10000) }).catch(() => {});
         shown = await waitVisible(page, '.sh-sw[data-id="stock"]', 5000);
       }
       check(`${tag}: Browse camo opens the swatches`, open && shown, open && shown ? `by ${openedBy}` : browseDetail(after));

@@ -423,13 +423,13 @@ async function main() {
 
   // ---- host: Home -> mode tag -> Graveyard plate -> PLAY ----
   A = await openClient('A', base);
-  await A.page.waitForSelector('[data-id="play"]', { timeout: 60000 });
+  await A.page.waitForSelector('[data-id="play"]', { timeout: waitMs(60000) });
   await A.page.waitForFunction(() => {
     const b = document.querySelector('[data-id="play"]');
     return !!b && !b.disabled && window.__unkneel?.ctx?.net?.getStatus?.() === 'open';
-  }, null, { timeout: 60000, polling: 250 });
+  }, null, { timeout: waitMs(60000), polling: 250 });
   await A.page.click('[data-id="modes"]');
-  await A.page.waitForSelector('.sh-mode__grid [data-id="mode-zombies"]', { timeout: 15000 });
+  await A.page.waitForSelector('.sh-mode__grid [data-id="mode-zombies"]', { timeout: waitMs(15000) });
   await A.page.click('.sh-mode__grid [data-id="mode-zombies"]');
   // The plate's aria-checked lands with the panel's own frame, not with the click: read it only once the
   // attribute says the plate is picked (a software frame is a second away), and fail on the read if never.
@@ -459,8 +459,8 @@ async function main() {
 
   // ---- guest: Home, already up, while the host loads ----
   B = await openClient('B', base);
-  await B.page.waitForSelector('[data-id="private"]', { timeout: 90000 });
-  await B.page.waitForFunction(() => window.__unkneel?.ctx?.net?.getStatus?.() === 'open', null, { timeout: 60000, polling: 250 });
+  await B.page.waitForSelector('[data-id="private"]', { timeout: waitMs(90000) });
+  await B.page.waitForFunction(() => window.__unkneel?.ctx?.net?.getStatus?.() === 'open', null, { timeout: waitMs(60000), polling: 250 });
 
   // ---- host live ----
   const aSettled = await A.page.waitForFunction(SETTLED, null, { timeout: A_LIVE_MS, polling: 250 })
@@ -491,7 +491,7 @@ async function main() {
     if (!el || el.disabled) return false;
     const r = el.getBoundingClientRect();
     return r.width > 0 && r.height > 0;
-  }, null, { timeout: 15000, polling: 250 });
+  }, null, { timeout: waitMs(15000), polling: 250 });
   await B.page.evaluate(() => document.querySelector('.sh-modal--room .sh-room__code').focus());
   await B.page.keyboard.type(room.code);
   // A starved page can drop keystrokes the same way it drops frames: read the field back and retype

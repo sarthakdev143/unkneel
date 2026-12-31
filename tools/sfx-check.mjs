@@ -240,9 +240,9 @@ async function levelMode() {
     const page = await browser.newPage();
     page.on('pageerror', (e) => console.log('[pageerror] ' + e.message));
     // The level page draws no frames (an offline render of each file): these waits are module load and a
-    // render, so they stay raw.
-    await page.goto('http://127.0.0.1:' + PORT + '/sfx.html', { waitUntil: 'load', timeout: 60000 });
-    await page.waitForFunction('window.__ready === true', null, { timeout: 30000 });
+    // render, and they scale too so a software runner's cold module load is not cut short.
+    await page.goto('http://127.0.0.1:' + PORT + '/sfx.html', { waitUntil: 'load', timeout: waitMs(60000) });
+    await page.waitForFunction('window.__ready === true', null, { timeout: waitMs(30000) });
     const levels = await page.evaluate((o) => window.__levels(o), { items: ITEMS, volumes: DEFAULTS });
     console.log('the volumes of a fresh install: ' + JSON.stringify(DEFAULTS));
     console.log('id                     file RMS / peak      at the speaker RMS / peak    attenuation');

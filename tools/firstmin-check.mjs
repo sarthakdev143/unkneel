@@ -195,7 +195,7 @@ try {
 
   if (!CG) {
     await waitState(['menu'], 180000);
-    await page.waitForFunction(() => window.__unkneel.ctx.net?.getStatus?.() === 'open', null, { timeout: 60000 });
+    await page.waitForFunction(() => window.__unkneel.ctx.net?.getStatus?.() === 'open', null, { timeout: 60000 * SLOW });
     await sleep(1800);
     await shot('home');
     const card = await page.evaluate(() => {
