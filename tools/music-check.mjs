@@ -27,13 +27,12 @@
 // 3100 (the preview). CI: the numbers are the artifact; the check fails when the
 // music is under the bar or does not start.
 import { flag, flagEq } from './lib/argv.mjs';
-import { chromium } from 'playwright-core';
 import { createServer } from 'node:http';
 import { readFile, writeFile } from 'node:fs/promises';
 import { mkdirSync, existsSync } from 'node:fs';
 import { extname, join, normalize, resolve, dirname } from 'node:path';
 import { fileURLToPath } from 'node:url';
-import { chromePath, glArgs } from './lib/chrome.mjs';
+import { bootPage } from './lib/pageBoot.mjs';
 import { scanMusic } from './music.mjs';
 
 const args = process.argv.slice(2);
@@ -197,12 +196,17 @@ async function levelMode() {
   }
   const server = serveFiles();
   await new Promise((r) => server.listen(PORT, '127.0.0.1', r));
-  const browser = await chromium.launch({ executablePath: chromePath(), headless: true, args: ['--headless=new', '--mute-audio', ...glArgs()] });
+  // errorText logs pageerrors as they happen (the helper otherwise only collects them).
+  const { browser, page } = await bootPage({
+    argv: args,
+    headedMode: 'always-headless',
+    useContext: false,
+    muteAudio: true,
+    errorText: (e) => { console.log('[pageerror] ' + e.message); return e.message; },
+  });
   const report = { slots: {}, volumes: null };
   let failed = false;
   try {
-    const page = await browser.newPage();
-    page.on('pageerror', (e) => console.log('[pageerror] ' + e.message));
     await page.goto('http://127.0.0.1:' + PORT + '/music.html', { waitUntil: 'load', timeout: waitMs(60000) });
     await page.waitForFunction('window.__ready === true', null, { timeout: waitMs(30000) });
     const levels = await page.evaluate((o) => window.__levels(o), { manifest, volumes: DEFAULTS, seconds: 12 });
@@ -246,12 +250,17 @@ async function liveMode() {
     await vite.listen();
   }
   console.log('the game is served from ' + (useDist ? 'the built client (dist/)' : 'the dev server'));
-  const browser = await chromium.launch({ executablePath: chromePath(), headless: true, args: ['--headless=new', ...glArgs(), '--window-size=1280,760'] });
+  const { browser, page } = await bootPage({
+    argv: args,
+    headedMode: 'always-headless',
+    viewport: { width: 1280, height: 720 },
+    useContext: false,
+    extraArgs: ['--window-size=1280,760'],
+    errorText: (e) => { console.log('[pageerror] ' + e.message); return e.message; },
+  });
   const report = {};
   let failed = false;
   try {
-    const page = await browser.newPage({ viewport: { width: 1280, height: 720 } });
-    page.on('pageerror', (e) => console.log('[pageerror] ' + e.message));
     // The analyser tapped into the graph (what reaches the speaker) and the media elements.
     await page.addInitScript(() => {
       window.__meter = null;
