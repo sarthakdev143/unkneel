@@ -11,7 +11,6 @@
 // presses: the mouse (real clicks), the keys (Enter / arrows / Esc) or a pad (core/input.js's way: the
 // d-pad and B as keydowns on the focused control, A as a click of it). Exits 1 on any failure.
 import { bootToolServer } from './lib/bootServer.mjs';
-import { chromium } from 'playwright-core';
 import { mkdirSync, mkdtempSync, rmSync, writeFileSync } from 'node:fs';
 import { execFileSync } from 'node:child_process';
 import { tmpdir } from 'node:os';
@@ -22,7 +21,8 @@ import { createAccountsFromEnv } from '../server/accounts/index.js';
 import { PHASE } from '../shared/constants.js';
 import { endMatchNow } from './lib/endMatch.mjs';
 import { flag } from './lib/argv.mjs';
-import { chromePath, glArgs } from './lib/chrome.mjs';
+import { chromePath } from './lib/chrome.mjs';
+import { bootPage } from './lib/pageBoot.mjs';
 
 const PORT = Number(flag(process.argv, 'port', 3191));
 if (PORT === 3000 || PORT === 3160) throw new Error('never port 3000 (the live game) nor 3160 (the owner\'s preview)');
@@ -53,15 +53,17 @@ for (const dir of [VIDEO, SHOTS]) if (dir) mkdirSync(dir, { recursive: true });
 const data = mkdtempSync(join(tmpdir(), 'unkneel-v4-check-'));
 const accounts = await createAccountsFromEnv({ env: { DATA_DIR: data }, dataDir: data });
 const server = await bootToolServer({ port: PORT, distDir: resolve(ROOT, 'dist'), accounts: accounts });
-const browser = await chromium.launch({
+const errors = [];
+const { browser, context, page } = await bootPage({
   executablePath,
   headless: !HEADED,
-  args: HEADED ? ['--mute-audio', '--window-size=1366,860', ...glArgs()] : ['--headless=new', '--mute-audio', ...glArgs()],
+  muteAudio: true,
+  extraArgs: HEADED ? ['--window-size=1366,860'] : [],
+  viewport: { width: 1366, height: 768 },
+  // Playwright's 30 s action timeout is a GPU figure: a software page answers late.
+  defaultTimeoutMs: waitMs(30000),
+  errors,
 });
-const context = await browser.newContext({ viewport: { width: 1366, height: 768 } });
-const page = await context.newPage();
-// Playwright's 30 s action timeout is a GPU figure: a software page answers late.
-page.setDefaultTimeout(waitMs(30000));
 
 /**
  * --video: the page's own frames (CDP screencast) to disk, encoded at the end by the system's ffmpeg
@@ -112,8 +114,6 @@ async function startRecording(dir) {
 }
 const rec = VIDEO ? await startRecording(VIDEO) : null;
 const mark = (name) => rec?.mark(name);
-const errors = [];
-page.on('pageerror', (e) => errors.push(e.message));
 // The 40 Hz screen check would toast over the run (headless frame pacing): it has been seen.
 await page.addInitScript(() => {
   try {
