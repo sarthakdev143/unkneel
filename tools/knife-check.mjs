@@ -44,14 +44,13 @@
 // window, about a minute; --prompt above is headless.
 import { flagEq } from './lib/argv.mjs';
 import { bootToolServer } from './lib/bootServer.mjs';
-import { chromePath, glArgs } from './lib/chrome.mjs';
-import { createRequire } from 'node:module';
+import { chromePath } from './lib/chrome.mjs';
+import { bootPage } from './lib/pageBoot.mjs';
 import { resolve, dirname, join } from 'node:path';
 import { fileURLToPath } from 'node:url';
 import { mkdirSync, writeFileSync, rmSync, existsSync } from 'node:fs';
 import { execFileSync } from 'node:child_process';
 
-const require = createRequire(import.meta.url);
 const args = process.argv.slice(2);
 const arg = (name, def) => flagEq(args, name, def);
 const root = resolve(dirname(fileURLToPath(import.meta.url)), '..');
@@ -120,13 +119,12 @@ const sleep = (ms) => new Promise((r) => setTimeout(r, ms));
 
 const { startServer } = await import('../server/index.js');
 const { BUTTON, KNIFE_SLOT, HIT_KIND } = await import('../shared/constants.js');
-const { chromium } = require('playwright-core');
-
 const server = await bootToolServer({ port, distDir: distDir });
-const browser = await chromium.launch({
+const { browser } = await bootPage({
   executablePath: chromePath(),
   headless: false,
-  args: [...glArgs(), '--window-size=1300,790', '--autoplay-policy=no-user-gesture-required'],
+  launchOnly: true,
+  extraArgs: ['--window-size=1300,790', '--autoplay-policy=no-user-gesture-required'],
 });
 const VIEW = { width: 1280, height: 720 };
 const summary = { label, dist: distDir, quality, measure, phases: {}, events: {} };
@@ -407,12 +405,12 @@ async function training() {
   const sleep = (ms) => new Promise((r) => setTimeout(r, ms));
   const { startServer } = await import('../server/index.js');
   const { BUTTON, HIT_KIND } = await import('../shared/constants.js');
-  const { chromium } = require('playwright-core');
   const server = await bootToolServer({ port, distDir: distDir });
-  const browser = await chromium.launch({
+  const { browser } = await bootPage({
     executablePath: chromePath(),
     headless: false,
-    args: [...glArgs(), '--window-size=1300,790', '--autoplay-policy=no-user-gesture-required'],
+    launchOnly: true,
+    extraArgs: ['--window-size=1300,790', '--autoplay-policy=no-user-gesture-required'],
   });
   const VIEW = { width: 1280, height: 720 };
   const summary = { mode: 'training', dist: distDir, quality, styles: {} };
@@ -650,17 +648,18 @@ async function promptCheck() {
   const distDir = resolve(arg('dist', join(root, 'dist')));
   const sleep = (ms) => new Promise((r) => setTimeout(r, ms));
   const { startServer } = await import('../server/index.js');
-  const { chromium } = require('playwright-core');
   const report = { steps: [] };
   const note = (step, extra = {}) => {
     report.steps.push({ step, at: Date.now(), ...extra });
     console.log(step, JSON.stringify(extra));
   };
   let server = await bootToolServer({ port, distDir: distDir });
-  const browser = await chromium.launch({
+  const { browser } = await bootPage({
     executablePath: chromePath(),
     headless: true,
-    args: [...glArgs(), '--window-size=1280,720', '--mute-audio'],
+    headlessArg: 'none',
+    launchOnly: true,
+    extraArgs: ['--window-size=1280,720', '--mute-audio'],
   });
   const context = await browser.newContext({ viewport: { width: 1280, height: 720 } });
   const page = await context.newPage();
