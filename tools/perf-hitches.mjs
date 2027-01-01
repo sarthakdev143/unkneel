@@ -18,14 +18,12 @@
 // pacing sleeps stay raw: they are the measurement.
 import { bootToolServer } from './lib/bootServer.mjs';
 import { flagEq, flag, positionalAfter } from './lib/argv.mjs';
-import { chromePath, glArgs } from './lib/chrome.mjs';
-import { createRequire } from 'node:module';
+import { chromePath } from './lib/chrome.mjs';
+import { bootPage } from './lib/pageBoot.mjs';
 import { resolve, dirname } from 'node:path';
 import { fileURLToPath } from 'node:url';
 import { endMatchNow } from './lib/endMatch.mjs';
 
-const require = createRequire(import.meta.url);
-const { chromium } = require('playwright-core');
 const args = process.argv.slice(2);
 // --slow N takes a space-separated value (argv.mjs flag()): positionalAfter skips it, not the scenario.
 const scenario = positionalAfter(args, ['--slow'], (t) => !t.startsWith('-') && !/^https?:/.test(t)) ?? 'ultra-menu';
@@ -49,13 +47,19 @@ const SLOW = Number.isFinite(_s) && _s > 0 ? _s : (SOFTWARE ? 3 : 1);
 const waitMs = (ms) => (SOFTWARE ? ms * SLOW : ms);
 const sleep = (ms) => new Promise((r) => setTimeout(r, ms));
 
-const browser = await chromium.launch({ executablePath: chromePath(), headless: !headed, args: [...glArgs(), '--autoplay-policy=no-user-gesture-required'] });
-const page = await browser.newPage({ viewport: { width: 1366, height: 768 } });
 // Playwright's 30 s actionability/read budget is a GPU figure; a software page answers late.
-page.setDefaultTimeout(waitMs(30000));
-page.setDefaultNavigationTimeout(waitMs(120000));
 const errors = [];
-page.on('pageerror', (e) => errors.push(e.message));
+const { browser, page } = await bootPage({
+  executablePath: chromePath(),
+  headless: !headed,
+  headlessArg: 'none',
+  viewport: { width: 1366, height: 768 },
+  useContext: false,
+  extraArgs: ['--autoplay-policy=no-user-gesture-required'],
+  errors,
+  defaultTimeoutMs: waitMs(30000),
+});
+page.setDefaultNavigationTimeout(waitMs(120000));
 await page.addInitScript(() => {
   const H = (window.__hitch = { frames: [], loaf: [], marks: [] });
   let last = 0;
