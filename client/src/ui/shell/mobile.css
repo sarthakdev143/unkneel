@@ -68,7 +68,11 @@
     width: 44px;
     height: 44px;
   }
-  .sh-set__step {
+  /* The data-input forms ride along at their own (higher) specificity: lobby.css/gentle.css show
+     these two only under :root[data-input='touch'], and a plain class loses that tie outright. */
+  .sh-set__step,
+  :root[data-input='touch'] .sh-set__step,
+  :root[data-input='touch'] .sh-gentle__capact {
     display: inline-flex;
     align-items: center;
     min-height: 44px;
@@ -104,9 +108,13 @@
     top: calc(50% - 0.5px);
   }
   .sh-gentle__sl > b {
-    top: calc(50% - 8.5px);
+    top: calc(50% - (8.5 * var(--u)));
+  }
+  .sh-prof__support .sh-prof__supportnote {
+    margin-left: calc(4 * var(--u));
   }
   .sh-gentle__reset {
+    min-width: 44px;
     min-height: 44px;
     margin-left: calc(-19 * var(--u));
   }
@@ -122,6 +130,12 @@
     min-width: 58px;
     min-height: 44px;
   }
+  /* Ten 44px tiles outgrow the 480px column: cap the row and wrap to a second row instead of
+     clipping the last tiles under the panel's overflow. */
+  .sh-gentle__tiles {
+    flex-wrap: wrap;
+    max-width: calc(260 * var(--u));
+  }
   /* Colour swatches: the drawn chip stays 14u (content-box under 15px of padding = a 44px cell);
      the picked/cur rings move to a centred pseudo so they still hug the drawn chip. */
   .sh-gentle__sw {
@@ -130,9 +144,15 @@
   .sh-gentle__sw > i {
     box-sizing: content-box;
     padding: 15px;
-    background-clip: content-box;
+    /* !important: the preset colours ride an inline `background` shorthand (settingsRows.js),
+       which resets background-clip to border-box inline; only an important sheet rule beats it. */
+    background-clip: content-box !important;
     box-shadow: none;
     position: relative;
+  }
+  .sh-gentle__sw > i.is-pick,
+  .sh-gentle__sw > i.is-cur {
+    box-shadow: none;
   }
   .sh-gentle__sw > i::after {
     content: '';

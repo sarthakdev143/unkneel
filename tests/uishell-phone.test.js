@@ -676,6 +676,13 @@ test('touch floors: lobby rows are >= 44 px on coarse pointers (not only while d
       assert.match(body, /44px/, `${sel} floor is 44px`);
     }
   }
+  // Specificity/clip/wrap pins (fresh-review defects): these judge rule forms the census cannot.
+  assert.match(coarseBlock, /:root\[data-input='touch'\] \.sh-set__step/, 'the stepper floor outranks the data-input display:inline tie');
+  assert.match(coarseBlock, /:root\[data-input='touch'\] \.sh-gentle__capact/, 'the capture buttons floor outranks the data-input display:inline tie');
+  assert.match(coarseBlock, /background-clip: content-box !important/, 'the swatch clip beats the inline background shorthand reset');
+  assert.match(coarseBlock, /\.sh-gentle__sw > i\.is-pick,[\s\S]*?box-shadow: none/, 'picked/cur swatches keep only the pseudo ring');
+  assert.match(coarseBlock, /\.sh-gentle__tiles \{[^}]*flex-wrap: wrap/, 'the ten coarse tiles wrap instead of clipping off the panel');
+  assert.match(coarseBlock, /\.sh-gentle__reset \{[^}]*min-width: 44px/, 'the reset mark is 44 wide, not only 44 tall');
 });
 
 test('compact windows: the lobby column starts at its top, so a column taller than a phone on its side scrolls from its first line', opts, async () => {
