@@ -11,8 +11,8 @@
 import fs from 'node:fs';
 import path from 'node:path';
 import { fileURLToPath } from 'node:url';
-import { chromium } from 'playwright-core';
-import { chromePath, glArgs } from './lib/chrome.mjs';
+import { chromePath } from './lib/chrome.mjs';
+import { bootPage } from './lib/pageBoot.mjs';
 import { flag, parseFlags } from './lib/argv.mjs';
 import { bootToolServer } from './lib/bootServer.mjs';
 
@@ -76,7 +76,7 @@ if (isMain) {
   const base = (wanted || (booted ? `http://127.0.0.1:${booted.port}` : 'http://localhost:3171')).replace(/\/$/, '');
   fs.mkdirSync(outDir, { recursive: true });
 
-  const browser = await chromium.launch({ executablePath: chromePath(), headless: true, args: glArgs() });
+  const { browser } = await bootPage({ executablePath: chromePath(), headless: true, headlessArg: 'none', launchOnly: true });
   const sleep = (ms) => new Promise((r) => setTimeout(r, ms));
   let bad = 0;
 
