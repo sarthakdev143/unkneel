@@ -23,12 +23,11 @@
 // engaged on the first poll that reports live, so a healthy slow boot or preround never reaches either - a boot
 // that never loads or a preround that never goes live is a FAIL already.
 import { bootToolServer } from './lib/bootServer.mjs';
-import { chromium } from 'playwright-core';
+import { bootPage } from './lib/pageBoot.mjs';
 import { mkdirSync, mkdtempSync, rmSync, writeFileSync } from 'node:fs';
 import { tmpdir } from 'node:os';
 import { resolve, dirname, join } from 'node:path';
 import { fileURLToPath, pathToFileURL } from 'node:url';
-import { chromePath, glArgs } from './lib/chrome.mjs';
 import { holdMatchClocks } from './lib/endMatch.mjs';
 import { flag } from './lib/argv.mjs';
 
@@ -69,13 +68,12 @@ const TOTAL_MS = SOFTWARE ? 4500000 : 3600000;
 const BOOT_TIMEOUT = SOFTWARE ? 240000 * SLOW : 180000;
 const t0 = Date.now();
 const server = await bootToolServer({ port: PORT, distDir: DIST, accounts: accounts });
-const browser = await chromium.launch({
-  executablePath: chromePath(),
+const { browser } = await bootPage({
   headless: !HEADED,
-  args: [
-    ...(HEADED ? [] : ['--headless=new']), ...glArgs(), '--mute-audio', `--window-size=${VIEW.width + 16},${VIEW.height + 120}`,
-    '--disable-backgrounding-occluded-windows', '--disable-renderer-backgrounding', '--disable-background-timer-throttling',
-  ],
+  launchOnly: true,
+  muteAudio: true,
+  backgrounding: true,
+  extraArgs: [`--window-size=${VIEW.width + 16},${VIEW.height + 120}`],
 });
 
 /** In the page: which soldiers' bodies and guns reached the main pass over the next frames. */

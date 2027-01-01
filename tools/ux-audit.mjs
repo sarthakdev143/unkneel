@@ -6,11 +6,10 @@
 //
 // The art plates are skipped for contrast (a picture is not a computed background).
 import { bootToolServer } from './lib/bootServer.mjs';
-import { chromium } from 'playwright-core';
+import { bootPage } from './lib/pageBoot.mjs';
 import { mkdirSync } from 'node:fs';
 import { resolve, dirname } from 'node:path';
 import { fileURLToPath } from 'node:url';
-import { chromePath, glArgs } from './lib/chrome.mjs';
 import { flag } from './lib/argv.mjs';
 
 const ROOT = resolve(dirname(fileURLToPath(import.meta.url)), '..');
@@ -293,7 +292,7 @@ const isMain = process.argv[1] && resolve(process.argv[1]) === fileURLToPath(imp
 const main = async () => {
 const only = String(flag(process.argv, 'only', '')).split(',').filter(Boolean);
 if (only.some((name) => !SCREENS.some((screen) => screen.name === name))) throw new Error(`Unknown screen in --only: ${only.join(', ')}`);
-const browser = await chromium.launch({ executablePath: flag(process.argv, 'chrome', chromePath()), headless: !HEADED, args: [...glArgs(), '--mute-audio'] });
+const { browser } = await bootPage({ headless: !HEADED, headlessArg: 'none', launchOnly: true, muteAudio: true });
 const server = await bootToolServer({ port: PORT, distDir: resolve(ROOT, 'dist') });
 mkdirSync(SHOTS, { recursive: true });
 const findings = [];
