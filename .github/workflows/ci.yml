@@ -453,7 +453,7 @@ jobs:
           # default); --slow 3: software-GL frames cost seconds.
           - check: medals
             group: medals
-            run: node tools/medals-check.mjs --ci --port=3164 --out=ci-out/medals --slow 3
+            run: node tools/medals-check.mjs --ci --port=3164 --out=ci-out/medals --shots ci-out/medals --slow 3
     name: browser (${{ matrix.check }})
     defaults:
       run:
