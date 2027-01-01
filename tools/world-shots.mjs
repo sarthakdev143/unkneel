@@ -23,6 +23,7 @@
 // --slow, are unchanged. Software defaults to 3. No sleep here is a wall-clock dwell.
 import { flag } from './lib/argv.mjs';
 import { bootToolServer } from './lib/bootServer.mjs';
+import { bootPage } from './lib/pageBoot.mjs';
 import { createRequire } from 'node:module';
 import { resolve, dirname, join } from 'node:path';
 import { fileURLToPath } from 'node:url';
@@ -56,7 +57,7 @@ async function shoot(overrides = {}) {
   const MAPS = String(arg('maps', 'drydock,sandhaven,railyard')).split(',');
   mkdirSync(OUT, { recursive: true });
   const server = await bootToolServer({ port: PORT, distDir: DIST });
-  const browser = await chromium.launch(LAUNCH);
+  const { browser } = await bootPage({ executablePath: chromePath(), headless: true, headlessArg: 'none', launchOnly: true });
   try {
     for (const map of MAPS) {
       const page = await browser.newPage({ viewport: { width: W, height: H } });
