@@ -245,10 +245,10 @@ jobs:
           # selects all three legs on dispatch).
           - check: budgets-low
             group: budgets
-            run: node tools/bench-gpu.mjs --boot=3207 --maps=drydock,sandhaven,railyard,cordon,bluestone,foundry,beacon,graveyard,testrange --quality=low --exp=base --repeat=1 --frames=20 --spots=1 --headings=2 --settle=8 --width=800 --height=450 --slow 3
+            run: node tools/bench-gpu.mjs --boot=3207 --maps=drydock,sandhaven,railyard,cordon,bluestone,foundry,beacon,graveyard,testrange --quality=low --exp=base --repeat=1 --frames=20 --spots=1 --headings=2 --settle=8 --width=800 --height=450 --slow 3 --shots=ci-out/budgets-low
           - check: budgets-medium
             group: budgets
-            run: node tools/bench-gpu.mjs --boot=3208 --maps=drydock,sandhaven,railyard,cordon,bluestone,foundry,beacon,graveyard,testrange --quality=medium --exp=base --repeat=1 --frames=20 --spots=1 --headings=2 --settle=8 --width=800 --height=450 --slow 3
+            run: node tools/bench-gpu.mjs --boot=3208 --maps=drydock,sandhaven,railyard,cordon,bluestone,foundry,beacon,graveyard,testrange --quality=medium --exp=base --repeat=1 --frames=20 --spots=1 --headings=2 --settle=8 --width=800 --height=450 --slow 3 --shots=ci-out/budgets-medium
           # Graveyard co-op (release gate: a co-op change is played by two independent clients, not one bot
           # run): host goes Home -> mode tag -> Graveyard plate -> PLAY, guest joins the private room by its
           # code; both reach the live zombies match on graveyard, the wave counter turns from INCOMING to live,
@@ -312,7 +312,7 @@ jobs:
           # Challenges, Profile, a match, the Debrief, PLAY AGAIN, MAIN MENU; headed-only pointer lock is off.
           - check: screensv4
             group: nav
-            run: node tools/screens-v4-check.mjs --port 3197 --chrome "$CHROME" --slow 3
+            run: node tools/screens-v4-check.mjs --port 3197 --chrome "$CHROME" --shots ci-out/screensv4 --slow 3
           # Home's Finding match and the mode picker (CONTRACT 9.12): at every window size, the picker's
           # plates, the keys walking the grid, the chosen mode remembered, and one real PLAY landing in
           # it. Its own in-process server on 3198 (the tool's own default, 3153, is the sfx leg's);
