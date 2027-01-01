@@ -343,7 +343,13 @@ try {
   await phase('first', async () => {
     placeAt(e1, 3, -6.5);
     await sleep(500);
-    summary.checks.first = await headshot(e1);
+    // Starvation retry: a starved settle sank the commons verdict (CI 53158880604 attempt 1, attempt 2 green); top up to the streak phase's 6 attempts, first kill wins.
+    let ok = false;
+    for (let i = 0; i < 6 && !ok; i++) {
+      if (i) await sleep(600);
+      ok = await headshot(e1);
+    }
+    summary.checks.first = ok;
     await sleep(2200);
   });
   // past MULTIKILL_WINDOW: the next kill starts a chain of its own
@@ -351,7 +357,13 @@ try {
   await phase('close', async () => {
     placeAt(e2, -13.8, -6.2);
     await sleep(400);
-    summary.checks.close = await headshot(e2);
+    // Same starvation retry as first (CI 53158880604 attempt 1 vs attempt 2): top up to the streak phase's 6 attempts, first kill wins.
+    let ok = false;
+    for (let i = 0; i < 6 && !ok; i++) {
+      if (i) await sleep(600);
+      ok = await headshot(e2);
+    }
+    summary.checks.close = ok;
     await sleep(2000);
     park(e2);
   });
