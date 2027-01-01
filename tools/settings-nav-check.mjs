@@ -9,10 +9,10 @@
 // changes settings and keys in its own browser profile only.
 import { join, resolve } from 'node:path';
 import { fileURLToPath } from 'node:url';
-import { chromium } from 'playwright-core';
-import { chromePath, glArgs } from './lib/chrome.mjs';
+import { chromePath } from './lib/chrome.mjs';
 import { parseFlags, flag } from './lib/argv.mjs';
 import { bootToolServer } from './lib/bootServer.mjs';
+import { bootPage } from './lib/pageBoot.mjs';
 
 // Software WebGL on a CI runner spends seconds on a frame; a GPU keeps these figures.
 // ci.yml's navsettings row pins --slow 3, which is also the software default; an explicit --slow
@@ -53,10 +53,15 @@ if (isMain) {
   const booted = boot !== null ? await bootToolServer({ port: boot }) : null;
   const base = (wantedBase || (booted ? `http://127.0.0.1:${booted.port}` : 'http://localhost:3141')).replace(/\/$/, '');
 
-  const browser = await chromium.launch({ executablePath: flag(process.argv, 'chrome', chromePath()), headless: !headed, args: glArgs() });
-  const page = await browser.newPage({ viewport: { width: 1366, height: 768 } });
   const errors = [];
-  page.on('pageerror', (e) => errors.push(e.message));
+  const { browser, page } = await bootPage({
+    executablePath: flag(process.argv, 'chrome', chromePath()),
+    headless: !headed,
+    headlessArg: 'none',
+    viewport: { width: 1366, height: 768 },
+    useContext: false,
+    errors,
+  });
   const results = [];
   const check = (name, ok, detail = '') => results.push(`${ok ? 'PASS' : 'FAIL'}  ${name}${detail ? `  (${detail})` : ''}`);
   const sleep = (ms) => new Promise((r) => setTimeout(r, ms));
