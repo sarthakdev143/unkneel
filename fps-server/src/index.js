@@ -58,7 +58,7 @@ export default {
       return env.GAME_ROOM.get(id).fetch(request);
     }
 
-    if (url.pathname.startsWith('/api/')) {
+    if (url.pathname === '/api' || url.pathname.startsWith('/api/')) {
       return Response.json({ error: 'not found' }, { status: 404 });
     }
 
