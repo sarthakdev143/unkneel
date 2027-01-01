@@ -13,10 +13,10 @@ import { spawn } from 'node:child_process';
 import { mkdirSync } from 'node:fs';
 import { dirname, resolve } from 'node:path';
 import { fileURLToPath } from 'node:url';
-import { chromium } from 'playwright-core';
 import { MODE_TEAM_SIZE } from '../shared/constants.js';
 import { boardColumns } from '../client/src/ui/shell/reportModel.js';
-import { chromePath, glArgs } from './lib/chrome.mjs';
+import { chromePath } from './lib/chrome.mjs';
+import { bootPage } from './lib/pageBoot.mjs';
 import { flag } from './lib/argv.mjs';
 
 const ROOT = resolve(dirname(fileURLToPath(import.meta.url)), '..');
@@ -95,7 +95,13 @@ if (!viewer) {
   }
 }
 
-const browser = await chromium.launch({ executablePath: chromePath(), args: glArgs() });
+const { browser } = await bootPage({
+  argv: args,
+  executablePath: chromePath(),
+  headedMode: 'always-headless',
+  headlessArg: 'none',
+  launchOnly: true,
+});
 try {
   for (const [width, height] of sizes) {
     const tag = `${width}x${height}`;

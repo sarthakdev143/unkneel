@@ -39,8 +39,8 @@ import os from 'node:os';
 import path from 'node:path';
 import { execFileSync, spawn } from 'node:child_process';
 import { fileURLToPath } from 'node:url';
-import { chromium } from 'playwright-core';
-import { chromePath, glArgs } from './lib/chrome.mjs';
+import { chromePath } from './lib/chrome.mjs';
+import { bootPage } from './lib/pageBoot.mjs';
 import { parseFlags, flag as flagAfter } from './lib/argv.mjs';
 import { bootToolServer } from './lib/bootServer.mjs';
 import { RESPAWN_DELAY, RESPAWN_HOLD_MAX } from '../shared/constants.js';
@@ -161,7 +161,13 @@ if (isMain) {
   const base = (wantedBase || (booted ? `http://127.0.0.1:${booted.port}` : 'http://localhost:3171')).replace(/\/$/, '');
   let viewer = (wantedViewer || '').replace(/\/$/, '');
   const executablePath = chrome || chromePath();
-  const browser = await chromium.launch({ executablePath, headless: !headed, args: glArgs() });
+  const { browser } = await bootPage({
+    argv: process.argv.slice(2),
+    executablePath,
+    headless: !headed,
+    headlessArg: 'none',
+    launchOnly: true,
+  });
   const results = [];
   const counts = [];
   const shotErrors = [];

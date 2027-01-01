@@ -23,13 +23,12 @@
 // the live mode runs the built client, or the dev server when there is no build).
 // Never port 3000 (the live game) or 3100 (the preview).
 import { flag, flagEq } from './lib/argv.mjs';
-import { chromium } from 'playwright-core';
 import { createServer } from 'node:http';
 import { readFile, writeFile } from 'node:fs/promises';
 import { mkdirSync, existsSync } from 'node:fs';
 import { extname, join, normalize, resolve, dirname } from 'node:path';
 import { fileURLToPath } from 'node:url';
-import { chromePath, glArgs } from './lib/chrome.mjs';
+import { bootPage } from './lib/pageBoot.mjs';
 import { buildCatalogue } from '../client/src/audio/synth/catalogue.js';
 import { SAMPLE_FILES } from '../client/src/audio/sampleFiles.js';
 
@@ -233,12 +232,17 @@ async function levelMode() {
   }
   const server = serveFiles();
   await new Promise((r) => server.listen(PORT, '127.0.0.1', r));
-  const browser = await chromium.launch({ executablePath: chromePath(), headless: true, args: ['--headless=new', '--mute-audio', ...glArgs()] });
+  // errorText logs pageerrors as they happen (the helper otherwise only collects them).
+  const { browser, page } = await bootPage({
+    argv: args,
+    headedMode: 'always-headless',
+    useContext: false,
+    muteAudio: true,
+    errorText: (e) => { console.log('[pageerror] ' + e.message); return e.message; },
+  });
   const report = { volumes: DEFAULTS, items: {} };
   let failed = false;
   try {
-    const page = await browser.newPage();
-    page.on('pageerror', (e) => console.log('[pageerror] ' + e.message));
     // The level page draws no frames (an offline render of each file): these waits are module load and a
     // render, and they scale too so a software runner's cold module load is not cut short.
     await page.goto('http://127.0.0.1:' + PORT + '/sfx.html', { waitUntil: 'load', timeout: waitMs(60000) });
@@ -280,12 +284,17 @@ async function liveMode() {
     await vite.listen();
   }
   console.log('the game is served from ' + (useDist ? 'the built client (dist/)' : 'the dev server'));
-  const browser = await chromium.launch({ executablePath: chromePath(), headless: true, args: ['--headless=new', ...glArgs(), '--autoplay-policy=no-user-gesture-required', '--window-size=1280,760'] });
+  const { browser, page } = await bootPage({
+    argv: args,
+    headedMode: 'always-headless',
+    viewport: { width: 1280, height: 720 },
+    useContext: false,
+    extraArgs: ['--autoplay-policy=no-user-gesture-required', '--window-size=1280,760'],
+    errorText: (e) => { console.log('[pageerror] ' + e.message); return e.message; },
+  });
   const report = { items: {}, floor: null };
   let failed = false;
   try {
-    const page = await browser.newPage({ viewport: { width: 1280, height: 720 } });
-    page.on('pageerror', (e) => console.log('[pageerror] ' + e.message));
     // the analyser tapped into the graph (what reaches the speaker), and the music muted for the measure
     await page.addInitScript(() => {
       try { localStorage.setItem('unkneel.settings.v1', JSON.stringify({ _v: 8, volMusic: 0 })); } catch (e) { /* no storage */ }
