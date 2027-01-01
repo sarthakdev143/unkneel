@@ -1476,27 +1476,36 @@ function lobbyHintsLayout(w, h, contentH, touch = false) {
   const foot = resolvedRule(lobby, 'foot', w, h, touch, env);
   const footHeight = env.label * leading;
   const footTop = h - foot.bottom - footHeight;
-  const inner = h - col.paddingTop - col.paddingBottom;
+  const colBottom = col.bottom || 0;
+  const boxBottom = h - colBottom;
+  const inner = boxBottom - col.paddingTop - col.paddingBottom;
   const justify = col['justify-content'] || 'center';
   const alignStart = justify === 'safe center' || justify === 'flex-start' || justify === 'start';
   let top;
   let bottom;
+  let visibleBottom;
   if (contentH <= inner) {
     top = col.paddingTop + (inner - contentH) / 2;
     bottom = top + contentH;
+    visibleBottom = bottom;
   } else if (col['overflow-y'] === 'auto') {
     top = alignStart ? col.paddingTop : col.paddingTop + (inner - contentH) / 2;
-    bottom = h - col.paddingBottom;
+    bottom = top + contentH;
+    // The scroll box ends at the column's bottom edge: overflowing content is clipped there.
+    visibleBottom = Math.min(bottom, boxBottom);
   } else {
     top = col.paddingTop + (alignStart ? 0 : (inner - contentH) / 2);
     bottom = top + contentH;
+    visibleBottom = bottom;
   }
-  return { k, col, foot, footVisible: foot.display !== 'none', footBottom: foot.bottom, footHeight, footTop, top, bottom };
+  return { k, col, foot, footVisible: foot.display !== 'none', footBottom: foot.bottom, footHeight, footTop, top, bottom, visibleBottom };
 }
 
 test('lobby short/wide band: the column clears the key hints at 1024 x 600, 1280 x 600 and 1366 x 768, and does not clip its top at 541 px', () => {
   // Worst content heights from the measured band: the column is taller than a 600 px short window
   // (608), and at 1366 x 768 a long brief (677 to 697) reaches the hints (the 697 one overlapped by 9).
+  // The column's bottom edge now reserves the band itself, so an overflowing column scrolls inside its
+  // own box instead of painting over the foot (the 697 case overflows the 683.6 px inner height).
   const cases = [
     [1024, 600, 608],
     [1280, 600, 608],
@@ -1507,10 +1516,10 @@ test('lobby short/wide band: the column clears the key hints at 1024 x 600, 1280
   for (const [w, h, C] of cases) {
     const g = lobbyHintsLayout(w, h, C);
     assert.equal(g.footVisible, true, `${w} x ${h}: the hints show`);
-    const reserve = g.col.paddingBottom;
-    assert.ok(Math.abs(reserve - (g.footBottom + g.footHeight + 16 * g.k)) < 1e-6, `${w} x ${h}: padding-bottom reserves the foot's band (${g.footBottom} + ${g.footHeight} + 16)`);
+    const reserve = g.col.bottom;
+    assert.ok(Math.abs(reserve - (g.footBottom + g.footHeight + 16 * g.k)) < 1e-6, `${w} x ${h}: the column ends above the foot's band (${g.footBottom} + ${g.footHeight} + 16)`);
     assert.ok(g.top >= -1e-6, `${w} x ${h}: no top clip (top ${g.top.toFixed(1)})`);
-    assert.ok(g.bottom <= g.footTop + 1e-6, `${w} x ${h}: column bottom ${g.bottom.toFixed(1)} clears foot top ${g.footTop.toFixed(1)}`);
+    assert.ok(g.visibleBottom <= g.footTop + 1e-6, `${w} x ${h}: column visible bottom ${g.visibleBottom.toFixed(1)} clears foot top ${g.footTop.toFixed(1)}`);
   }
 });
 
