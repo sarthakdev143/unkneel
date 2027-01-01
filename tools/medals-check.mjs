@@ -36,15 +36,14 @@
 // the run is a real-time recording, and the multi-kill window is the server's own.
 import { flag, flagEq } from './lib/argv.mjs';
 import { bootToolServer } from './lib/bootServer.mjs';
-import { chromePath, glArgs } from './lib/chrome.mjs';
+import { chromePath } from './lib/chrome.mjs';
+import { bootPage } from './lib/pageBoot.mjs';
 import { makeShot } from './lib/shot.mjs';
-import { createRequire } from 'node:module';
 import { resolve, dirname, join } from 'node:path';
 import { fileURLToPath } from 'node:url';
 import { mkdirSync, writeFileSync, rmSync } from 'node:fs';
 import { execFileSync } from 'node:child_process';
 
-const require = createRequire(import.meta.url);
 const args = process.argv.slice(2);
 const arg = (name, def) => flagEq(args, name, def);
 const root = resolve(dirname(fileURLToPath(import.meta.url)), '..');
@@ -102,17 +101,20 @@ function checkRunBound() {
 
 const { startServer } = await import('../server/index.js');
 const { BUTTON, MEDAL, DEFAULT_SCORE_LIMIT, medalIds } = await import('../shared/constants.js');
-const { chromium } = require('playwright-core');
 
 const server = await call(BOOT_MS, 'booting the tool server', () => bootToolServer({ port, distDir: distDir }));
 const [viewW, viewH] = String(flag(args, 'view', CI ? '821x462' : '1280x720')).split('x').map(Number);
 const VIEW = { width: viewW || 1280, height: viewH || 720 };
 // Headless in --ci, killcam-check's launch shape (its --headless=new + backgrounding flags); headed for the owner.
 // The window follows VIEW: 1300x790 at the owner's 1280x720, killcam's 821x462 default in --ci (software WebGL pays per pixel).
-const browser = await call(BOOT_MS, 'launching the browser', () => chromium.launch({
+// launchOnly: bootPage emits --headless=new (CI) and glArgs() itself; context/page/CDP stay here so each keeps its bound.
+const { browser } = await call(BOOT_MS, 'launching the browser', () => bootPage({
   executablePath: chromePath(),
   headless: !CI,
-  args: [...(CI ? ['--headless=new', '--mute-audio', '--disable-backgrounding-occluded-windows', '--disable-renderer-backgrounding', '--disable-background-timer-throttling'] : []), ...glArgs(), `--window-size=${VIEW.width + 20},${VIEW.height + 70}`, '--autoplay-policy=no-user-gesture-required'],
+  launchOnly: true,
+  muteAudio: CI,
+  backgrounding: CI,
+  extraArgs: [`--window-size=${VIEW.width + 20},${VIEW.height + 70}`, '--autoplay-policy=no-user-gesture-required'],
 }));
 const summary = { port, quality, phases: {}, server: [], checks: {} };
 
