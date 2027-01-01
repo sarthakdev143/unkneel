@@ -3,8 +3,8 @@
 // the first focus is sensible and Tab follows the screen. Keys are pressed for real, and a pad is
 // played the way client/src/core/input.js plays it: the d-pad and B as a synthetic keydown dispatched
 // on the focused element (dispatchMenuKey), A as a click() on the focused button.
-//   node tools/nav-check-screens-v3.mjs --boot=3163 [--viewer=http://127.0.0.1:3194] [--chrome=<chrome>]
-//   node tools/nav-check-screens-v3.mjs --url=http://localhost:3163 [--viewer=http://127.0.0.1:3194]
+//   node tools/nav-check-screens-v3.mjs --boot=3163 [--viewer=http://127.0.0.1:3194] [--shots <dir>] [--chrome=<chrome>]
+//   node tools/nav-check-screens-v3.mjs --url=http://localhost:3163 [--viewer=http://127.0.0.1:3194] [--shots <dir>]
 // The old positional form (<base> <viewer> [--chrome <path>]) keeps working; a base of "-"
 // checks the post-match alone. --boot boots the game build (never port 3000); the viewer is
 // a Vite dev server (npm run dev:client) for the post-match fixtures (a public room on a live
@@ -15,14 +15,17 @@
 // Narrow windows (844 x 390, 390 x 844) check the focus stays in view. Exits 1 on
 // any failure (a match in which nobody dies in 150 s prints SKIP for the death card).
 // --slow N (software WebGL only, UNKNEEL_GL=swiftshader): scales the page waits and actionability
-// budgets; software defaults to 3; a GPU is unchanged. No screenshots; the pacing sleeps are raw (see sleep).
+// budgets; software defaults to 3; a GPU is unchanged. No screenshots unless --shots <dir> (evidence
+// stills only; the verdict is unchanged); the pacing sleeps are raw (see sleep).
 import { spawn } from 'node:child_process';
+import { mkdirSync } from 'node:fs';
 import { resolve } from 'node:path';
 import { fileURLToPath } from 'node:url';
 import { chromium } from 'playwright-core';
 import { chromePath, glArgs } from './lib/chrome.mjs';
 import { parseFlags, flag } from './lib/argv.mjs';
 import { bootToolServer } from './lib/bootServer.mjs';
+import { makeShot } from './lib/shot.mjs';
 
 const ROOT = resolve(fileURLToPath(import.meta.url), '../..');
 /** The Vite dev server the post-match fixtures need (the viewer is a dev-only page, not in the build). */
@@ -88,8 +91,8 @@ async function waitForViewer(url, server = null, timeoutMs = waitMs(180000)) {
  */
 export function resolveArgs(argv) {
   const flags = parseFlags(argv);
-  // Only these are read in space form (--chrome via flag(), --slow via SLOW); --url/--viewer/--boot are = only.
-  const VALUE_FLAGS = ['chrome', 'slow'];
+  // Only these are read in space form (--chrome, --shots via flag(), --slow via SLOW); --url/--viewer/--boot are = only.
+  const VALUE_FLAGS = ['chrome', 'slow', 'shots'];
   const pos = [];
   for (let i = 0; i < argv.length; i++) {
     const a = argv[i];
@@ -113,6 +116,10 @@ export function resolveArgs(argv) {
 const isMain = process.argv[1] && resolve(process.argv[1]) === fileURLToPath(import.meta.url);
 if (isMain) {
   const { base: wantedBase, viewer: wantedViewer, chrome, boot } = resolveArgs(process.argv.slice(2));
+  const SHOTS = flag(process.argv, 'shots', '');
+  const SHOT_MS = SOFTWARE ? 240000 * SLOW : 30000;
+  if (SHOTS) mkdirSync(SHOTS, { recursive: true });
+  const shotErrors = [];
   // The tool's own viewer runs on VIEWER_PORT: a game booted there would fight it for the port.
   if (boot === VIEWER_PORT) throw new Error(`never port ${VIEWER_PORT}: the tool's own viewer runs there`);
   const booted = boot !== null && wantedBase !== '-' ? await bootToolServer({ port: boot }) : null;
@@ -180,6 +187,8 @@ if (isMain) {
       const errors = [];
       page.on('pageerror', (e) => errors.push(e.message));
       const d = driver(page);
+      // Evidence only: failed stills go to shotErrors, never the page-error checks or the verdict.
+      const shot = makeShot({ page, shotsDir: SHOTS, timeoutMs: SHOT_MS, errors: shotErrors });
       await page.goto(`${viewer}/dev/viewer.html?asset=ui:postmatch:live`, { waitUntil: 'load', timeout: waitMs(120000) });
       await page.waitForFunction(() => window.__viewer?.ready || window.__viewer?.error, null, { timeout: waitMs(120000) });
       const phase = () => page.evaluate(() => document.querySelector('.sh-post')?.dataset.phase);
@@ -198,6 +207,7 @@ if (isMain) {
       const tab = () => page.evaluate(() => document.querySelector('.sh-rp__tab[aria-selected="true"]')?.dataset.tab || 'none');
       const playing = () => page.evaluate(() => !!document.querySelector('.sh-rp.is-playing'));
       check('Debrief: the same key ends the report\'s entrance; SUMMARY stands complete', (await d.shown('.sh-rp__summary')) && !(await playing()) && (await tab()) === 'summary', `${await tab()} / playing ${await playing()}`);
+      await shot('navscreens-debrief');
       await d.pad('Escape');
       check('PAD: B closes nothing: the report stays on SUMMARY, the focus on PLAY AGAIN', (await d.shown('.sh-post__report')) && (await tab()) === 'summary' && (await d.active()) === 'Play again', `${await tab()} / ${await d.active()}`);
       // The report's tabs: the d-pad's Left / Right and the bumpers (PageUp / PageDown), anywhere on the screen.
@@ -312,6 +322,7 @@ if (isMain) {
       const errors = [];
       page.on('pageerror', (e) => errors.push(e.message));
       const d = driver(page);
+      const shot = makeShot({ page, shotsDir: SHOTS, timeoutMs: SHOT_MS, errors: shotErrors });
       const panel = () => page.evaluate(() => window.__unkneel?.ctx?.shell?.getPanel?.());
       const open = async (name) => {
         await page.evaluate((n) => window.__unkneel.exec('shell.panel', n), name);
@@ -326,6 +337,7 @@ if (isMain) {
 
       await open('profile');
       check('Profile: opens on CAREER, Career on show', (await d.active()) === 'Career' && (await d.shown('.sh-prof__page[data-page="career"]')), await d.active());
+      await shot('navscreens-profile');
       await d.pad('ArrowDown');
       check('PAD: d-pad Down selects UNLOCKS and shows its page', (await d.active()) === 'Unlocks' && (await d.shown('.sh-prof__page[data-page="unlocks"]')), await d.active());
       await d.padA();
@@ -667,6 +679,7 @@ if (isMain) {
     await browser.close().catch(() => {});
     await booted?.close?.();
   }
+  if (shotErrors.length) console.log(`INFO ${shotErrors.length} screenshot(s) failed: ${shotErrors.slice(0, 3).join(' | ')}`);
   console.log(results.join('\n'));
   process.exit(results.some((r) => r.startsWith('FAIL')) ? 1 : 0);
 }
