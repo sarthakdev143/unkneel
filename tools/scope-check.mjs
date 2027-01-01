@@ -26,13 +26,13 @@
 // aim feel) and a preset's lensScale/depth-first trade — the viewer pins amount 1 at full resolution.
 // An unknown gun, or one not in --guns, or an overlay or lens that never comes up, fails loudly before
 // the measurement (never a silent pass).
-import { chromium } from 'playwright-core';
 import { mkdirSync, writeFileSync } from 'node:fs';
 import { resolve, dirname, join } from 'node:path';
 import { fileURLToPath } from 'node:url';
 import { createServer } from 'vite';
 import { WEAPONS } from '../shared/weapons.js';
-import { chromePath, glArgs } from './lib/chrome.mjs';
+import { chromePath } from './lib/chrome.mjs';
+import { bootPage } from './lib/pageBoot.mjs';
 import { flag } from './lib/argv.mjs';
 
 const ROOT = resolve(dirname(fileURLToPath(import.meta.url)), '..');
@@ -87,11 +87,12 @@ mkdirSync(OUT, { recursive: true });
 // The project's own vite config (root: client), so the dev pages are served where they live (/dev/...).
 const vite = await createServer({ configFile: resolve(ROOT, 'vite.config.js'), server: { port: PORT, strictPort: true, host: '127.0.0.1' }, logLevel: 'warn' });
 await vite.listen();
-const browser = await chromium.launch({
+const { browser } = await bootPage({
   executablePath: chromePath(),
   headless: !HEADED,
-  args: [
-    ...(HEADED ? [] : ['--headless=new']), ...glArgs(), '--mute-audio', `--window-size=${VIEW.width + 16},${VIEW.height + 120}`,
+  launchOnly: true,
+  extraArgs: [
+    '--mute-audio', `--window-size=${VIEW.width + 16},${VIEW.height + 120}`,
     '--disable-backgrounding-occluded-windows', '--disable-renderer-backgrounding', '--disable-background-timer-throttling',
   ],
 });
