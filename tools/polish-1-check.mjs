@@ -22,7 +22,7 @@
 // Prints PASS / FAIL lines; exits 1 on a failure. This is a CI leg (.github/workflows/ci.yml, check
 // polish1, headless --slow 3, software WebGL on a GitHub runner).
 import { bootToolServer } from './lib/bootServer.mjs';
-import { chromium } from 'playwright-core';
+import { bootPage } from './lib/pageBoot.mjs';
 import { mkdirSync, mkdtempSync, rmSync } from 'node:fs';
 import { tmpdir } from 'node:os';
 import { resolve, dirname, join } from 'node:path';
@@ -34,7 +34,7 @@ import { PHASE, ANNOUNCE, TEAM, ZONE } from '../shared/constants.js';
 import { endMatchNow } from './lib/endMatch.mjs';
 import { applyDamage } from '../server/combat.js';
 import { flag } from './lib/argv.mjs';
-import { chromePath, glArgs } from './lib/chrome.mjs';
+import { chromePath } from './lib/chrome.mjs';
 
 const PORT = Number(flag(process.argv, 'port', 3163));
 if (PORT === 3000 || PORT === 3100) throw new Error('never 3000 (the live game) or 3100 (the owner\'s preview)');
@@ -72,7 +72,8 @@ const dataDir = mkdtempSync(join(tmpdir(), 'unkneel-polish1-'));
 const accounts = await createAccountsFromEnv({ env: { DATA_DIR: dataDir }, dataDir });
 const server = await bootToolServer({ port: PORT, distDir: resolve(ROOT, 'dist'), accounts: accounts });
 const rooms = server.rooms;
-const browser = await chromium.launch({ executablePath, headless: !HEADED, args: [...(HEADED ? [] : ['--headless=new']), ...glArgs(), '--mute-audio'] });
+// launchOnly: openPage builds each label's own context and page (viewport, timeout, labelled pageerror).
+const { browser } = await bootPage({ executablePath, headless: !HEADED, launchOnly: true, muteAudio: true });
 const errors = [];
 
 async function openPage(label, viewport = VIEW) {
