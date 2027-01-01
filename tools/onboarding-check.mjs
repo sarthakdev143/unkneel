@@ -15,7 +15,6 @@
 // is still in the guide window (GUIDE_MATCHES 3): crouch, the first prompt still owed, shows there.
 // Exits 1 on any failure.
 import { bootToolServer } from './lib/bootServer.mjs';
-import { chromium } from 'playwright-core';
 import { mkdirSync, mkdtempSync, rmSync } from 'node:fs';
 import { tmpdir } from 'node:os';
 import { resolve, dirname, join } from 'node:path';
@@ -29,7 +28,8 @@ import { endMatchNow } from './lib/endMatch.mjs';
 import { readyLine, roughMatch, landedHits } from '../client/src/ui/onboarding.js';
 import { MAX_PER_MATCH, MAX_SHOW } from '../client/src/ui/hud/guideSteps.js';
 import { flag } from './lib/argv.mjs';
-import { chromePath, glArgs } from './lib/chrome.mjs';
+import { chromePath } from './lib/chrome.mjs';
+import { bootPage } from './lib/pageBoot.mjs';
 
 const PORT = Number(flag(process.argv, 'port', 3157));
 if (PORT === 3000 || PORT === 3100) throw new Error('never 3000 (the live game) or 3100 (the owner\'s preview)');
@@ -101,24 +101,22 @@ const dataDir = mkdtempSync(join(tmpdir(), 'unkneel-onboarding-'));
 const accounts = await createAccountsFromEnv({ env: { DATA_DIR: dataDir }, dataDir });
 const server = await bootToolServer({ port: PORT, distDir: resolve(ROOT, 'dist'), accounts: accounts });
 const rooms = server.rooms;
-const browser = await chromium.launch({
+const errors = [];
+const { browser, page } = await bootPage({
   executablePath,
   headless: HEADLESS,
+  viewport: VIEW,
   // A visible window behind another (the laptop's owner at work) must still draw every frame: the Guide's
   // timings run on frames.
-  args: [
-    ...(HEADLESS ? ['--headless=new'] : []), ...glArgs(), '--mute-audio', `--window-size=${VIEW.width + 16},${VIEW.height + 120}`,
-    '--disable-backgrounding-occluded-windows', '--disable-renderer-backgrounding', '--disable-background-timer-throttling',
-  ],
+  muteAudio: true,
+  backgrounding: true,
+  extraArgs: [`--window-size=${VIEW.width + 16},${VIEW.height + 120}`],
+  errors,
 });
-const errors = [];
 const shotErrors = [];
 let shotN = 0;
 
 try {
-  const context = await browser.newContext({ viewport: VIEW });
-  const page = await context.newPage();
-  page.on('pageerror', (e) => errors.push(e.message));
   const shot = async (name) => {
     shotN++;
     try {
