@@ -64,8 +64,8 @@ const SHOT_MS = SOFTWARE ? 240000 * SLOW : 30000;
 // The sim is authoritative on its own clock, but a software page's frame backlog starves the shared sim
 // it also runs (prediction) and the state reads come back seconds late: the wall budgets scale there.
 const TIMEOUT_MS = Math.max(60, Number(flag(process.argv, 'timeout', 360))) * 1000;
-// Software scaled-wait maxima at --slow 3 sum to ~2199 s (A live 150, B load/live 120, press 120x2, picker 10, room 30,
-// HUD 20, wave live 15, sees 8, planner 30, spawns 30, melee walk 70, damage settle 10; READ_MS and the
+// Software scaled-wait maxima at --slow 3 sum to ~2265 s (A live 150, B load/live 120, press 120x2, picker 10, room 30,
+// HUD 20, wave live 15, sees 30, planner 30, spawns 30, melee walk 70, damage settle 10; READ_MS and the
 // unscaled selector 60/90 not counted). That is the checks' floor only: the goto 120×2, the per-page
 // actionability default 30 and every capture (SHOT_MS 240) scale on top, and six captures precede the damage
 // check that ends main() - 01 picker, 02/03 live HUDs, then 04 post-melee and 05a/05b, all three after the
@@ -79,6 +79,7 @@ const HEADED = process.argv.includes('--headed');
 const executablePath = flag(process.argv, 'chrome', chromePath());
 const A_LIVE_MS = waitMs(150000);
 const B_LIVE_MS = waitMs(120000);
+const SEES_MS = waitMs(30000);
 const SPAWN_MS = waitMs(30000);
 const DAMAGE_MS = waitMs(70000);
 // The server shuts its intermission only once the map's nav planner exists (modes/zombies.js); that build
@@ -159,8 +160,41 @@ const read = (client) => client.page.evaluate(READ);
  * thread can be a frame or more behind for seconds, and a read that never answers would eat the round. */
 const readIn = (client) => Promise.race([read(client).catch(() => null), sleep(READ_MS).then(() => null)]);
 const readHud = (client) => client.page.evaluate(READ_HUD);
-/** In one page: is the other player's live soldier in this client's roster? */
-const SEES = (id) => !!window.__unkneel?.ctx?.characters?._dev?.liveSoldier?.(id);
+/** Arm one page's frame recorder for the roster check: every rAF tick logs the remote ids whose live soldier
+ * exists in this client's roster (`_dev.liveSoldier`, the same predicate the check always used). A software page starved to ~1 FPS answers an
+ * evaluate seconds late, so the recorder reads the roster on the game's own frame cadence and the driver
+ * only reads its verdict later (the nav-check-screens-v3 board-held pattern). */
+const armSees = (client) => client.page.evaluate(() => {
+  const R = (window.__graveSees = []);
+  window.__graveSeesStop = false;
+  const tick = () => {
+    if (window.__graveSeesStop) return;
+    try {
+      const ctx = window.__unkneel?.ctx;
+      const dev = ctx?.characters?._dev;
+      const views = ctx?.game?.getRemotePlayers?.() || [];
+      const ids = [];
+      for (let i = 0; i < views.length; i++) {
+        const id = views[i]?.id;
+        if (id > 0 && dev?.liveSoldier?.(id)) ids.push(id);
+      }
+      if (R.length < 9000) R.push(ids);
+    } catch {
+      // a transient read must not kill the recorder chain
+    }
+    if (!window.__graveSeesStop) requestAnimationFrame(tick);
+  };
+  requestAnimationFrame(tick);
+}).catch(() => null);
+/** One page's recorded verdict: did any recorded frame hold `id`'s live soldier, and how many frames ran. */
+const readSees = (client, id) => Promise.race([
+  client.page.evaluate((targetId) => {
+    const R = window.__graveSees;
+    if (!Array.isArray(R)) return null;
+    return { frames: R.length, sees: R.some((ids) => ids.includes(targetId)) };
+  }, id).catch(() => null),
+  sleep(READ_MS).then(() => null),
+]);
 const fmtHud = (h) => `plate ${h.plateOn}, wave "${h.wave}", scrap "${h.scrap}", health "${h.health}", vitalsShown ${h.vitalsShown}`;
 
 /** The last non-null probe: the room is torn down after a wipe, and the tail still has to print it. */
@@ -461,6 +495,9 @@ async function main() {
   B = await openClient('B', base);
   await B.page.waitForSelector('[data-id="private"]', { timeout: waitMs(90000) });
   await B.page.waitForFunction(() => window.__unkneel?.ctx?.net?.getStatus?.() === 'open', null, { timeout: waitMs(60000), polling: 250 });
+  // Arm both pages' roster recorders before B joins: every frame from here on is logged in-page, so the
+  // roster check after B is live judges the pages' own painted frames, not a late driver sample.
+  await Promise.all([armSees(A), armSees(B)]);
 
   // ---- host live ----
   const aSettled = await A.page.waitForFunction(SETTLED, null, { timeout: A_LIVE_MS, polling: 250 })
@@ -532,17 +569,26 @@ async function main() {
     `B match ${JSON.stringify(sb.match)}, loaded map ${sb.loadedMap}; server ${sp2?.mode}/${sp2?.mapId}, humans with an entity ${sp2?.entities}/2`);
 
   // ---- each client renders the other: the remote player's live soldier is in its roster ----
+  // Judge the recorders armed before B joined (CI run 53055376274: A at 1 FPS, every live sample over the
+  // 8 s ×3 window missed the frame its roster was built on, while B rendered A). Both pages must have
+  // recorded the other's id on some frame; a genuinely missing soldier records none and still fails.
   let aSeesB = false;
   let bSeesA = false;
-  const seesUntil = Date.now() + waitMs(8000);
+  let aFrames = 0;
+  let bFrames = 0;
+  const seesUntil = Date.now() + SEES_MS;
   for (;;) {
-    [aSeesB, bSeesA] = await Promise.all([A.page.evaluate(SEES, sb.localId), B.page.evaluate(SEES, sa.localId)]);
+    const [ra, rb] = await Promise.all([readSees(A, sb.localId), readSees(B, sa.localId)]);
+    if (ra) { aSeesB = ra.sees; aFrames = ra.frames; }
+    if (rb) { bSeesA = rb.sees; bFrames = rb.frames; }
     if ((aSeesB && bSeesA) || Date.now() >= seesUntil) break;
     await sleep(300);
   }
+  A.page.evaluate(() => { window.__graveSeesStop = true; }).catch(() => {});
+  B.page.evaluate(() => { window.__graveSeesStop = true; }).catch(() => {});
   check('each client sees the other: the remote player\'s soldier is in both live rosters',
     sa.localId > 0 && sb.localId > 0 && sa.localId !== sb.localId && aSeesB && bSeesA,
-    `A #${sa.localId} sees B: ${aSeesB}, B #${sb.localId} sees A: ${bSeesA}`);
+    `A #${sa.localId} sees B: ${aSeesB} (${aFrames} frames), B #${sb.localId} sees A: ${bSeesA} (${bFrames} frames)`);
 
   // ---- HUD (wave 1 incoming, held open on both pages) ----
   const huds = await waitHuds(waitMs(20000));
