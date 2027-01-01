@@ -19,9 +19,11 @@
 //   3. the wave counter on both HUDs advances from "WAVE 01 INCOMING · nS" to "WAVE 01 · n REMAINING";
 //   4. both HUDs show the zombies plate, a numeric scrap count and a numeric health readout;
 //   5. each client renders the other (the remote player's live soldier is in its roster) and neither page throws.
-// Screenshots of the picker, both live HUDs and the damage beat go to --shots (the three tail captures, 04 and
-// 05a/05b, are taken after the damage loop, so they show the damage loop's outcome, not the live-wave moment);
-// a shot is also taken on every failure point. Exits 1 on any failed check. No local runs on the dev laptop:
+// Screenshots go to --shots: the picker (01), both live HUDs (02/03), both pages at the first zombie's melee
+// range on a live standing survivor (06/07: the hit beat with the zombie in view), and the tails 04 and
+// 05a/05b after the damage loop (they show its outcome - the downed screen or the Debrief - not the wave
+// moment; the 05 Debrief stills wait, bounded, for the outcome plate art to load and fade in), plus one on
+// every failure point. Exits 1 on any failed check. No local runs on the dev laptop:
 // this is a CI leg (.github/workflows/ci.yml, check graveyard, software WebGL on a GitHub runner).
 //
 //   npx vite build && node tools/graveyard-check.mjs [--port 3189] [--dist dist] [--shots ci-out/graveyard]
@@ -67,13 +69,14 @@ const TIMEOUT_MS = Math.max(60, Number(flag(process.argv, 'timeout', 360))) * 10
 // Software scaled-wait maxima at --slow 3 sum to ~2265 s (A live 150, B load/live 120, press 120x2, picker 10, room 30,
 // HUD 20, wave live 15, sees 30, planner 30, spawns 30, melee walk 70, damage settle 10; READ_MS and the
 // unscaled selector 60/90 not counted). That is the checks' floor only: the goto 120×2, the per-page
-// actionability default 30 and every capture (SHOT_MS 240) scale on top, and six captures precede the damage
-// check that ends main() - 01 picker, 02/03 live HUDs, then 04 post-melee and 05a/05b, all three after the
-// damage loop. A run whose captures all hang to SHOT_MS could therefore overrun this watchdog (6 × 720 s), but
-// that is the degraded case (a capture is evidence, never a verdict) and the watchdog's FAIL still names the
-// run; the healthy path is minutes, not half an hour. 3× the 360 s default (1080 s) would fire the watchdog
-// before the late stages and mask the real failure, so software gets at least 30 min (still well under the
-// 90 min job timeout). GPU keeps the plain timeout (360 s).
+// actionability default 30 and every capture (SHOT_MS 240) scale on top. Eight captures sit on the path:
+// 01 picker, 02/03 live HUDs, 06/07 at the first melee-range zombie, then 04 post-melee and 05a/05b after the
+// damage loop, plus the bounded Debrief plate-art waits before 05. A run whose captures all hang to SHOT_MS
+// is the degraded case (a capture is evidence, never a verdict): the watchdog fires at 30 min regardless and
+// exits 1 after at most its two failure captures (2 × 720 s), still under the 90 min job timeout, and its
+// FAIL names the run; the healthy path is minutes, not half an hour. 3× the 360 s default (1080 s) would fire
+// the watchdog before the late stages and mask the real failure, so software gets at least 30 min (still well
+// under the 90 min job timeout). GPU keeps the plain timeout (360 s).
 const TOTAL_MS = SOFTWARE ? Math.max(waitMs(TIMEOUT_MS), 1800000) : TIMEOUT_MS;
 const HEADED = process.argv.includes('--headed');
 const executablePath = flag(process.argv, 'chrome', chromePath());
@@ -196,6 +199,32 @@ const readSees = (client, id) => Promise.race([
   sleep(READ_MS).then(() => null),
 ]);
 const fmtHud = (h) => `plate ${h.plateOn}, wave "${h.wave}", scrap "${h.scrap}", health "${h.health}", vitalsShown ${h.vitalsShown}`;
+
+/** The Debrief's outcome plate art is a div background set on Image.onload and faded in over 900 ms
+ * (screenPostmatch.js setPlate). On a starved software page the tail still can beat that load/fade and
+ * catch the bare panel, so wait (bounded, driver-polled) for the plate layer to be opaque before a
+ * Debrief still: 'ready', 'none' (no Debrief screen mounted, returns at once) or the last state. */
+async function waitDebriefPlate(client, ms) {
+  const until = Date.now() + ms;
+  for (;;) {
+    const st = await Promise.race([
+      client.page.evaluate(() => {
+        const post = document.querySelector('.sh-post');
+        if (!post) return 'none';
+        const plate = post.querySelector('.sh-post__plate');
+        const img = post.querySelector('.sh-post__plateimg');
+        if (!img || !img.classList.contains('is-ready')) return 'loading';
+        const op = (el) => Number.parseFloat(getComputedStyle(el).opacity);
+        if (op(img) < 0.9 || (plate && op(plate) < 0.9)) return 'fading';
+        return 'ready';
+      }).catch(() => null),
+      sleep(READ_MS).then(() => null),
+    ]);
+    if (st === 'ready' || st === 'none') return st;
+    if (Date.now() >= until) return st || 'unreadable';
+    await sleep(250);
+  }
+}
 
 /** The last non-null probe: the room is torn down after a wipe, and the tail still has to print it. */
 let lastProbe = null;
@@ -652,6 +681,9 @@ async function main() {
     }
     if (sp.closest && sp.closest.dist <= 2.2 && !start.melee) {
       start.melee = { ...sp.closest, at: +((Date.now() - start.at) / 1000).toFixed(1) };
+      // The hit beat: the first zombie at melee range on standing survivors, before the downed screen
+      // or the Debrief replaces the view. Evidence only: a failed shot never feeds the checks.
+      await Promise.all([shot(A, '06-zombies-a'), shot(B, '07-zombies-b')]);
     }
     const serverHurt = sp.humans.some((h) => h.entity && (h.hp < HEALTH_MAX || h.downed || !h.alive));
     if (serverHurt && !start.serverDmgAt) start.serverDmgAt = Date.now();
@@ -683,6 +715,10 @@ async function main() {
   const [endA, endB] = await Promise.all([readIn(A), readIn(B)]);
   await sleep(1200);
   await shot(A, '04-post-melee-a');
+  const plate = await Promise.all([waitDebriefPlate(A, waitMs(10000)), waitDebriefPlate(B, waitMs(10000))]);
+  if (plate.some((s) => s === 'loading' || s === 'fading')) {
+    console.log(`INFO Debrief plate art not ready before 05: A ${plate[0]}, B ${plate[1]}`);
+  }
   await shot(A, '05-melee-damage-a');
   await shot(B, '05-melee-damage-b');
   const clientEndHurt = [endA, endB].some((s) => s?.app === 'postmatch'
