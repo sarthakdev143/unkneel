@@ -6,10 +6,10 @@
 //
 // Exits 1 on any failure.
 import { bootToolServer } from './lib/bootServer.mjs';
-import { chromium } from 'playwright-core';
 import { resolve, dirname } from 'node:path';
 import { fileURLToPath } from 'node:url';
-import { chromePath, glArgs, slowScale } from './lib/chrome.mjs';
+import { slowScale } from './lib/chrome.mjs';
+import { bootPage } from './lib/pageBoot.mjs';
 
 const ROOT = resolve(dirname(fileURLToPath(import.meta.url)), '..');
 const GA = 'G-TEST12345';
@@ -76,11 +76,7 @@ async function run({ ids, ga = GA, url, browser }) {
   return requests;
 }
 
-const browser = await chromium.launch({
-  executablePath: chromePath(),
-  headless: !process.argv.includes('--headed'),
-  args: [...glArgs(), '--mute-audio'],
-});
+const { browser } = await bootPage({ headlessArg: 'none', launchOnly: true, muteAudio: true });
 try {
   const on = await run({ ids: true, url: '', browser });
   check('with ids: the page names the configured GA4 id', on.ga === GA, on.ga);
