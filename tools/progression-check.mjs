@@ -114,12 +114,12 @@ const token = signGuest(secret, guestId);
 
 // ------------------------------------------------------------ the browser ---
 // bootPage with the page this tool builds next: explicit !HEADED wins resolution; glArgs only when
-// headless (the original gated it on !HEADED - glArgs:false keeps a headed run's args byte-identical).
+// headless (the original gated it on !HEADED - withGlArgs:false keeps a headed run byte-identical).
 const errors = [];
 const { browser, context, page } = await bootPage({
   executablePath,
   headless: !HEADED,
-  glArgs: !HEADED,
+  withGlArgs: !HEADED,
   viewport: { width: W, height: H + (PREVIEW ? STRIP : 0) },
   muteAudio: true,
   extraArgs: ['--autoplay-policy=no-user-gesture-required'],

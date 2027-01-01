@@ -426,7 +426,7 @@ if (isMain) {
       headless: HEADLESS,
       headlessArg: 'none',
       launchOnly: true,
-      glArgs: !!(HEADLESS || process.env.UNKNEEL_GL),
+      withGlArgs: !!(HEADLESS || process.env.UNKNEEL_GL),
       muteAudio: true,
       extraArgs: [`--window-size=${Math.max(1400, FRAME_W + 480)},${Math.max(860, FRAME_H + 200)}`],
     })).browser;

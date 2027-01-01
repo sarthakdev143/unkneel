@@ -49,6 +49,10 @@ test('an unknown headedMode throws instead of silently falling through to opt-in
 // pageBoot.mjs's arg assembly (the launch itself needs a browser, so no behavioural read exists).
 test('bootPage can suppress glArgs (default on, so every converted tool is unchanged)', () => {
   const src = readFileSync(new URL('../tools/lib/pageBoot.mjs', import.meta.url), 'utf8');
-  assert.match(src, /glArgs = true/, 'the option defaults on');
-  assert.match(src, /\.\.\.\(glArgs \? glArgs\(\) : \[\]\)/, 'the spread is gated on the option');
+  assert.match(src, /withGlArgs = true/, 'the option defaults on');
+  assert.match(src, /\.\.\.\(withGlArgs \? glArgs\(\) : \[\]\)/, 'the spread is gated on the option');
+  // The option must never be named glArgs itself: the boolean parameter would shadow the
+  // imported glArgs() function and every launch would throw "glArgs is not a function"
+  // (run 53202832848, 45 legs down in seconds).
+  assert.doesNotMatch(src, /^\s*glArgs = true,/m, 'no glArgs boolean parameter shadowing the import');
 });
