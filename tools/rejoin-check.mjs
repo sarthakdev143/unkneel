@@ -12,14 +12,14 @@
 //        [--quality low] [--view 1280x720] [--slow 3] [--timeout 360] [--headed] [--chrome <path>]
 // --slow N (software WebGL only): scales the wall budgets and passes ?slow=N so the app stretches its
 // match-load deadlines (ci.yml: --slow 3). The watchdog is at least 30 min on software WebGL.
-import { chromium } from 'playwright-core';
 import { mkdirSync, mkdtempSync, rmSync } from 'node:fs';
 import { tmpdir } from 'node:os';
 import { dirname, join, resolve } from 'node:path';
 import { fileURLToPath } from 'node:url';
 import { bootToolServer } from './lib/bootServer.mjs';
-import { chromePath, glArgs } from './lib/chrome.mjs';
+import { chromePath } from './lib/chrome.mjs';
 import { flag } from './lib/argv.mjs';
+import { bootPage } from './lib/pageBoot.mjs';
 import { createAccountsFromEnv } from '../server/accounts/index.js';
 import { REJOIN_GRACE_MS, rejoinKey } from '../server/room.js';
 import { EV } from '../shared/events.js';
@@ -103,7 +103,6 @@ async function shot(pg, name) {
 const dataDir = mkdtempSync(join(tmpdir(), 'unkneel-rejoin-'));
 let server = null;
 let browser = null;
-let context = null;
 let page = null;
 let watchdog = null;
 
@@ -309,23 +308,24 @@ try {
   const accounts = await createAccountsFromEnv({ env: { DATA_DIR: dataDir }, dataDir });
   server = await bootToolServer({ port: PORT, distDir: DIST, accounts });
   console.log(`INFO server on :${PORT}, temp DATA_DIR ${dataDir}`);
-  browser = await chromium.launch({
+  ({ browser, page } = await bootPage({
     executablePath,
     headless: HEADLESS,
-    args: [
-      ...(HEADLESS ? ['--headless=new'] : []), ...glArgs(), '--mute-audio', '--autoplay-policy=no-user-gesture-required',
-      `--window-size=${VIEW.width + 16},${VIEW.height + 120}`,
-      '--disable-backgrounding-occluded-windows', '--disable-renderer-backgrounding', '--disable-background-timer-throttling',
-    ],
-  });
-  context = await browser.newContext({ viewport: VIEW, deviceScaleFactor: 1 });
-  page = await context.newPage();
-  page.setDefaultTimeout(waitMs(30000));
-  page.on('pageerror', (e) => {
-    const text = String(e?.message || e).slice(0, 240);
-    pageErrors.push(text);
-    console.log(`INFO pageerror: ${text}`);
-  });
+    headlessArg: 'auto',
+    viewport: VIEW,
+    contextOptions: { deviceScaleFactor: 1 },
+    muteAudio: true,
+    backgrounding: true,
+    extraArgs: ['--autoplay-policy=no-user-gesture-required', `--window-size=${VIEW.width + 16},${VIEW.height + 120}`],
+    errors: pageErrors,
+    // bootPage collects the returned text; this keeps the tool's 240-char cap and live INFO log line.
+    errorText: (e) => {
+      const text = String(e?.message || e).slice(0, 240);
+      console.log(`INFO pageerror: ${text}`);
+      return text;
+    },
+    defaultTimeoutMs: waitMs(30000),
+  }));
   page.on('console', (m) => {
     if (m.type() !== 'error') return;
     const text = m.text().slice(0, 240);
