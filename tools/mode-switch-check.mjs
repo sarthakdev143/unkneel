@@ -12,17 +12,17 @@
 //   --only-live-cells skips scenarios 1-5 and plays every live cell of section 6.
 //   --pass-shots also keeps each live cell's screenshot when the cell passes (still needs --shots <dir>).
 // Prints PASS / FAIL lines; exits 1 on a failure.
-import { chromium } from 'playwright-core';
 import fs from 'node:fs';
 import path from 'node:path';
 import { fileURLToPath } from 'node:url';
 import { bootToolServer } from './lib/bootServer.mjs';
+import { bootPage } from './lib/pageBoot.mjs';
 import { applyDamage } from '../server/combat.js';
 import { ZONE } from '../shared/constants.js';
 import { DEFAULT_SCORE_LIMIT, MODE_NAMES } from '../shared/constants.js';
 import { HOME_MODES, DEFAULT_HOME_MODE } from '../client/src/core/homeMode.js';
 import { modeFacts } from '../client/src/ui/shell/model.js';
-import { chromePath, glArgs } from './lib/chrome.mjs';
+import { chromePath } from './lib/chrome.mjs';
 import { flag } from './lib/argv.mjs';
 import { selectableMaps } from '../shared/maps/index.js';
 
@@ -65,11 +65,13 @@ if (SHOTS) fs.mkdirSync(SHOTS, { recursive: true });
 process.env.ENABLE_GRAVEYARD = process.env.ENABLE_GRAVEYARD ?? '1';
 const server = await bootToolServer({ port: PORT, distDir: DIST });
 const rooms = server.rooms;
-const browser = await chromium.launch({
+const { browser } = await bootPage({
   executablePath,
   headless: !HEADED,
-  args: [
-    ...(HEADED ? [] : ['--headless=new']), ...glArgs(), '--mute-audio', `--window-size=${VIEW.width + 16},${VIEW.height + 120}`,
+  launchOnly: true,
+  muteAudio: true,
+  extraArgs: [
+    `--window-size=${VIEW.width + 16},${VIEW.height + 120}`,
     '--disable-backgrounding-occluded-windows', '--disable-renderer-backgrounding', '--disable-background-timer-throttling',
   ],
 });
