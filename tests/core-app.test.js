@@ -703,8 +703,9 @@ test('a horde wait extends while the loading screen still draws frames, then fai
   const h = await harness({ hordeLoad: () => new Promise(() => {}), fxWaitMaxMs: 200 });
   await h.incoming(1, MAP.hash, 'graveyard', 'zombies');
   let t = 1000;
-  const until = Date.now() + 350;
-  while (Date.now() < until) {
+  // 14 frames 25 ms apart span the same ~350 ms, past the flat 200 ms bound; counting frames keeps
+  // every one drawn even when a loaded host stretches the timers.
+  for (let i = 0; i < 14; i++) {
     h.app.frame((t += 25));
     await new Promise((r) => setTimeout(r, 25));
   }
