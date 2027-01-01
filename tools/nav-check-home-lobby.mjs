@@ -12,10 +12,10 @@
 // Exits 1 on any failure.
 import { resolve } from 'node:path';
 import { fileURLToPath } from 'node:url';
-import { chromium } from 'playwright-core';
-import { chromePath, glArgs } from './lib/chrome.mjs';
+import { chromePath } from './lib/chrome.mjs';
 import { parseFlags, flag } from './lib/argv.mjs';
 import { bootToolServer } from './lib/bootServer.mjs';
+import { bootPage } from './lib/pageBoot.mjs';
 
 /** A software WebGL runner: the page answers state/focus reads seconds late, so the waits scale. */
 const SOFTWARE = process.env.UNKNEEL_GL === 'swiftshader';
@@ -52,12 +52,13 @@ if (isMain) {
   const { base: wantedBase, chrome, boot } = resolveArgs(process.argv.slice(2));
   const booted = boot !== null ? await bootToolServer({ port: boot }) : null;
   const base = (wantedBase || (booted ? `http://127.0.0.1:${booted.port}` : 'http://localhost:3146')).replace(/\/$/, '');
-  const browser = await chromium.launch({ executablePath: chrome || chromePath(), headless: !process.argv.includes('--headed'), args: glArgs() });
-  const page = await browser.newPage({ viewport: { width: 1366, height: 768 } });
-  // Playwright's default 30 s actionability/navigation budget is a GPU figure; a software page answers late.
-  page.setDefaultTimeout(waitMs(30000));
-  const errors = [];
-  page.on('pageerror', (e) => errors.push(e.message));
+  const { browser, page, errors } = await bootPage({
+    executablePath: chrome || chromePath(),
+    headlessArg: 'none',
+    viewport: { width: 1366, height: 768 },
+    useContext: false,
+    defaultTimeoutMs: waitMs(30000),
+  });
   const results = [];
   const check = (name, ok, detail = '') => results.push(`${ok ? 'PASS' : 'FAIL'}  ${name}${detail ? `  (${detail})` : ''}`);
   // Pacing dwell and deliberate holds (after a press, before a read): wall-clock, unscaled. The waits on the

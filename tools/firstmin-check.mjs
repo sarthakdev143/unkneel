@@ -21,13 +21,12 @@
 // Quick Play) — the first guided prompt never appearing. The timings (the screencast's gaps, the card's
 // moment) stay reported only; prompt PRESENCE gates, its moment does not. --strict (CI) is accepted and
 // changes nothing: this is always on.
-import { chromium } from 'playwright-core';
 import { mkdirSync, writeFileSync } from 'node:fs';
 import { resolve, dirname } from 'node:path';
 import { fileURLToPath } from 'node:url';
 import { startQaServer } from './portal-qa-server.mjs';
-import { chromePath, glArgs } from './lib/chrome.mjs';
 import { flag } from './lib/argv.mjs';
+import { bootPage } from './lib/pageBoot.mjs';
 
 const PORT = Number(flag(process.argv, 'port', 3271));
 if (PORT === 3000 || PORT === 3100) throw new Error('never 3000 (the live game) or 3100 (the owner\'s preview)');
@@ -40,7 +39,6 @@ const PORTAL = flag(process.argv, 'portal', '');
 const CG = PORTAL === 'crazygames';
 const ACCOUNTS = !process.argv.includes('--no-accounts');
 const NAME = `${TAG}-${W}x${H}${CG ? '-cg' : ''}${ACCOUNTS ? '' : '-quick'}`;
-const executablePath = flag(process.argv, 'chrome', chromePath());
 /** A slow machine (software WebGL on a runner): the state waits and the sample sleeps, times this (the guide prompt wait is fixed: see PROMPT_MS). */
 const SOFTWARE = process.env.UNKNEEL_GL === 'swiftshader';
 const _s = Number(flag(process.argv, 'slow', SOFTWARE ? '3' : '1'));
@@ -136,10 +134,11 @@ const keepAlive = setInterval(() => {
   }
 }, 2000);
 keepAlive.unref(); // never the thing keeping this process alive if launch itself throws
-const browser = await chromium.launch({
-  executablePath,
-  headless: !process.argv.includes('--headed'),
-  args: ['--mute-audio', ...glArgs(), `--window-size=${W + 40},${H + 160}`],
+const { browser } = await bootPage({
+  launchOnly: true,
+  headlessArg: 'none',
+  muteAudio: true,
+  extraArgs: [`--window-size=${W + 40},${H + 160}`],
 });
 // Software WebGL (a GPU-less CI runner draws through SwiftShader): frames cost seconds, so the state
 // waits and the sleeps that feed the strict clipped samples scale there only (GPU unchanged); the

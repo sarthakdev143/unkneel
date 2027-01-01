@@ -14,7 +14,6 @@
 // a shot/click are wall-clock: unscaled (the Debrief DOM mounts synchronously with the state change
 // and its entrance is a 420 ms CSS transition, so a raw dwell cannot outrun it).
 import { bootToolServer } from './lib/bootServer.mjs';
-import { chromium } from 'playwright-core';
 import { mkdirSync } from 'node:fs';
 import { resolve, dirname } from 'node:path';
 import { fileURLToPath } from 'node:url';
@@ -22,7 +21,7 @@ import { startServer } from '../server/index.js';
 import { PHASE } from '../shared/constants.js';
 import { endMatchNow } from './lib/endMatch.mjs';
 import { flag } from './lib/argv.mjs';
-import { chromePath, glArgs } from './lib/chrome.mjs';
+import { bootPage } from './lib/pageBoot.mjs';
 
 const PORT = Number(flag(process.argv, 'port', 3147));
 if (PORT === 3000 || PORT === 3100) throw new Error('never 3000 (the live game) or 3100 (the owner\'s preview)');
@@ -34,7 +33,6 @@ const SLOW = Number.isFinite(_s) && _s > 0 ? _s : (SOFTWARE ? 3 : 1);
 const waitMs = (ms) => (SOFTWARE ? ms * SLOW : ms);
 const SHOTS = flag(process.argv, 'shots', '');
 const ROOT = resolve(dirname(fileURLToPath(import.meta.url)), '..');
-const executablePath = flag(process.argv, 'chrome', chromePath());
 
 const results = [];
 const check = (name, ok, detail = '') => {
@@ -46,7 +44,7 @@ if (SHOTS) mkdirSync(SHOTS, { recursive: true });
 
 const server = await bootToolServer({ port: PORT, distDir: resolve(ROOT, 'dist') });
 const rooms = server.rooms;
-const browser = await chromium.launch({ executablePath, args: ['--headless=new', ...glArgs(), '--mute-audio'] });
+const { browser } = await bootPage({ headless: true, launchOnly: true, muteAudio: true });
 const errors = [];
 
 async function openPage(label) {
