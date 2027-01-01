@@ -9,8 +9,8 @@
 // The URL is a running client (Vite dev server or the built bundle served by
 // server/index.js). Exit code 0 = identical, 1 = different, 2 = could not run.
 import { flag, parseFlags } from './lib/argv.mjs';
-import { chromePath, glArgs, findLinuxChrome } from './lib/chrome.mjs';
-import { chromium } from 'playwright-core';
+import { chromePath, findLinuxChrome } from './lib/chrome.mjs';
+import { bootPage } from './lib/pageBoot.mjs';
 import { existsSync } from 'node:fs';
 import { initMaps, loadMap, isMapAvailable } from '../shared/maps/index.js';
 import { simProbe } from '../shared/simProbe.js';
@@ -50,13 +50,15 @@ if (!executablePath) {
   console.error('simparity: no Chrome found; set CHROME (or CHROME_BIN)');
   process.exit(2);
 }
-const browser = await chromium.launch({
+const { browser, page } = await bootPage({
   executablePath,
   headless: true,
-  args: ['--no-sandbox', ...glArgs(), '--mute-audio'],
+  headlessArg: 'none',
+  viewport: { width: 640, height: 360 },
+  muteAudio: true,
+  extraArgs: ['--no-sandbox'],
 });
 try {
-  const page = await browser.newPage({ viewport: { width: 640, height: 360 } });
   const url = new URL(String(flags.url));
   url.searchParams.set('mute', '1');
   url.searchParams.set('quality', 'low');

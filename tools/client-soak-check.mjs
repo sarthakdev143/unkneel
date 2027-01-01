@@ -39,11 +39,11 @@
 // object this script owns (tools/lib/endMatch.mjs), as match-flow does.
 import { flag as flagValue } from './lib/argv.mjs';
 import { bootToolServer } from './lib/bootServer.mjs';
-import { chromePath, glArgs, slowScale } from './lib/chrome.mjs';
+import { chromePath, slowScale } from './lib/chrome.mjs';
+import { bootPage } from './lib/pageBoot.mjs';
 import { endMatchNow } from './lib/endMatch.mjs';
 import { evaluateLevelsOff, heapSlope, soakWindow, SERVER_HEAP_SLOPE_MB, SOAK_WARMUP_MATCHES } from './lib/levelsOff.mjs';
 import { makeShot } from './lib/shot.mjs';
-import { chromium } from 'playwright-core';
 import { mkdirSync, writeFileSync } from 'node:fs';
 import { resolve, dirname } from 'node:path';
 import { fileURLToPath } from 'node:url';
@@ -73,18 +73,18 @@ const check = (name, ok, detail = '') => {
 
 const server = await bootToolServer({ port: PORT, distDir: resolve(ROOT, 'dist') });
 const rooms = server.rooms;
-const browser = await chromium.launch({
+const errors = [];
+const { browser, page, cdp } = await bootPage({
   executablePath: arg('chrome', '') || chromePath(),
   headless: true,
-  args: ['--headless=new', ...glArgs(), '--mute-audio', '--enable-precise-memory-info',
-    '--disable-backgrounding-occluded-windows', '--disable-renderer-backgrounding', '--disable-background-timer-throttling'],
+  viewport: VIEW,
+  muteAudio: true,
+  preciseMemory: true,
+  backgrounding: true,
+  errors,
+  defaultTimeoutMs: waitMs(30000),
+  cdp: true,
 });
-const context = await browser.newContext({ viewport: VIEW });
-const page = await context.newPage();
-page.setDefaultTimeout(waitMs(30000));
-const errors = [];
-page.on('pageerror', (e) => errors.push(e.message));
-const cdp = await context.newCDPSession(page);
 const summary = { map: MAP, matches: [] };
 const shotErrors = [];
 const shot = makeShot({ page, shotsDir: SHOTS, timeoutMs: waitMs(60000), errors: shotErrors });
