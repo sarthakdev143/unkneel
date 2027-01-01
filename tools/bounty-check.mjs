@@ -13,8 +13,8 @@ import { bootToolServer } from './lib/bootServer.mjs';
 import { resolve, dirname, join } from 'node:path';
 import { fileURLToPath } from 'node:url';
 import { mkdirSync, writeFileSync } from 'node:fs';
-import { chromium } from 'playwright-core';
-import { chromePath, glArgs } from './lib/chrome.mjs';
+import { chromePath } from './lib/chrome.mjs';
+import { bootPage } from './lib/pageBoot.mjs';
 import { holdMatchClocks } from './lib/endMatch.mjs';
 
 const args = process.argv.slice(2);
@@ -40,14 +40,18 @@ const { noteStreak, refreshBounty } = await import('../server/bounty.js');
 const { killPlayer } = await import('../server/scoring.js');
 
 const server = await bootToolServer({ port, distDir: distDir });
-const browser = await chromium.launch({ executablePath: chromePath(), headless: !args.includes('--headed'), args: [...glArgs(), '--autoplay-policy=no-user-gesture-required'] });
-const [W0, H0] = views[0];
-const context = await browser.newContext({ viewport: { width: W0, height: H0 } });
-const page = await context.newPage();
 // Playwright's default 30 s actionability is a GPU figure: a software page stalled on its own frames needs longer.
-page.setDefaultTimeout(waitMs(30000));
 const pageErrors = [];
-page.on('pageerror', (e) => pageErrors.push(e.message));
+const [W0, H0] = views[0];
+const { browser, page } = await bootPage({
+  executablePath: chromePath(),
+  headless: !args.includes('--headed'),
+  headlessArg: 'none',
+  viewport: { width: W0, height: H0 },
+  extraArgs: ['--autoplay-policy=no-user-gesture-required'],
+  errors: pageErrors,
+  defaultTimeoutMs: waitMs(30000),
+});
 const summary = { port, quality, gl: process.env.UNKNEEL_GL || 'gpu', views: views.map((v) => v.join('x')), shots: [], checks: {}, pageErrors };
 const fail = [];
 const shotErrors = [];
