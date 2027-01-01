@@ -97,7 +97,7 @@
     min-height: 44px;
   }
   .hud-chat__input {
-    font-size: 16px;
+    font-size: var(--bl-size-item);
   }
   /* Settings slider: the drag box grows to 44px, the hairline and handle stay centred on it. */
   .sh-gentle__sl {

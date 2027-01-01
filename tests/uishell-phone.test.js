@@ -666,7 +666,7 @@ test('touch floors: lobby rows are >= 44 px on coarse pointers (not only while d
     const body = coarseBlock.slice(coarseBlock.indexOf('{', at), coarseBlock.indexOf('}', at));
     if (sel === '.hud-chat__input') {
       // The input itself grows via the form's 44px floor; its own coarse rule is the 16px zoom guard.
-      assert.match(body, /font-size: 16px/, 'the HUD chat input keeps the coarse 16px zoom guard');
+      assert.match(body, /font-size: var\(--bl-size-item\)/, 'the HUD chat input keeps the coarse 16px zoom guard as the item role size');
     } else if (sel === '.sh-gentle__sw > i') {
       // The swatch cell is built, not declared: the base 14u chip under 15px of padding each side
       // (content-box) is a 44px cell at --u 1px, the rings riding a centred pseudo.
