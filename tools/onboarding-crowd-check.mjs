@@ -12,8 +12,8 @@
 // Exits 1 on any failure. No local runs on the dev laptop: this is a CI leg (.github/workflows/ci.yml,
 // check crowd, headless --slow 3, software WebGL on a GitHub runner).
 import { bootToolServer } from './lib/bootServer.mjs';
-import { chromePath, glArgs } from './lib/chrome.mjs';
-import { chromium } from 'playwright-core';
+import { chromePath } from './lib/chrome.mjs';
+import { bootPage } from './lib/pageBoot.mjs';
 import { mkdirSync, mkdtempSync, rmSync } from 'node:fs';
 import { tmpdir } from 'node:os';
 import { resolve, dirname, join } from 'node:path';
@@ -76,7 +76,7 @@ const dataDir = mkdtempSync(join(tmpdir(), 'unkneel-crowd-'));
 const accounts = await createAccountsFromEnv({ env: { DATA_DIR: dataDir }, dataDir });
 const server = await bootToolServer({ port: PORT, distDir: resolve(ROOT, 'dist'), accounts: accounts, trustProxy: '1' });
 const rooms = server.rooms;
-const browser = await chromium.launch({ executablePath, headless: HEADLESS, args: [...(HEADLESS ? ['--headless=new'] : []), ...glArgs(), '--mute-audio'] });
+const { browser } = await bootPage({ executablePath, headless: HEADLESS, launchOnly: true, muteAudio: true });
 const errors = [];
 const seen = [];
 /** Read the match's remaining clock and push it out (and lift the kill limit) on the server object this script owns. */
