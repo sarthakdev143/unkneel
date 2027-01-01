@@ -21,10 +21,10 @@ import { spawn } from 'node:child_process';
 import { mkdirSync } from 'node:fs';
 import { resolve } from 'node:path';
 import { fileURLToPath } from 'node:url';
-import { chromium } from 'playwright-core';
-import { chromePath, glArgs } from './lib/chrome.mjs';
+import { chromePath } from './lib/chrome.mjs';
 import { parseFlags, flag } from './lib/argv.mjs';
 import { bootToolServer } from './lib/bootServer.mjs';
+import { bootPage } from './lib/pageBoot.mjs';
 import { makeShot } from './lib/shot.mjs';
 
 const ROOT = resolve(fileURLToPath(import.meta.url), '../..');
@@ -125,7 +125,9 @@ if (isMain) {
   const booted = boot !== null && wantedBase !== '-' ? await bootToolServer({ port: boot }) : null;
   const base = (wantedBase || (booted ? `http://127.0.0.1:${booted.port}` : 'http://localhost:3163')).replace(/\/$/, '');
   let viewer = (wantedViewer || '').replace(/\/$/, '');
-  const browser = await chromium.launch({ executablePath: chrome || chromePath(), args: ['--headless=new', ...glArgs()] });
+  // launchOnly: the tool builds all six pages as implicit contexts (browser.newPage({viewport})), each
+  // with its own timeout and pageerror array, so bootPage emits the identical launch only.
+  const { browser } = await bootPage({ executablePath: chrome || chromePath(), headless: true, headlessArg: 'auto', launchOnly: true });
   const results = [];
   const check = (name, ok, detail = '') => results.push(`${ok ? 'PASS' : 'FAIL'}  ${name}${detail ? `  (${detail})` : ''}`);
   // Pacing dwell and deliberate holds (after a press, before a read): wall-clock, unscaled. The waits on the
