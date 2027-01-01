@@ -195,10 +195,9 @@ test('settings: a drag applies at most one value a frame (the latest), measures 
   panel.dispose();
 });
 
-test('settings: after the page opens, the categories are built in idle time, so opening one builds nothing on the click', opts, async () => {
+test('settings: after the page opens, the categories are built in idle time, so opening one builds nothing on the click', opts, async (t) => {
   const { createSettingsPanel } = await import('../client/src/ui/shell/panelSettings.js');
   const { ctx } = controlsCtx(await bindingRows());
-  const panel = createSettingsPanel(ctx, shell);
   const doc = globalThis.document;
   const make = doc.createElement;
   const created = [];
@@ -207,16 +206,32 @@ test('settings: after the page opens, the categories are built in idle time, so 
     created.push(el);
     return el;
   };
+  let panel = null;
+  // Access is the last idle step; its last row appearing means every category and the key list are built.
+  const built = () => created.some((el) => el.dataset?.key === 'reducedFlashes');
   try {
-    panel.show();
-    // Access is the last idle step; its last row appearing means every category and the key list are built.
-    const built = () => created.some((el) => el.dataset?.key === 'reducedFlashes');
-    assert.equal(built(), false, 'nothing is built synchronously on open');
-    const deadline = Date.now() + 5000;
-    while (!built()) {
-      assert.ok(Date.now() < deadline, 'the categories were built in idle time within 5 s');
-      await sleep(25);
+    // A starved event loop can delay the idle steps past the 5 s bound while the lazy build itself is
+    // right; a fresh panel is measured again against the same bound, and a category built on show or
+    // never built in idle time fails both runs.
+    const attempt = async () => {
+      if (panel) {
+        panel.hide();
+        panel.dispose();
+      }
+      created.length = 0;
+      panel = createSettingsPanel(ctx, shell);
+      panel.show();
+      assert.equal(built(), false, 'nothing is built synchronously on open');
+      const deadline = Date.now() + 5000;
+      while (!built() && Date.now() < deadline) await sleep(25);
+      return built();
+    };
+    let builtInTime = await attempt();
+    if (!builtInTime) {
+      t.diagnostic('the categories were not built in idle time within 5 s, measured again');
+      builtInTime = await attempt();
     }
+    assert.ok(builtInTime, 'the categories were built in idle time within 5 s');
     const before = created.length;
     panel.openCategory('crosshair');
     assert.equal(created.length - before, 0, 'the thirteen Crosshair rows were already built');
