@@ -14,9 +14,9 @@
 // these figures). The holds, reload dwells and the screencast's own frame timing are the measurement: raw.
 // Never port 3000 (the live game). Opens a visible window for about two minutes. Needs ffmpeg.
 import { flag, flagEq } from './lib/argv.mjs';
-import { chromePath, glArgs } from './lib/chrome.mjs';
+import { chromePath } from './lib/chrome.mjs';
 import { bootToolServer } from './lib/bootServer.mjs';
-import { createRequire } from 'node:module';
+import { bootPage } from './lib/pageBoot.mjs';
 import { resolve, dirname, join } from 'node:path';
 import { fileURLToPath } from 'node:url';
 import { mkdirSync, writeFileSync, rmSync } from 'node:fs';
@@ -25,8 +25,6 @@ import { startServer } from '../server/index.js';
 import { IDLE_BRAIN } from '../server/botApi.js';
 import { BUTTON } from '../shared/constants.js';
 
-const require = createRequire(import.meta.url);
-const { chromium } = require('playwright-core');
 const args = process.argv.slice(2);
 const arg = (name, def) => flagEq(args, name, def);
 const port = Number(arg('port', 3137));
@@ -46,10 +44,11 @@ const video = cycles === 0;
 mkdirSync(out, { recursive: true });
 
 const server = await bootToolServer({ port, distDir: resolve(root, 'dist') });
-const browser = await chromium.launch({
+const { browser } = await bootPage({
   executablePath: chromePath(),
   headless: false,
-  args: [...glArgs(), '--window-size=1300,790', '--autoplay-policy=no-user-gesture-required'],
+  launchOnly: true,
+  extraArgs: ['--window-size=1300,790', '--autoplay-policy=no-user-gesture-required'],
 });
 const VIEW = { width: 1280, height: 720 };
 const LOADOUTS = {
