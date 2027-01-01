@@ -937,11 +937,15 @@
 }
 
 /* ------------------------------------------------------------------ head -- */
+/* A narrow team column (a compact window's half-width roster) wraps Join and the count onto a
+   second line instead of running past the card and clipping at the frame edge. min-height keeps a
+   one-line desktop head at its 30 u. */
 .sh-roster__grouphead {
   display: flex;
+  flex-wrap: wrap;
   align-items: baseline;
   gap: calc(10 * var(--u));
-  height: calc(30 * var(--u));
+  min-height: calc(30 * var(--u));
   border-bottom: 1px solid var(--sh-l-rule-2);
   font-family: var(--bl-font-display);
   font-stretch: var(--bl-width-item);

@@ -548,6 +548,17 @@ test('compact windows (540 px tall or less, 760 wide or more: a portal frame suc
   });
 });
 
+test('lobby team heads wrap inside their column instead of clipping at the frame edge (compact windows)', opts, async () => {
+  await withLobby([lobbyPlayer(1, 1, true), lobbyPlayer(2, 2)], async (screen) => {
+    const base = parseSheet(css('lobby.css'));
+    const head = screen.el.querySelector('.sh-roster__grouphead');
+    assert.ok(head, 'the roster builds a team head');
+    assert.equal(cssOn(base, head, 'flex-wrap'), 'wrap', 'Join and the count wrap to a second line when the column is too narrow');
+    assert.equal(cssOn(base, head, 'height'), '', 'no fixed height: the head grows with its wrapped lines');
+    assert.equal(cssOn(base, head, 'min-height'), 'calc(30 * var(--u))', 'a one-line desktop head keeps its 30 u');
+  });
+});
+
 // firstmin-1: in PLAY's corner TEAM DEATHMATCH read as the mode of PLAY, which is Rise. The corner carries
 // PLAY's own mode (the tag), and it is a button of its own (the mode picker, 2026-12-07): it sits in the
 // card's top corner at every size, and it is a thumb's target on a phone.
