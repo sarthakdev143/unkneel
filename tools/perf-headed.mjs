@@ -10,8 +10,8 @@
 // pacing sleeps stay raw: they are the measurement.
 import { bootToolServer } from './lib/bootServer.mjs';
 import { flag, flagEq } from './lib/argv.mjs';
-import { chromePath, glArgs } from './lib/chrome.mjs';
-import { createRequire } from 'node:module';
+import { chromePath } from './lib/chrome.mjs';
+import { bootPage } from './lib/pageBoot.mjs';
 import { resolve, dirname } from 'node:path';
 import { fileURLToPath } from 'node:url';
 import { startServer } from '../server/index.js';
@@ -19,8 +19,6 @@ import { IDLE_BRAIN } from '../server/botApi.js';
 import { applyDamage } from '../server/combat.js';
 import { ZONE } from '../shared/constants.js';
 
-const require = createRequire(import.meta.url);
-const { chromium } = require('playwright-core');
 const args = process.argv.slice(2);
 const port = Number(flagEq(args, 'port', '3144'));
 /** Another build to serve (a before / after comparison): --dist=<dir>. */
@@ -34,14 +32,14 @@ const SLOW = Number.isFinite(_s) && _s > 0 ? _s : (SOFTWARE ? 3 : 1);
 const waitMs = (ms) => (SOFTWARE ? ms * SLOW : ms);
 const root = resolve(dirname(fileURLToPath(import.meta.url)), '..');
 const server = await bootToolServer({ port, distDir: distArg ? resolve(distArg) : resolve(root, 'dist') });
-const browser = await chromium.launch({
+// Playwright's 30 s actionability/read budget is a GPU figure; a software page answers late.
+const { browser, page } = await bootPage({
   executablePath: chromePath(),
   headless: false,
-  args: [...glArgs(), '--window-size=1366,820', '--autoplay-policy=no-user-gesture-required'],
+  viewport: { width: 1366, height: 720 },
+  extraArgs: ['--window-size=1366,820', '--autoplay-policy=no-user-gesture-required'],
+  defaultTimeoutMs: waitMs(30000),
 });
-const page = await browser.newPage({ viewport: { width: 1366, height: 720 } });
-// Playwright's 30 s actionability/read budget is a GPU figure; a software page answers late.
-page.setDefaultTimeout(waitMs(30000));
 page.setDefaultNavigationTimeout(waitMs(120000));
 await page.addInitScript(() => {
   const H = (window.__hitch = { frames: [], loaf: [], marks: {} });
