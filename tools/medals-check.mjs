@@ -25,7 +25,11 @@
 // 4 s MULTIKILL_WINDOW in sim wall-clock, which ~1 fps SwiftShader aim convergence cannot reliably meet,
 // and the window rule itself is unit-pinned in tests/server-medals.test.js. The default (owner) run above
 // is unchanged and still gates multi + audio.
-//   node tools/medals-check.mjs --ci --port=3164 [--view=821x462] [--out=<dir>] --slow 3
+//   node tools/medals-check.mjs --ci --port=3164 [--view=821x462] [--out=<dir>] [--shots=<dir>] --slow 3
+// --shots <dir> writes evidence stills only, never affects the verdict (absent, the run is unchanged):
+// jpeg frames of the FIRST BLOOD/HEADSHOT stamp right after the first phase's kill, the UNSTOPPABLE
+// streak stamp right after the streak phase's kill, and the Debrief's MEDALS tab after the reel's
+// dwell. A capture that times out is logged as INFO, never a failed check.
 // Never port 3000 (the live game) or 3100 (the owner's preview).
 // UNKNEEL_GL=swiftshader (software WebGL, a GPU-less runner): the waits on the page scale x SLOW, 3 by
 // default there, and a GPU keeps these figures as written. The dwells between phases stay wall-clock:
@@ -33,6 +37,7 @@
 import { flag, flagEq } from './lib/argv.mjs';
 import { bootToolServer } from './lib/bootServer.mjs';
 import { chromePath, glArgs } from './lib/chrome.mjs';
+import { makeShot } from './lib/shot.mjs';
 import { createRequire } from 'node:module';
 import { resolve, dirname, join } from 'node:path';
 import { fileURLToPath } from 'node:url';
@@ -49,6 +54,8 @@ const port = Number(arg('port', 3164));
 if (port === 3000 || port === 3100) throw new Error('never 3000 (the live game) or 3100 (the owner\'s preview)');
 const distDir = resolve(arg('dist', join(root, 'dist')));
 const quality = arg('quality', 'medium');
+const SHOTS = flag(args, 'shots', '');
+if (SHOTS) mkdirSync(SHOTS, { recursive: true });
 /** A software WebGL runner spends seconds on a frame; a GPU keeps every wait as written. */
 const SOFTWARE = process.env.UNKNEEL_GL === 'swiftshader';
 const SLOW = Number(flag(args, 'slow', SOFTWARE ? '3' : '1')) || (SOFTWARE ? 3 : 1);
@@ -66,6 +73,7 @@ const SLOW_MS = SOFTWARE ? STEP_MS * 3 : STEP_MS;
 const BOOT_MS = SOFTWARE ? 480000 : 240000;
 const RUN_MS = (SOFTWARE ? 45 : 60) * 60000;
 const CLOSE_MS = 30000;
+const SHOT_MS = SOFTWARE ? 240000 * SLOW : 30000;
 const RUN_START = Date.now();
 /**
  * A page call with a bound (killcam-check's within): a page that never answers fails with the call's name.
@@ -206,6 +214,8 @@ const page = await call(SLOW_MS, 'opening the page', () => context.newPage());
 // Playwright's 30 s actionability budget is a GPU figure; a software page answers late.
 page.setDefaultTimeout(waitMs(30000));
 page.on('pageerror', (e) => pageErrors.push(e.message));
+const shotErrors = [];
+const shot = makeShot({ page, shotsDir: SHOTS, timeoutMs: SHOT_MS, errors: shotErrors });
 try {
   // The tap and the clock strip exist only to record: --ci skips both (and the whole clip pipeline below).
   if (!CI) await page.addInitScript(tapAudio);
@@ -350,6 +360,9 @@ try {
       ok = await headshot(e1);
     }
     summary.checks.first = ok;
+    // Evidence only: the stamp (medals.js STAMP_MS: FIRST BLOOD, skill tier, 1800 ms) is still up here;
+    // the pacing sleep below outlives it, so the still is taken before it.
+    await shot('first-toast');
     await sleep(2200);
   });
   // past MULTIKILL_WINDOW: the next kill starts a chain of its own
@@ -398,6 +411,9 @@ try {
       await sleep(600);
     }
     summary.checks.streak = ok;
+    // Evidence only: the streak tier's stamp (UNSTOPPABLE, rare tier, 2400 ms) is still up here; the
+    // sleep below outlives it.
+    await shot('streak-toast');
     await sleep(2600);
   });
   await phase('reel', async () => {
@@ -411,6 +427,7 @@ try {
     await call(SLOW_MS, 'clicking the medals tab', () => page.click('.sh-rp__tab[data-tab="medals"]'));
     // the ring-out dwell is recording time; --ci only needs the tab to exist and open
     await sleep(CI ? 600 : 8800);
+    await shot('debrief-medals');
   });
 
   if (cdp) await cdp.send('Page.stopScreencast').catch(() => {});
@@ -619,6 +636,7 @@ try {
   console.log(JSON.stringify({ verdict: summary.verdict, reported: summary.reported, sync: summary.syncLagsMs, killsBefore: summary.killsBefore, checks: summary.checks, kills: kills.map((k) => [k.phase, k.streak, (k.medals || []).join('+')]), pageErrors }, null, 2));
   if (Object.values(summary.verdict).some((v) => !v)) process.exitCode = 1;
 } finally {
+  if (shotErrors.length) console.log(`INFO ${shotErrors.length} screenshot(s) failed: ${shotErrors.slice(0, 3).join(' | ')}`);
   if (CI) {
     // Bounded teardown (killcam-check's pattern): a wedged renderer must not hang close() past the verdict.
     await within(CLOSE_MS, 'closing the context', () => context.close()).catch((e) => console.log(`INFO context close: ${String(e.message || e).split('\n')[0]}`));
