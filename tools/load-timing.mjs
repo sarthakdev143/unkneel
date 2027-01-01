@@ -15,16 +15,13 @@
 // heaviest functions (self time) and files. Headless Chrome via tools/lib/chrome.mjs (the GPU, or
 // SwiftShader on a GPU-less runner; AGENTS.md rule 8). Never port 3000 (the live game).
 import { flag as flagValue } from './lib/argv.mjs';
-import { chromePath, glArgs } from './lib/chrome.mjs';
+import { chromePath } from './lib/chrome.mjs';
+import { bootPage } from './lib/pageBoot.mjs';
 import { bootToolServer } from './lib/bootServer.mjs';
-import { createRequire } from 'node:module';
 import { resolve, dirname } from 'node:path';
 import { fileURLToPath } from 'node:url';
 import { writeFileSync } from 'node:fs';
-import { startServer } from '../server/index.js';
 
-const require = createRequire(import.meta.url);
-const { chromium } = require('playwright-core');
 const argv = process.argv.slice(2);
 const arg = (name, fallback) => flagValue(argv, name, fallback);
 const flag = (name) => argv.includes(`--${name}`);
@@ -208,10 +205,12 @@ const results = [];
 for (let i = 0; i < RUNS; i++) {
   // A browser of its own per cold load: a fresh profile, so neither the HTTP cache nor Chrome's
   // shader cache (per browser) remembers the previous run. The warm load reuses both.
-  const browser = await chromium.launch({
+  const { browser } = await bootPage({
     executablePath: chromePath(),
     headless: true,
-    args: [...glArgs(), '--autoplay-policy=no-user-gesture-required'],
+    headlessArg: 'none',
+    launchOnly: true,
+    extraArgs: ['--autoplay-policy=no-user-gesture-required'],
   });
   try {
     const context = await browser.newContext({ viewport: { width: W, height: H } });
