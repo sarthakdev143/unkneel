@@ -19,12 +19,13 @@
 //   3. the wave counter on both HUDs advances from "WAVE 01 INCOMING · nS" to "WAVE 01 · n REMAINING";
 //   4. both HUDs show the zombies plate, a numeric scrap count and a numeric health readout;
 //   5. each client renders the other (the remote player's live soldier is in its roster) and neither page throws.
-// Screenshots go to --shots: the picker (01), both live HUDs (02/03), both pages at the first zombie's melee
-// range on a live standing survivor (06/07: the hit beat with the zombie in view), and the tails 04 and
-// 05a/05b after the damage loop (they show its outcome - the downed screen or the Debrief - not the wave
-// moment; the 05 Debrief stills wait, bounded, for the outcome plate art to load and fade in), plus one on
-// every failure point. Exits 1 on any failed check. No local runs on the dev laptop:
-// this is a CI leg (.github/workflows/ci.yml, check graveyard, software WebGL on a GitHub runner).
+// Screenshots go to --shots: the picker (01), both live HUDs (02/03), both pages at the first living zombie in a
+// readable 5-12 m band ahead of each page's standing survivor with line of sight (06/07; a page with none
+// before melee falls back to the melee beat), and the tails 04 and 05a/05b after the damage loop (they show
+// its outcome - the downed screen or the Debrief - not the wave moment; the 05 Debrief stills wait, bounded,
+// for the outcome plate art to load and fade in), plus one on every failure point. Exits 1 on any failed check.
+// No local runs on the dev laptop: this is a CI leg (.github/workflows/ci.yml, check graveyard, software WebGL
+// on a GitHub runner).
 //
 //   npx vite build && node tools/graveyard-check.mjs [--port 3189] [--dist dist] [--shots ci-out/graveyard]
 //        [--quality low] [--view 1280x720] [--timeout 360] [--slow 3] [--headed] [--chrome <path>]
@@ -70,8 +71,8 @@ const TIMEOUT_MS = Math.max(60, Number(flag(process.argv, 'timeout', 360))) * 10
 // HUD 20, wave live 15, sees 30, planner 30, spawns 30, melee walk 70, damage settle 10; READ_MS and the
 // unscaled selector 60/90 not counted). That is the checks' floor only: the goto 120×2, the per-page
 // actionability default 30 and every capture (SHOT_MS 240) scale on top. Eight captures sit on the path:
-// 01 picker, 02/03 live HUDs, 06/07 at the first melee-range zombie, then 04 post-melee and 05a/05b after the
-// damage loop, plus the bounded Debrief plate-art waits before 05. A run whose captures all hang to SHOT_MS
+// 01 picker, 02/03 live HUDs, 06/07 at the first readable-band zombie in view (melee fallback), then 04/05a/05b
+// after the damage loop, plus the bounded Debrief plate-art waits before 05. A run whose captures all hang to SHOT_MS
 // is the degraded case (a capture is evidence, never a verdict): the watchdog fires at 30 min regardless and
 // exits 1 after at most its two failure captures (2 × 720 s), still under the 90 min job timeout, and its
 // FAIL names the run; the healthy path is minutes, not half an hour. 3× the 360 s default (1080 s) would fire
@@ -90,6 +91,20 @@ const DAMAGE_MS = waitMs(70000);
 const PLANNER_MS = waitMs(30000);
 /** One page's state read: a frozen main thread must not eat a whole round's budget. */
 const READ_MS = waitMs(5000);
+// Evidence stills 06/07: a readable living zombie in view, before melee-fill. The old trigger shot at the tool's
+// 2.2 m melee threshold and run 53158880604's pair was one dark unreadable mass filling each frame. Band from
+// the sim's own geometry: normal melee reach is 1.45 m (2.0 m undertaker, server/zombies.js), the director never
+// spawns closer than 18 m to a living survivor (spotEligible d2 < 324, server/modes/zombies.js), and wave-1
+// shamblers close at 3.1 m/s (KIND_STATS) - so [5, 12] m sits inside the 18 m spawn floor with ~3.2 s of approach
+// before the 2.2 m melee trigger. A 1.8 m zombie spans ~88 px of a 720p frame (70 px at CI's 576p) at 12 m and
+// ~207 px at 5 m at the default 103 deg horizontal FOV (verticalFov, shared/ballistics.js) vs ~455 px at 2.2 m.
+// View cone: half the narrowest 70 deg FOV setting (client/src/settings.js) so it holds at any player FOV; line
+// of sight from the sim's own gaze-cone eye/chest heights (server/zombies.js sprinter latch: 1.62 / 1.4).
+const STILL_MIN_M = 5;
+const STILL_MAX_M = 12;
+const STILL_VIEW_COS = Math.cos((35 * Math.PI) / 180);
+const STILL_EYE_Y = 1.62;
+const STILL_CHEST_Y = 1.4;
 const INCOMING = /^WAVE 01 INCOMING · \d+S$/;
 const WAVE_LIVE = /^WAVE 01 · \d+ REMAINING$/;
 const sleep = (ms) => new Promise((r) => setTimeout(r, ms));
@@ -240,19 +255,32 @@ function serverProbe(room) {
   let minDist = Infinity;
   let closest = null;
   let standing = 0;
+  const readable = [];
   if (h && d) {
     for (const p of humans) {
       const s = p.state;
       if (!p.hasEntity || !s.alive || s.downed) continue;
       standing++;
+      let seen = null;
       for (const a of h.actors) {
         if (!a.active || !a.alive) continue;
-        const dist = Math.hypot(a.x - s.x, a.z - s.z);
+        const dx = a.x - s.x;
+        const dz = a.z - s.z;
+        const dist = Math.hypot(dx, dz);
         if (dist < minDist) {
           minDist = dist;
           closest = { kind: a.kind, dist: +dist.toFixed(2), actorId: a.id, targetId: p.id };
         }
+        // Still 06/07 candidate: nearest living zombie in the readable band, ahead of this survivor's yaw
+        // (the sim's forward is (-sin yaw, -cos yaw), shared/math.js forwardFromYaw) and in line of sight.
+        if (dist >= STILL_MIN_M && dist <= STILL_MAX_M && Number.isFinite(s.yaw)
+          && (dx * -Math.sin(s.yaw) + dz * -Math.cos(s.yaw)) / dist >= STILL_VIEW_COS
+          && (!seen || dist < seen.dist)
+          && m.world?.lineOfSight?.(s.x, s.y + STILL_EYE_Y, s.z, a.x, a.y + STILL_CHEST_Y, a.z)) {
+          seen = { kind: a.kind, dist: +dist.toFixed(2), actorId: a.id, targetId: p.id };
+        }
       }
+      if (seen) readable.push(seen);
     }
   }
   lastProbe = {
@@ -277,6 +305,7 @@ function serverProbe(room) {
     standing,
     minDist: Number.isFinite(minDist) ? +minDist.toFixed(2) : null,
     closest,
+    readable,
   };
   return lastProbe;
 }
@@ -666,6 +695,12 @@ async function main() {
     at: Date.now(), melee: null, closest: null, serverDmgAt: 0, clientDmgAt: 0,
     clientMin: { A: Infinity, B: Infinity }, downed: false, dead: false, outcome: null,
   };
+  // 06/07 evidence: each page fires once, at the first living zombie inside the readable band ahead of its own
+  // standing survivor's camera (run 53158880604: the melee-range pair was an unreadable dark mass). A page with
+  // no readable-band zombie before melee falls back to today's melee beat below; evidence only, never a check.
+  const stillNames = { A: '06-zombies-a', B: '07-zombies-b' };
+  const stillLocal = { A: sa.localId, B: sb.localId };
+  const stillTaken = { A: false, B: false };
   let iter = 0;
   for (;;) {
     const live = serverProbe(room);
@@ -679,11 +714,29 @@ async function main() {
     if (sp.closest && (!start.closest || sp.closest.dist < start.closest.dist)) {
       start.closest = { ...sp.closest, at: +((Date.now() - start.at) / 1000).toFixed(1) };
     }
+    const due = [];
+    for (const key of ['A', 'B']) {
+      if (stillTaken[key]) continue;
+      const r = (sp.readable || []).find((c) => c.targetId === stillLocal[key]);
+      if (!r) continue;
+      stillTaken[key] = true;
+      console.log(`INFO graveyard: ${stillNames[key]} at readable ${r.kind} #${r.actorId} ${r.dist} m of #${r.targetId} (${((Date.now() - start.at) / 1000).toFixed(1)} s)`);
+      due.push(shot(key === 'A' ? A : B, stillNames[key]));
+    }
+    if (due.length) await Promise.all(due);
     if (sp.closest && sp.closest.dist <= 2.2 && !start.melee) {
       start.melee = { ...sp.closest, at: +((Date.now() - start.at) / 1000).toFixed(1) };
-      // The hit beat: the first zombie at melee range on standing survivors, before the downed screen
-      // or the Debrief replaces the view. Evidence only: a failed shot never feeds the checks.
-      await Promise.all([shot(A, '06-zombies-a'), shot(B, '07-zombies-b')]);
+      // Fallback hit beat for a page that never saw a readable-band zombie: the first zombie at melee range on
+      // standing survivors, before the downed screen or the Debrief replaces the view. Evidence only: a failed
+      // shot never feeds the checks.
+      const fallback = [];
+      for (const key of ['A', 'B']) {
+        if (stillTaken[key]) continue;
+        stillTaken[key] = true;
+        console.log(`INFO graveyard: ${stillNames[key]} fallback at melee (${sp.closest.kind} ${sp.closest.dist} m); no readable-band zombie in view of #${stillLocal[key]}`);
+        fallback.push(shot(key === 'A' ? A : B, stillNames[key]));
+      }
+      if (fallback.length) await Promise.all(fallback);
     }
     const serverHurt = sp.humans.some((h) => h.entity && (h.hp < HEALTH_MAX || h.downed || !h.alive));
     if (serverHurt && !start.serverDmgAt) start.serverDmgAt = Date.now();
