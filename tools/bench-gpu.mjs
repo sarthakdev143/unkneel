@@ -47,8 +47,8 @@
 import { parseFlags, flag } from './lib/argv.mjs';
 import { presetBreaches } from './lib/budgets.mjs';
 import { bootToolServer } from './lib/bootServer.mjs';
-import { glArgs, chromePath } from './lib/chrome.mjs';
-import { chromium } from 'playwright-core';
+import { chromePath } from './lib/chrome.mjs';
+import { bootPage } from './lib/pageBoot.mjs';
 import { mkdirSync, writeFileSync, existsSync } from 'node:fs';
 import { dirname, join, resolve } from 'node:path';
 import os from 'node:os';
@@ -179,14 +179,17 @@ function urlFor(map, base) {
 
 async function launch() {
   if (CHROME && !existsSync(CHROME)) throw new Error(`Chrome not found at ${CHROME} (set CHROME_BIN or CHROME)`);
-  return chromium.launch({
+  // launchOnly at this call: the flag multiset is the original's (--headless=new, glArgs(), the literal second
+  // --ignore-gpu-blocklist glArgs also emits, UNCAPPED pair, mute, the three backgrounding flags) - bootPage
+  // emits glArgs() itself, so mute/backgrounding options stay off and the duplicate rides extraArgs verbatim.
+  const { browser } = await bootPage({
     executablePath: CHROME,
     headless: true,
-    args: [
-      '--headless=new', ...glArgs(), '--ignore-gpu-blocklist', ...(UNCAPPED ? ['--disable-gpu-vsync', '--disable-frame-rate-limit'] : []),
-      '--mute-audio', '--disable-background-timer-throttling', '--disable-renderer-backgrounding', '--disable-backgrounding-occluded-windows',
-    ],
+    launchOnly: true,
+    extraArgs: ['--ignore-gpu-blocklist', ...(UNCAPPED ? ['--disable-gpu-vsync', '--disable-frame-rate-limit'] : []),
+      '--mute-audio', '--disable-background-timer-throttling', '--disable-renderer-backgrounding', '--disable-backgrounding-occluded-windows'],
   });
+  return browser;
 }
 
 /** The fixed spots of a map: team spawns, alternating sides, each facing the map's centre first. */

@@ -29,12 +29,12 @@
 //
 // The report (play-audio.json) and the meters are written to --out.
 import { bootToolServer } from './lib/bootServer.mjs';
-import { chromium } from 'playwright-core';
+import { bootPage } from './lib/pageBoot.mjs';
 import { mkdirSync, mkdtempSync, writeFileSync, rmSync } from 'node:fs';
 import { tmpdir } from 'node:os';
 import { resolve, dirname, join } from 'node:path';
 import { fileURLToPath, pathToFileURL } from 'node:url';
-import { chromePath, glArgs } from './lib/chrome.mjs';
+import { chromePath } from './lib/chrome.mjs';
 import { flag } from './lib/argv.mjs';
 
 const ROOT = resolve(dirname(fileURLToPath(import.meta.url)), '..');
@@ -119,12 +119,14 @@ const HEADED = process.argv.includes('--headed');
 /** The shot needs the mouse, and the browser may refuse it (software WebGL, a runner): the shot is
  *  then reported, not failed, unless the run says it must be there. */
 const REQUIRE_SHOT = process.argv.includes('--require-shot');
-const browser = await chromium.launch({
+// launchOnly: bootPage emits glArgs() itself (already carrying --ignore-gpu-blocklist), so the original's
+// second literal copy rides extraArgs verbatim and the flag multiset is unchanged; the three backgrounding
+// flags ride extraArgs too (backgrounding:true would reorder them and add nothing here).
+const { browser } = await bootPage({
   executablePath: chromePath(),
   headless: !HEADED,
-  args: [
-    ...(HEADED ? [] : ['--headless=new']),
-    ...glArgs(),
+  launchOnly: true,
+  extraArgs: [
     '--ignore-gpu-blocklist',
     '--window-size=1296,860',
     '--disable-backgrounding-occluded-windows',
