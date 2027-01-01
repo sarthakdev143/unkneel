@@ -8,8 +8,9 @@
 //   3. The lobby: the mode strip is there, in the room, and a press on it is the room's new mode.
 //   4. A portal launch (CrazyGames): the browser's chosen mode travels with the launch's Quick Play.
 
-//   npx vite build && node tools/mode-switch-check.mjs [--port 3174] [--headless] [--shots <dir>] [--slow 3] [--only-live-cells]
+//   npx vite build && node tools/mode-switch-check.mjs [--port 3174] [--headless] [--shots <dir>] [--pass-shots] [--slow 3] [--only-live-cells]
 //   --only-live-cells skips scenarios 1-5 and plays every live cell of section 6.
+//   --pass-shots also keeps each live cell's screenshot when the cell passes (still needs --shots <dir>).
 // Prints PASS / FAIL lines; exits 1 on a failure.
 import { chromium } from 'playwright-core';
 import fs from 'node:fs';
@@ -31,6 +32,7 @@ const ROOT = path.resolve(path.dirname(fileURLToPath(import.meta.url)), '..');
 const DIST = path.resolve(flag(process.argv, 'dist', path.resolve(ROOT, 'dist')));
 const SHOTS = flag(process.argv, 'shots', '');
 const ONLY_LIVE = process.argv.includes('--only-live-cells');
+const PASS_SHOTS = process.argv.includes('--pass-shots');
 const HEADED = !process.argv.includes('--headless');
 const executablePath = flag(process.argv, 'chrome', chromePath());
 const VIEW = { width: 1366, height: 768 };
@@ -401,7 +403,8 @@ if (!ONLY_LIVE) {
 // tick advances or the local moves while still live, latching room code, session kind and
 // the practice tally hidden in that same read (training-check). The baseline rides as the
 // evaluate ARG: a page-side closure over a Node variable throws ReferenceError every poll
-// (run 52101237008). A screenshot is evidence for a failed cell only (up to SHOT_MS each).
+// (run 52101237008). A screenshot is evidence for a failed cell only, or for every cell with
+// --pass-shots (up to SHOT_MS each; a shot failure is INFO, never a verdict).
 const LIVE_MODES = ONLY_LIVE ? ['ffa', 'bomb', 'sitehold'] : ['bomb', 'sitehold'];
 const LIVE_CELLS = ONLY_LIVE
   ? LIVE_MODES.flatMap((mode) => selectableMaps(mode).map((map) => ({ mode, mapId: map.id })))
@@ -482,8 +485,10 @@ for (const { mode, mapId } of LIVE_CELLS) {
       })).catch(() => ({ room: '', session: 'n/a', tally: true }));
       check(`live cells: ${cell} is played live, as an online match with no practice tally`, played,
         JSON.stringify({ ...latched, tick0: t0.tick, tick1: advanced?.tick ?? null }));
-      if (!played && SHOTS) {
-        await page.screenshot({ path: path.resolve(SHOTS, `mode-live-${mode}-${mapId}.png`), timeout: SHOT_MS }).catch(() => {});
+      if (SHOTS && (!played || PASS_SHOTS)) {
+        const shotName = `mode-live-${mode}-${mapId}.png`;
+        await page.screenshot({ path: path.resolve(SHOTS, shotName), timeout: SHOT_MS })
+          .catch((e) => console.log(`INFO screenshot ${shotName}: ${String(e?.message || e).split('\n')[0]}`));
       }
     }
   }

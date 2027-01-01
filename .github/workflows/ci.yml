@@ -184,10 +184,11 @@ jobs:
           # The played cells the modes leg enters but never dwells in (4.2): ffa, bomb and sitehold
           # pinned on every map each mode may host (shared selectableMaps), played live the training
           # way (tick or movement advances while live, latched with the room/session/tally read). Its
-          # own port 3211; --slow 3 like the modes leg; a screenshot is evidence for a failed cell only.
+          # own port 3211; --slow 3 like the modes leg; a screenshot is evidence for a failed cell, and
+          # --pass-shots keeps one still per passing cell too.
           - check: modes-live
             group: modes
-            run: node tools/mode-switch-check.mjs --only-live-cells --headless --port 3211 --shots ci-out --slow 3
+            run: node tools/mode-switch-check.mjs --only-live-cells --headless --port 3211 --shots ci-out --pass-shots --slow 3
           # The economy (6.9): the buy board in the pre-round, the credits it spends, the refund rule and
           # the bots that buy too - checked against the server's own ledger, never against what the screen
           # says.
