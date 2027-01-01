@@ -626,6 +626,58 @@ test('finding a match (the owner, 2026-11-23: "the count down overlapping with o
   assert.doesNotMatch(sheet, /\.sh-home__cancel\s*\{[^}]*bottom:\s*0/, 'the ✕ needs no second place of its own');
 });
 
+// The coarse-pointer audit (08-touch-targets): shell controls sat below 44px on a coarse pointer
+// (lobby rows 32/24px landscape, mode plates 40, pause 32, settings inline 14-28, inputs 40,
+// debrief sign-in ~14, reward EQUIP 32) and the :root[data-input='touch'] floors vanished after any
+// keyboard/mouse event. The floor therefore lives in mobile.css's raw @media (pointer: coarse)
+// block, judged on the built lobby; the wider selector census is a pin over that block (no built
+// element exists in this harness for pause/settings/reward rows, and the cascade helper slices one
+// sheet at a time).
+test('touch floors: lobby rows are >= 44 px on coarse pointers (not only while data-input is touch), desktop unchanged', opts, async () => {
+  await withLobby([lobbyPlayer(1, 1, true)], async (screen) => {
+    const coarse = mediaRules(css('mobile.css'), '@media (pointer: coarse)');
+    for (const sel of ['.sh-lobby__item', '.sh-lobby__item--quiet']) {
+      const el = screen.el.querySelector(sel === '.sh-lobby__item' ? '.sh-lobby__item' : '.sh-lobby__item--quiet') || screen.el.querySelector('.sh-lobby__item');
+      assert.ok(el, `${sel} is built`);
+      assert.equal(cssOn(coarse, el, 'min-height'), '44px', `${sel} is at least 44 px tall on a coarse pointer`);
+    }
+    const base = parseSheet(css('lobby.css'));
+    const item = screen.el.querySelector('.sh-lobby__item');
+    assert.equal(cssOn(base, item, 'min-height'), '', 'desktop lobby rows keep their natural height');
+  });
+  // Census pin: every audited sub-44 control group carries a 44px floor inside the coarse block.
+  const mobile = css('mobile.css');
+  const coarseBlock = block(mobile, '@media (pointer: coarse)');
+  for (const sel of [
+    '.sh-modesel__plate', '.sh-pause__item', '.sh-set', '.sh-set__step',
+    '.sh-gentle__sl', '.sh-gentle__val', '.sh-gentle__valfield', '.sh-gentle__reset',
+    '.sh-gentle__opt', '.sh-gentle__act', '.sh-gentle__capact', '.sh-gentle__key',
+    '.sh-gentle__tile', '.sh-gentle__sw > i', '.sh-gentle__paste > input',
+    '.sh-gentle__item--quiet', '.sh-gentle__licences', '.sh-gentle__foot', '.sh-v3__foot',
+    '.sh-vi', '.sh-prof__kind', '.sh-prof__act', '.sh-prof__support', '.sh-prof__nextreward',
+    '.sh-arsenal__back', '.sh-arsenal__detailsbtn', '.sh-arsenal__browse', '.sh-sw',
+    '.bl-input', '.sh-chat__field', '.sh-chat__send', '.sh-lobby__copy', '.sh-lobby__voicebtn',
+    '.sh-post__signin', '.sh-post__xpclose', '.sh-rp__tab', '.sh-rv__equip', '.sh-update',
+    '.hud-watch__next', '.hud-watch__cam', '.hud-chat__form', '.hud-chat__input',
+    '.hud-kc__save', '.hud-weapon__card',
+  ]) {
+    const at = coarseBlock.indexOf(sel);
+    assert.ok(at >= 0, `${sel} has a coarse floor`);
+    const body = coarseBlock.slice(coarseBlock.indexOf('{', at), coarseBlock.indexOf('}', at));
+    if (sel === '.hud-chat__input') {
+      // The input itself grows via the form's 44px floor; its own coarse rule is the 16px zoom guard.
+      assert.match(body, /font-size: 16px/, 'the HUD chat input keeps the coarse 16px zoom guard');
+    } else if (sel === '.sh-gentle__sw > i') {
+      // The swatch cell is built, not declared: the base 14u chip under 15px of padding each side
+      // (content-box) is a 44px cell at --u 1px, the rings riding a centred pseudo.
+      assert.match(body, /content-box/, 'the swatch chip keeps its drawn size under padding');
+      assert.match(body, /padding: 15px/, '15px of padding each side makes the 44px cell');
+    } else {
+      assert.match(body, /44px/, `${sel} floor is 44px`);
+    }
+  }
+});
+
 test('compact windows: the lobby column starts at its top, so a column taller than a phone on its side scrolls from its first line', opts, async () => {
   await withLobby([lobbyPlayer(1, 1, true)], async (screen) => {
     const compact = mediaRules(css('lobby.css'), '@media (max-height: 540px) and (min-width: 760px)');

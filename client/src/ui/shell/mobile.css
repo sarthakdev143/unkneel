@@ -22,6 +22,136 @@
     user-select: none;
     -webkit-user-select: none;
   }
+  /* The coarse-pointer audit (08-touch-targets): every shell/HUD control below 44px on a coarse
+     pointer, plus the :root[data-input='touch'] floors mirrored here raw, because data-input flips
+     to kbm on any keyboard/mouse event while the pointer stays coarse. min-height/min-width only
+     ever raise a target; desktop density (no coarse pointer) is untouched. */
+  .sh-lobby__item,
+  .sh-lobby__item--quiet,
+  .sh-pause__item,
+  .sh-set,
+  .sh-gentle__item--quiet,
+  .sh-gentle__row--key .sh-gentle__line,
+  .sh-gentle__foot,
+  .sh-v3__foot,
+  .sh-prof .sh-vi,
+  .sh-prof__nextreward,
+  .sh-post__signin,
+  .sh-post__xpclose,
+  .sh-rp__tab,
+  .sh-rv__equip,
+  .sh-update,
+  .hud-watch__next,
+  .hud-watch__cam,
+  .hud-chat__form,
+  .hud-weapon__card,
+  .bl-input,
+  .sh-chat__field,
+  .sh-chat__send,
+  .sh-gentle__valfield,
+  .sh-gentle__paste > input,
+  .sh-arsenal__back,
+  .sh-arsenal__detailsbtn,
+  .sh-arsenal__browse {
+    min-height: 44px;
+  }
+  .hud-watch__next,
+  .hud-watch__cam,
+  .sh-prof__kind,
+  .sh-prof__act,
+  .sh-prof__support,
+  .sh-gentle__key,
+  .sh-sw {
+    min-width: 44px;
+  }
+  .sh-root .sh-modesel__plate {
+    width: 44px;
+    height: 44px;
+  }
+  .sh-set__step {
+    display: inline-flex;
+    align-items: center;
+    min-height: 44px;
+  }
+  .sh-post__xpclose {
+    margin-top: 0;
+    margin-bottom: 0;
+  }
+  .sh-lobby__copy,
+  .sh-lobby__voicebtn,
+  .sh-gentle__val,
+  .sh-gentle__opt,
+  .sh-gentle__act,
+  .sh-gentle__capact,
+  .sh-gentle__licences,
+  .sh-prof__kind,
+  .sh-prof__act,
+  .sh-prof__support,
+  .hud-kc__save:not(.is-off) {
+    display: inline-flex;
+    align-items: center;
+    min-height: 44px;
+  }
+  .hud-chat__input {
+    font-size: 16px;
+  }
+  /* Settings slider: the drag box grows to 44px, the hairline and handle stay centred on it. */
+  .sh-gentle__sl {
+    height: 44px;
+  }
+  .sh-gentle__sl::before,
+  .sh-gentle__sl > i {
+    top: calc(50% - 0.5px);
+  }
+  .sh-gentle__sl > b {
+    top: calc(50% - 8.5px);
+  }
+  .sh-gentle__reset {
+    min-height: 44px;
+    margin-left: calc(-19 * var(--u));
+  }
+  .sh-gentle__key {
+    min-height: 44px;
+  }
+  .sh-gentle__tile {
+    width: 44px;
+    height: 44px;
+  }
+  .sh-gentle__tile--auto {
+    width: auto;
+    min-width: 58px;
+    min-height: 44px;
+  }
+  /* Colour swatches: the drawn chip stays 14u (content-box under 15px of padding = a 44px cell);
+     the picked/cur rings move to a centred pseudo so they still hug the drawn chip. */
+  .sh-gentle__sw {
+    flex-wrap: wrap;
+  }
+  .sh-gentle__sw > i {
+    box-sizing: content-box;
+    padding: 15px;
+    background-clip: content-box;
+    box-shadow: none;
+    position: relative;
+  }
+  .sh-gentle__sw > i::after {
+    content: '';
+    position: absolute;
+    inset: 15px;
+    box-shadow: 0 0 0 1px rgba(0, 0, 0, 0.4);
+  }
+  .sh-gentle__sw > i.is-pick::after {
+    box-shadow: 0 0 0 1px #0b0c0d, 0 0 0 2px var(--g-ink);
+  }
+  .sh-gentle__sw > i.is-cur::after {
+    box-shadow: 0 0 0 1px #0b0c0d, 0 0 0 2px var(--g-accent);
+  }
+}
+
+@media (pointer: coarse) and (max-height: 600px) {
+  .sh-arsenal__swatches {
+    grid-template-columns: repeat(auto-fit, minmax(44px, 1fr));
+  }
 }
 
 @media (pointer: coarse) and (orientation: portrait) {
