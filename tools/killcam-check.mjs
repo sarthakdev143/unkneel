@@ -58,13 +58,12 @@
 // The server's rooms draw with a seeded dice (--seed <n>, the server's own dice without it): the same match
 // is staged every time, so two builds are compared on the same clip and a run repeats for the same pictures.
 import { bootToolServer } from './lib/bootServer.mjs';
-import { chromium } from 'playwright-core';
+import { bootPage } from './lib/pageBoot.mjs';
 import { mkdirSync, mkdtempSync, writeFileSync, rmSync } from 'node:fs';
 import { tmpdir } from 'node:os';
 import { resolve, dirname, join } from 'node:path';
 import { fileURLToPath, pathToFileURL } from 'node:url';
 import { execFileSync } from 'node:child_process';
-import { chromePath, glArgs } from './lib/chrome.mjs';
 import { kitPanelFor } from '../shared/economy.js';
 import { holdMatchClocks } from './lib/endMatch.mjs';
 import { flag } from './lib/argv.mjs';
@@ -1701,12 +1700,13 @@ try {
   // build's, not the match's (before this, a run that happened to stage a longer clip cost more per
   // frame and failed the check for no reason).
   if (SEED) server.rooms.random = mulberry32(SEED);
-  browser = await within(BOOT_MS, 'launching the browser', () => chromium.launch({
-    executablePath: chromePath(),
+  browser = (await within(BOOT_MS, 'launching the browser', () => bootPage({
     headless: !HEADED,
-    args: [...(HEADED ? [] : ['--headless=new']), ...glArgs(), '--mute-audio', '--ignore-gpu-blocklist', `--window-size=${VIEW.width + 16},${VIEW.height + 120}`,
-      '--disable-backgrounding-occluded-windows', '--disable-renderer-backgrounding', '--disable-background-timer-throttling'],
-  }));
+    launchOnly: true,
+    muteAudio: true,
+    backgrounding: true,
+    extraArgs: ['--ignore-gpu-blocklist', `--window-size=${VIEW.width + 16},${VIEW.height + 120}`],
+  }))).browser;
   if (VIDEO && ONLY && ONLY.has('potm')) {
     await recordPotmVideo();
   } else if (VIDEO) {
