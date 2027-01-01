@@ -51,6 +51,12 @@ const SLOW = Number.isFinite(_s) && _s > 0 ? _s : (SOFTWARE ? 3 : 1);
 const waitMs = (ms) => (SOFTWARE ? ms * SLOW : ms);
 // A software frame can spend minutes on a composited capture; a picture is evidence, not a verdict.
 const SHOT_TIMEOUT = SOFTWARE ? 240000 * SLOW : 30000;
+// How long before the idle kick a rescue winds the clock. Every rescue's wait deadline is 55 s from
+// the wind, so 60 s left only 5 s of headroom: on a starved runner (run 53118730157) the countdown
+// poll came back right as the kick landed, the room went, and the move/second spell checks cascaded
+// NaN -> null -> fail. 90 s leaves 35 s past the deadline while the rescue stays a rescue (the
+// per-spell winds at 16 s and the removal spell are unchanged).
+const RESCUE_LEFT_MS = 90000;
 const shotErrors = [];
 
 const results = [];
@@ -317,7 +323,7 @@ try {
       const firstWindAt = Date.now();
       while (Date.now() < firstWindAt + 10000 && rooms.get(code)?.match && !humanOf(code)?.idleWarned) await sleep(100);
       const firstRescueAt = Date.now();
-      if (rooms.get(code)?.match) windIdle(code, 60000, true);
+      if (rooms.get(code)?.match) windIdle(code, RESCUE_LEFT_MS, true);
       if (!rooms.get(code)?.match) break;
       if (firstRescueAt + 55000 - Date.now() > 0) {
         try {
@@ -338,12 +344,12 @@ try {
     check('the idle warning shows over the Loadout board', !!warn && warn.onTop && warn.panel === 'loadout', JSON.stringify(warn));
     check('it says why, when and what to do', !!warn && /removed for inactivity in 1[0-9] s/i.test(warn.text) && /move to stay/i.test(warn.text), warn?.text);
     // A software capture can outlive the 16 s left: rescue the idle clock BEFORE it (the move below
-    // does the same with 60000), or the kick lands during the capture, the room goes with its last
+    // does the same with RESCUE_LEFT_MS), or the kick lands during the capture, the room goes with its last
     // human, and the re-wind after it finds no match (CI run 51428361588: the checks printed, then
     // 14 s in the capture, then `room 25E3W: no match` here). keepWarned: the warning is still up.
     // (D5: windIdle no longer throws when the room is already gone — it returns false and the
     // checks below judge a kicked room honestly instead of aborting the leg.)
-    windIdle(code, 60000, true);
+    windIdle(code, RESCUE_LEFT_MS, true);
     await shot(B, 'idle-warning-over-board');
     // The second spell below's convention, applied to the countdown itself: confirm in-process that
     // the server said it, rescue its clock back out (60 s, the warning stays said) BEFORE waiting on
@@ -368,7 +374,7 @@ try {
       windIdle(code, 16000);
       while (Date.now() < windAt + 10000 && rooms.get(code)?.match && !humanOf(code)?.idleWarned) await sleep(100);
       const rescueAt = Date.now();
-      if (rooms.get(code)?.match) windIdle(code, 60000, true);
+      if (rooms.get(code)?.match) windIdle(code, RESCUE_LEFT_MS, true);
       if (!rooms.get(code)?.match) break;
       const deadline = rescueAt + 55000;
       // The first painted second above the 1 s floor, captured in-page at the poll that saw it (a
@@ -400,13 +406,13 @@ try {
     // keepWarned: the client warning is still up, so the server must still know it warned — clearing
     // idleWarned here suppresses the `ms: 0` lift on the move (gated on it in matchPlayers).
     const windAt = Date.now();
-    const wound = windIdle(code, 60000, true);
-    // The wind left this human 60 s idle at this match time (the server's count is read against
+    const wound = windIdle(code, RESCUE_LEFT_MS, true);
+    // The wind left this human RESCUE_LEFT_MS idle at this match time (the server's count is read against
     // it). No match (wound === false): the kick already landed — judge honestly below.
     const windMatch = wound ? rooms.get(code).match.time : NaN;
     // The clear wait is bounded by this wind's wall-clock budget (as the countdown deadline above;
     // the in-process server's sim time runs with it): the lift painted by +55 s, well clear of the
-    // kick at +60 s; past it, once the move is counted the kick is a fresh IDLE_KICK_MS away. An
+    // kick at +RESCUE_LEFT_MS; past it, once the move is counted the kick is a fresh IDLE_KICK_MS away. An
     // absolute deadline, not a `--slow` duration: a software frame spans seconds (this run's banners
     // landed 4.9–7.5 s after their 2 s bound), so a fixed 5 s×3 hold can end between the key's frame
     // and the cmd's frame.
@@ -435,7 +441,7 @@ try {
     const noteCounted = () => {
       const m = rooms.get(code)?.match;
       const at = m && humanOf(code)?.lastInputChangeAt;
-      idleAtMove = m && at !== from ? at - windMatch + 60000 : NaN;
+      idleAtMove = m && at !== from ? at - windMatch + RESCUE_LEFT_MS : NaN;
       serverCounted = !!m && at !== from && idleAtMove < IDLE_KICK_MS;
     };
     // Wait on the count itself, not a wall-clock deadline (DS436): a cmd landing in the last 100 ms of
@@ -483,7 +489,7 @@ try {
     // the wait: the server says each spell once and the client drains the network once per frame,
     // so a frame spanning the 15 s warn window coalesces warning and kick into one drain (the
     // warn sets is-on, ROOM_LEFT clears it in the same batch, never painted: CI run 51439040210,
-    // warn null and the pause capture already Home). The rescue leaves a 60 s sim budget for a
+    // warn null and the pause capture already Home). The rescue leaves a 90 s sim budget for a
     // frame to drain and paint in; the poll below runs to its +55 s (the move step's deadline).
     // Retried x3 like the first spell (re-wound to 16000 each attempt): a starved frame can still
     // coalesce warn+kick despite the rescue, and one null sighting false-fails.
@@ -493,7 +499,7 @@ try {
       windIdle(code, 16000);
       while (Date.now() < secondWindAt + 10000 && rooms.get(code)?.match && !humanOf(code)?.idleWarned) await sleep(100);
       const rescueAt = Date.now();
-      if (rooms.get(code)?.match) windIdle(code, 60000, true);
+      if (rooms.get(code)?.match) windIdle(code, RESCUE_LEFT_MS, true);
       if (!rooms.get(code)?.match) break;
       const warnDeadline = rescueAt + 55000;
       // Judge from this ONE snapshot (the first spell's pattern at the `warn` read above): a second
@@ -517,7 +523,7 @@ try {
     check('the warning fires again for a second idle spell (over the Pause)', !!again && again.connected && again.opacity > 0.5 && again.visibility !== 'hidden' && again.panel === 'pause' && /removed for inactivity in \d+ s/i.test(again.text) && /move to stay/i.test(again.text), JSON.stringify(again));
     // Rescue again before the capture (a capture can outlive the budget left), then a fresh spell
     // for the removal. Guarded: on the failure path above the kick may already have landed.
-    if (rooms.get(code)?.match) windIdle(code, 60000, true);
+    if (rooms.get(code)?.match) windIdle(code, RESCUE_LEFT_MS, true);
     await shot(B, 'idle-warning-over-pause');
     if (rooms.get(code)?.match) windIdle(code, 16000);
     await waitState(B, ['menu'], 30000);
