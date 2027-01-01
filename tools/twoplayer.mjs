@@ -19,12 +19,12 @@
 import { flag, parseFlags } from './lib/argv.mjs';
 import { match2Verdict, lateJoinVerdict } from './lib/twoplayerBars.mjs';
 import { WS_CLOSE } from '../shared/constants.js';
-import { chromium } from 'playwright-core';
 import { spawn } from 'node:child_process';
 import { existsSync, mkdirSync, mkdtempSync, writeFileSync } from 'node:fs';
 import { tmpdir } from 'node:os';
 import { join, resolve } from 'node:path';
-import { chromePath, glArgs } from './lib/chrome.mjs';
+import { chromePath } from './lib/chrome.mjs';
+import { bootPage } from './lib/pageBoot.mjs';
 
 const flags = parseFlags();
 const BASE = String(flags.url || 'http://localhost:3300').replace(/\/$/, '');
@@ -86,10 +86,11 @@ function check(cond, msg) {
   return cond;
 }
 
-const browser = await chromium.launch({
+const { browser } = await bootPage({
   executablePath,
   headless: true,
-  args: ['--headless=new', ...glArgs(), '--no-sandbox', '--ignore-gpu-blocklist',
+  launchOnly: true,
+  extraArgs: ['--no-sandbox', '--ignore-gpu-blocklist',
     '--autoplay-policy=no-user-gesture-required', '--mute-audio', '--disable-background-timer-throttling',
     '--disable-renderer-backgrounding', '--disable-backgrounding-occluded-windows'],
 });
