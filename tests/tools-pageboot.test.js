@@ -3,6 +3,7 @@
 // matrix runs in the test job without browser deps; pageBoot.mjs imports and re-exports the same fn.
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
+import { readFileSync } from 'node:fs';
 import { resolveHeadless } from '../tools/lib/chrome.mjs';
 
 test('opt-in (default): headless unless --headed, and --headed= forms count', () => {
@@ -41,4 +42,13 @@ test('an unknown headedMode throws instead of silently falling through to opt-in
   assert.throws(() => resolveHeadless({ argv: [], headedMode: 'headed' }), /unknown headedMode/);
   // An explicit headless still answers before the mode is looked at (medals' --ci path).
   assert.equal(resolveHeadless({ argv: [], headless: true, headedMode: 'whatever' }), true);
+});
+
+// The conditional-glArgs tools (progression: glArgs only when headless; portal-qa: only when
+// HEADLESS || UNKNEEL_GL) need bootPage to be able to emit NO glArgs at all - kept as a pin over
+// pageBoot.mjs's arg assembly (the launch itself needs a browser, so no behavioural read exists).
+test('bootPage can suppress glArgs (default on, so every converted tool is unchanged)', () => {
+  const src = readFileSync(new URL('../tools/lib/pageBoot.mjs', import.meta.url), 'utf8');
+  assert.match(src, /glArgs = true/, 'the option defaults on');
+  assert.match(src, /\.\.\.\(glArgs \? glArgs\(\) : \[\]\)/, 'the spread is gated on the option');
 });

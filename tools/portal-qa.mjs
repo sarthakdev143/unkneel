@@ -51,7 +51,7 @@
 // and its report is qa-report-poki.json.
 // The server runs in this process on --port (never 3000: the live game), with no accounts and no
 // data directory unless --accounts (tools/portal-qa-server.mjs). Exits 1 on any failure.
-import { chromium } from 'playwright-core';
+import { bootPage } from './lib/pageBoot.mjs';
 import { createServer } from 'node:http';
 import { mkdirSync, writeFileSync } from 'node:fs';
 import { resolve, dirname } from 'node:path';
@@ -63,7 +63,7 @@ import { execFileSync } from 'node:child_process';
 import WebSocket from 'ws';
 import { C2S, S2C, encode, decode, PROTOCOL_VERSION } from '../shared/protocol.js';
 import { BUILD_ID } from '../shared/build.js';
-import { chromePath, glArgs } from './lib/chrome.mjs';
+import { chromePath } from './lib/chrome.mjs';
 import { endMatchNow } from './lib/endMatch.mjs';
 
 import { parseFlags, flag as flagAfter } from './lib/argv.mjs';
@@ -418,13 +418,18 @@ if (isMain) {
   // ------------------------------------------------------------------- run ---
   let qa = await startQaServer({ port: PORT, accounts: ACCOUNTS, distDir: DIST });
   let rooms = qa.rooms;
-  const launchBrowser = () =>
-    chromium.launch({
+  // launchOnly: bootPage emits glArgs() only when asked - here exactly when the gate is open, on
+  // UNKNEEL_GL presence (not glChosen()) so a typo still reaches glArgs() and its warn-once fires.
+  const launchBrowser = async () =>
+    (await bootPage({
       executablePath,
       headless: HEADLESS,
-      // Gate on UNKNEEL_GL presence, not glChosen(): a typo must reach glArgs() so its warn-once fires.
-      args: ['--mute-audio', `--window-size=${Math.max(1400, FRAME_W + 480)},${Math.max(860, FRAME_H + 200)}`, ...(HEADLESS || process.env.UNKNEEL_GL ? glArgs() : [])],
-    });
+      headlessArg: 'none',
+      launchOnly: true,
+      glArgs: !!(HEADLESS || process.env.UNKNEEL_GL),
+      muteAudio: true,
+      extraArgs: [`--window-size=${Math.max(1400, FRAME_W + 480)},${Math.max(860, FRAME_H + 200)}`],
+    })).browser;
   let browser = timing ? null : await launchBrowser();
   const errors = [];
 

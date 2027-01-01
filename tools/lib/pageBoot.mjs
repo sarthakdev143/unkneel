@@ -2,7 +2,9 @@
 // playwright-core with the shared GL flags, a context (or the browser's own page for the
 // tools that never made one), the pageerror log every tool keeps, and an optional CDP
 // session. Callers own goto/waits/init scripts. chrome.mjs stays Playwright-free: this
-// module is the one place that brings the two together.
+// module is the one place that brings the two together. glArgs defaults on (every converted
+// tool's flags); glArgs:false exists for the tools whose launch gates glArgs() conditionally
+// (progression headed runs, portal-qa headed-without-UNKNEEL_GL) - their callers pass it per run.
 import { chromium } from 'playwright-core';
 import { flag } from './argv.mjs';
 import { chromePath, glArgs, resolveHeadless } from './chrome.mjs';
@@ -16,6 +18,7 @@ export { resolveHeadless };
  * @param {{argv?: string[], executablePath?: string, headedMode?: string, headless?: boolean,
  *   headlessArg?: string, viewport?: {width: number, height: number}, contextOptions?: object,
  *   useContext?: boolean, launchOnly?: boolean, muteAudio?: boolean, preciseMemory?: boolean, backgrounding?: boolean,
+ *   glArgs?: boolean,
  *   extraArgs?: string[], errors?: string[], errorText?: (e: any) => string, consoleErrors?: boolean,
  *   defaultTimeoutMs?: number, cdp?: boolean}} [opts]
  *   launchOnly: the browser alone (context/page null) for tools that build their own pages per leg.
@@ -34,6 +37,7 @@ export async function bootPage({
   muteAudio = false,
   preciseMemory = false,
   backgrounding = false,
+  glArgs = true,
   extraArgs = [],
   errors,
   errorText = (e) => e.message,
@@ -51,7 +55,7 @@ export async function bootPage({
     headless: isHeadless,
     args: [
       ...(headlessArg === 'auto' && isHeadless ? ['--headless=new'] : []),
-      ...glArgs(),
+      ...(glArgs ? glArgs() : []),
       ...(muteAudio ? ['--mute-audio'] : []),
       ...(preciseMemory ? ['--enable-precise-memory-info'] : []),
       ...(backgrounding ? ['--disable-backgrounding-occluded-windows', '--disable-renderer-backgrounding', '--disable-background-timer-throttling'] : []),

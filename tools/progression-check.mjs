@@ -19,7 +19,7 @@
 // with the sounds the engine started mixed in at their moments (tools/lib/previewClip.mjs).
 // Exits 1 on any failed check.
 import { bootToolServer } from './lib/bootServer.mjs';
-import { chromium } from 'playwright-core';
+import { bootPage } from './lib/pageBoot.mjs';
 import { mkdirSync, mkdtempSync, rmSync, writeFileSync } from 'node:fs';
 import { execFileSync } from 'node:child_process';
 import { randomBytes } from 'node:crypto';
@@ -35,7 +35,7 @@ import { killPlayer } from '../server/scoring.js';
 import { IDLE_BRAIN } from '../server/botApi.js';
 import { totalXpFor, LEVEL_MAX } from '../shared/progression.js';
 import { PHASE } from '../shared/constants.js';
-import { chromePath, glArgs } from './lib/chrome.mjs';
+import { chromePath } from './lib/chrome.mjs';
 import { endMatchNow } from './lib/endMatch.mjs';
 import { STRIP, injectTimeStrip, buildPreview } from './lib/previewClip.mjs';
 import { flag } from './lib/argv.mjs';
@@ -113,15 +113,18 @@ for (const c of draw) store.setChallenge(row.id, day, c.id, c.id === 'd_kills' ?
 const token = signGuest(secret, guestId);
 
 // ------------------------------------------------------------ the browser ---
-const browser = await chromium.launch({
+// bootPage with the page this tool builds next: explicit !HEADED wins resolution; glArgs only when
+// headless (the original gated it on !HEADED - glArgs:false keeps a headed run's args byte-identical).
+const errors = [];
+const { browser, context, page } = await bootPage({
   executablePath,
   headless: !HEADED,
-  args: [...(HEADED ? [] : ['--headless=new', ...glArgs()]), '--mute-audio', '--autoplay-policy=no-user-gesture-required'],
+  glArgs: !HEADED,
+  viewport: { width: W, height: H + (PREVIEW ? STRIP : 0) },
+  muteAudio: true,
+  extraArgs: ['--autoplay-policy=no-user-gesture-required'],
+  errors,
 });
-const context = await browser.newContext({ viewport: { width: W, height: H + (PREVIEW ? STRIP : 0) } });
-const page = await context.newPage();
-const errors = [];
-page.on('pageerror', (e) => errors.push(e.message));
 await page.addInitScript((t) => {
   try {
     localStorage.setItem('unkneel.guest', t);
