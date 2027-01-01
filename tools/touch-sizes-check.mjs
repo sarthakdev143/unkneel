@@ -1,18 +1,30 @@
 // Coarse-pointer touch-target floors (08-touch-targets, mobile.css): an emulated 844x390 landscape
 // phone (hasTouch + isMobile, so Chrome reports a coarse pointer) measures the visible shell
-// controls at Home, in the Training pause (.sh-pause__item) and in Settings (.sh-gentle__sl,
-// .sh-gentle__val, .sh-gentle__reset when shown, .sh-gentle__item--quiet rows, .sh-gentle__foot).
-// Rows/bars must be >=44px tall; buttons/tiles/chips >=44px in both dimensions — the WCAG/Material
-// touch floor mobile.css's raw `@media (pointer: coarse)` block exists to guarantee. Bounding
-// boxes are measured in the page; a screenshot is evidence, never the verdict.
+// controls at Home, in a private-room lobby (.sh-lobby__item, .sh-lobby__item--quiet,
+// .sh-chat__field; .sh-lobby__copy/.sh-lobby__voicebtn optional; the host's Match setup .sh-set
+// rows and .sh-set__step marks as an optional group), in the Training pause (.sh-pause__item) and
+// in Settings (.sh-gentle__sl, .sh-gentle__val, .sh-gentle__reset when shown,
+// .sh-gentle__item--quiet rows, .sh-gentle__foot). Rows/bars must be >=44px tall;
+// buttons/tiles/chips >=44px in both dimensions — the WCAG/Material touch floor mobile.css's raw
+// `@media (pointer: coarse)` block exists to guarantee. Bounding boxes are measured in the page;
+// a screenshot is evidence, never the verdict.
 //
 // The fragility this leg guards: many of those floors used to live only under
 // `:root[data-input='touch']`, and data-input flips to 'kbm' on the first keyboard/mouse event
 // while the pointer stays coarse (core/input.js useKeyboardMouse). So after the pre-flip pass the
 // tool presses a real key (page.keyboard, on a non-editable target), asserts <html data-input>
-// actually flipped to 'kbm', and re-measures the same pause/settings controls in that state: the
-// raw coarse floors must still hold. A touch tap would flip it straight back, so the post-flip
-// navigation to Settings uses mouse clicks, which keep data-input at 'kbm'.
+// actually flipped to 'kbm', and re-measures the same controls in that state: the raw coarse
+// floors must still hold. A touch tap would flip it straight back.
+//
+// Route (honest): Home's PRIVATE ROOM tile -> CREATE ROOM dialog's CREATE ROOM button, by taps
+// while touch drives (the route tools/nav-check-home-lobby.mjs:173-178, tools/rejoin-check.mjs:121-123
+// and tools/loadout-v4-check.mjs:594-596 drive by key/click). It is a private room the page hosts,
+// so it stays in its lobby on START MATCH until the host presses it: nothing auto-starts under the
+// measurements. The lobby group is measured pre-flip, then THE FLIP (Alt, same mechanism as the
+// pause flip) happens inside the lobby with no navigation and the group is re-measured on the same
+// DOM; post-flip Match setup and Leave room -> LEAVE use mouse clicks, which keep data-input at
+// 'kbm'. Leaving returns to Home and the Training leg below starts there with taps, which restore
+// 'touch' for its own touch-first journey: its pause/Settings pass and flip are as before.
 //
 // Emulation honesty: hasTouch + isMobile at 844x390 CSS px (deviceScaleFactor 1, the pattern
 // tools/touch-training-check.mjs uses). Chrome reports a coarse pointer and taps/keys are real
@@ -152,6 +164,25 @@ const HOME = [
   { sel: '.sh-home__squad', kind: 'button', required: false },
   { sel: '[data-id="settings"]', kind: 'button', required: false },
 ];
+// The lobby (08-touch-targets A1/A2/A19/A20): rows/bars use the height floor; copy-link and voice
+// buttons are tiles (both dimensions). On this route the host sees START, Match setup, Loadout,
+// the quiet Settings/Controls/Leave room lines, both copy links, the voice scope + mic buttons and
+// the chat field, so the quiet rows are required here; copy/voice stay optional-reported only so a
+// route or build that hides them says so instead of failing on an absent selector.
+const LOBBY = [
+  { sel: '.sh-lobby__item', kind: 'bar', required: true },
+  { sel: '.sh-lobby__item--quiet', kind: 'bar', required: true },
+  { sel: '.sh-chat__field', kind: 'bar', required: true },
+  { sel: '.sh-lobby__copy', kind: 'button', required: false },
+  { sel: '.sh-lobby__voicebtn', kind: 'button', required: false },
+];
+// Match setup (08-touch-targets A4/A5) is the host's panel in place of the menu; its rows are bars
+// and its ‹ › marks are row-height steppers (the row click is the other hit). Optional group: if
+// MATCH SETUP does not open on this route it is reported, not failed.
+const LOBBY_SETUP = [
+  { sel: '.sh-set', kind: 'bar', required: true },
+  { sel: '.sh-set__step', kind: 'bar', required: true },
+];
 const PAUSE = [{ sel: '.sh-pause__item', kind: 'bar', required: true }];
 const SETTINGS_MENU = [
   { sel: '.sh-gentle__item--quiet', kind: 'bar', required: true },
@@ -174,6 +205,45 @@ async function waitVisible(locator, what) {
   info(`reached ${what}`);
 }
 
+/**
+ * THE FLIP: a real trusted key press on a non-editable target. core/input.js onKeyDown calls
+ * useKeyboardMouse() before any action lookup, so Alt flips data-input to 'kbm' without pressing
+ * anything else; the coarse pointer does not change. Returns before/after for the check detail.
+ */
+async function flipToKbm() {
+  const before = await dataInput();
+  await page.keyboard.press('Alt');
+  let flipped = true;
+  try {
+    await until(() => (document.documentElement.dataset.input === 'kbm' ? true : null), waitMs(30000), 'data-input flipping to kbm');
+  } catch {
+    flipped = false;
+  }
+  const after = await dataInput();
+  return { before, after, flipped: flipped && after === 'kbm' };
+}
+
+/**
+ * Match setup is an optional lobby group: `press(selector)` opens/closes its controls (tap while
+ * touch drives, click after the flip). A tap that never opens the panel is reported, not failed.
+ */
+async function measureLobbySetup(label, press) {
+  await press('.sh-lobby__setupbtn');
+  let opened = true;
+  try {
+    await page.locator('.sh-lobby__col.is-setup .sh-set').first().waitFor({ state: 'visible', timeout: waitMs(15000) });
+  } catch {
+    opened = false;
+  }
+  if (!opened) {
+    info(`${label} MATCH SETUP unreachable on this route — optional group reported, not failed`);
+    return;
+  }
+  await measureGroup(label, LOBBY_SETUP);
+  await press('.sh-lobby__done');
+  await waitVisible(page.locator('.sh-lobby__setupbtn'), 'the lobby menu back from Match setup');
+}
+
 try {
   await page.goto(`http://127.0.0.1:${PORT}/`, { timeout: waitMs(120000) });
   await until(
@@ -184,6 +254,38 @@ try {
   info('data-input at Home', await dataInput());
   await measureGroup('home (coarse, touch)', HOME);
   await shot('touch-sizes-home');
+
+  // Lobby: Home -> PRIVATE ROOM -> CREATE ROOM by tap while touch drives (the route the tools in
+  // the header use). The created private room opens on START with every host control visible.
+  await until(() => window.__unkneel?.ctx?.net?.getStatus?.() === 'open', waitMs(60000), 'the net open for a private room');
+  await page.locator('.sh-home__tile--private').tap({ timeout: waitMs(30000) });
+  await waitVisible(page.locator('.sh-room__create'), 'the Private room dialog');
+  await page.locator('.sh-room__create').tap({ timeout: waitMs(30000) });
+  await until(() => window.__unkneel?.ctx?.app?.getState?.() === 'lobby', waitMs(30000), 'the created room\'s lobby');
+  await waitVisible(page.locator('.sh-lobby__setupbtn'), 'the lobby menu (room host)');
+  check('a private room opens in its lobby under touch emulation (Home PRIVATE ROOM -> CREATE ROOM)', true);
+  await measureGroup('lobby (coarse, touch)', LOBBY);
+  await shot('touch-sizes-lobby-touch');
+  await measureLobbySetup('lobby-setup (coarse, touch)', (sel) => page.locator(sel).first().tap({ timeout: waitMs(30000) }));
+
+  // Flip inside the lobby (no navigation): the same Alt mechanism as the pause flip below.
+  const lobbyFlip = await flipToKbm();
+  check(
+    'lobby flip: a keyboard press flips <html data-input> to kbm on the coarse pointer',
+    lobbyFlip.flipped,
+    `before=${lobbyFlip.before} after=${lobbyFlip.after} via page.keyboard.press('Alt')`,
+  );
+  await measureGroup('lobby (coarse, after kbm flip)', LOBBY);
+  await shot('touch-sizes-lobby-kbm');
+  await measureLobbySetup('lobby-setup (coarse, after kbm flip)', (sel) => page.locator(sel).first().click({ timeout: waitMs(30000) }));
+
+  // Back to Home by mouse click (keeps kbm) for the Training leg, whose taps restore touch.
+  await page.locator('.sh-lobby__leave').first().click({ timeout: waitMs(30000) });
+  await waitVisible(page.locator('.sh-lobby__confirm [data-id="leave-yes"]'), 'the Leave room confirm');
+  await page.locator('.sh-lobby__confirm [data-id="leave-yes"]').first().click({ timeout: waitMs(30000) });
+  await until(() => window.__unkneel?.ctx?.app?.getState?.() === 'menu', waitMs(60000), 'the app back at Home after leaving the room');
+  await waitVisible(page.locator('[data-id="training"]'), 'Home again after leaving the room');
+  check('lobby exit returns to Home before the Training leg', true);
 
   // Training -> touch pause ring -> pause (the touch-training route, as a finger would).
   await page.locator('[data-id="training"]').tap({ timeout: waitMs(30000) });
@@ -224,22 +326,13 @@ try {
     'the pause panel again',
   );
 
-  // THE FLIP: a real trusted key press on a non-editable target (the focused pause button).
-  // core/input.js onKeyDown calls useKeyboardMouse() before any action lookup, so Alt flips
-  // data-input to 'kbm' without pressing anything else; the coarse pointer does not change.
-  const flipBefore = await dataInput();
-  await page.keyboard.press('Alt');
-  let flipped = true;
-  try {
-    await until(() => (document.documentElement.dataset.input === 'kbm' ? true : null), waitMs(30000), 'data-input flipping to kbm');
-  } catch {
-    flipped = false;
-  }
-  const flipAfter = await dataInput();
+  // THE PAUSE FLIP: the same trusted Alt press on the focused pause button; the Training tap above
+  // restored 'touch', so the pre-flip pause/Settings pass stays touch-first as before.
+  const pauseFlip = await flipToKbm();
   check(
     'flip precondition: a keyboard press flips <html data-input> to kbm on the coarse pointer',
-    flipped && flipAfter === 'kbm',
-    `before=${flipBefore} after=${flipAfter} via page.keyboard.press('Alt')`,
+    pauseFlip.flipped,
+    `before=${pauseFlip.before} after=${pauseFlip.after} via page.keyboard.press('Alt')`,
   );
   await measureGroup('pause (coarse, after kbm flip)', PAUSE);
   await shot('touch-sizes-pause-kbm');
