@@ -36,12 +36,12 @@
 // is recorded and the run goes on.
 // A software page answers a state read seconds late and the shared sim runs at a fraction of real time
 // under its frame backlog, so a wall budget that holds on a GPU run is not evidence there.
-import { chromium } from 'playwright-core';
 import { mkdirSync } from 'node:fs';
 import { dirname, resolve, join } from 'node:path';
 import { fileURLToPath } from 'node:url';
 import { bootToolServer } from './lib/bootServer.mjs';
-import { chromePath, glArgs } from './lib/chrome.mjs';
+import { bootPage } from './lib/pageBoot.mjs';
+import { chromePath } from './lib/chrome.mjs';
 import { flag } from './lib/argv.mjs';
 import { HEALTH_MAX, PHASE } from '../shared/constants.js';
 import { EV } from '../shared/events.js';
@@ -313,12 +313,16 @@ function serverProbe(room) {
 process.env.ENABLE_GRAVEYARD = process.env.ENABLE_GRAVEYARD ?? '1';
 const server = await bootToolServer({ port: PORT, distDir: DIST });
 const rooms = server.rooms;
-const browser = await chromium.launch({
+// launchOnly: bootPage emits literal --headless=new (headlessArg auto) and glArgs() itself; mute, the
+// original's second literal --ignore-gpu-blocklist, window-size and the three backgrounding flags ride
+// extraArgs verbatim, in the original order, so the args array is the original's byte for byte.
+const { browser } = await bootPage({
   executablePath,
   headless: !HEADED,
-  args: [
-    ...(HEADED ? [] : ['--headless=new']), ...glArgs(), '--mute-audio', '--ignore-gpu-blocklist',
-    `--window-size=${VIEW.width + 16},${VIEW.height + 120}`,
+  headlessArg: 'auto',
+  launchOnly: true,
+  extraArgs: [
+    '--mute-audio', '--ignore-gpu-blocklist', `--window-size=${VIEW.width + 16},${VIEW.height + 120}`,
     '--disable-backgrounding-occluded-windows', '--disable-renderer-backgrounding', '--disable-background-timer-throttling',
   ],
 });
