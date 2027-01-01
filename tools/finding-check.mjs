@@ -27,14 +27,14 @@
 //   - the X brings PLAY back, where it was in the chosen mode, and the focus to PLAY.
 // Then one real PLAY (the hold lifted) still lands in a match, in the chosen mode. Exits 1 on any failure.
 import { bootToolServer } from './lib/bootServer.mjs';
-import { chromium } from 'playwright-core';
+import { bootPage } from './lib/pageBoot.mjs';
 import { mkdirSync } from 'node:fs';
 import { resolve, dirname } from 'node:path';
 import { fileURLToPath } from 'node:url';
 import { MODE_NAMES } from '../shared/constants.js';
 import { HOME_MODES, DEFAULT_HOME_MODE } from '../client/src/core/homeMode.js';
 import { flag } from './lib/argv.mjs';
-import { chromePath, glArgs, slowScale } from './lib/chrome.mjs';
+import { chromePath, slowScale } from './lib/chrome.mjs';
 
 const PORT = Number(flag(process.argv, 'port', 3153));
 if (PORT === 3000 || PORT === 3100) throw new Error('never 3000 (the live game) or 3100 (the owner\'s preview)');
@@ -85,10 +85,11 @@ const realQuickPlay = rooms.quickPlay;
 const hold = (on) => {
   rooms.quickPlay = on ? () => {} : realQuickPlay;
 };
-const browser = await chromium.launch({
+const { browser } = await bootPage({
   executablePath,
   headless: HEADLESS,
-  args: [...(HEADLESS ? ['--headless=new'] : []), ...glArgs(), '--mute-audio'],
+  muteAudio: true,
+  launchOnly: true,
 });
 const errors = [];
 /** A fresh page, without the 40 Hz screen hint (a toast over the tiles that has nothing to do with Home). */
