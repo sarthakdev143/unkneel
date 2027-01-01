@@ -125,10 +125,11 @@ const BASELINE = Object.freeze({
   'uishell-redesign.test.js': 6,
   'uishell-ux-journey.test.js': 5,
   'ux-pause.test.js': 3,
-  // +1 (2027-01-02): the bootPage glArgs-option pin reads pageBoot.mjs's arg assembly text because
-  // the launch itself needs a browser (no behavioural read exists without one); one line, reasoned
-  // in tools-pageboot.test.js. Remove when a launch-stub seam lets the test observe args behaviourally.
-  'tools-pageboot.test.js': 1,
+  // +2 (2027-01-02): the bootPage option pins (withGlArgs gating, headlessArg 'always') read
+  // pageBoot.mjs's arg assembly text because the launch itself needs a browser (no behavioural
+  // read exists without one); reasoned in tools-pageboot.test.js. Remove when a launch-stub seam
+  // lets the tests observe args behaviourally.
+  'tools-pageboot.test.js': 2,
 });
 
 test('source-pin population never grows past the measured baseline (Tier 6.1 ratchet v2)', () => {
