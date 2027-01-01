@@ -47,7 +47,7 @@ import fs from 'node:fs';
 import path from 'node:path';
 import { execFileSync } from 'node:child_process';
 import { fileURLToPath } from 'node:url';
-import { chromium } from 'playwright-core';
+import { bootPage } from '../lib/pageBoot.mjs';
 import { flag } from '../lib/argv.mjs';
 
 const here = path.dirname(fileURLToPath(import.meta.url));
@@ -116,12 +116,15 @@ const stopServer = () => {
 // ------------------------------------------------------------ browser ---
 // The system Chrome on the GPU (Windows), or what tools/lib/chrome.mjs says (CHROME, UNKNEEL_GL=swiftshader
 // on a GitHub runner: slower per frame, but frames are stepped by hand, so the loop is the same).
-const { chromePath, glArgs, glChosen } = await import('../lib/chrome.mjs');
-const browser = await chromium.launch({
+const { chromePath, glChosen } = await import('../lib/chrome.mjs');
+// launchOnly: bootPage emits --headless=new and glArgs() itself; the literal second --ignore-gpu-blocklist,
+// mute and the three backgrounding flags ride extraArgs verbatim, in the original order (the mute and
+// backgrounding options would reorder them), so the args array is the original's byte for byte.
+const { browser } = await bootPage({
   executablePath: chromePath(),
-  args: [
-    '--headless=new',
-    ...glArgs(),
+  headless: true,
+  launchOnly: true,
+  extraArgs: [
     '--ignore-gpu-blocklist',
     '--mute-audio',
     '--autoplay-policy=no-user-gesture-required',
