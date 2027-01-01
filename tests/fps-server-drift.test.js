@@ -429,4 +429,8 @@ test('the Worker /api answer is the plain 404 shape', async () => {
   const res = await worker.fetch(new Request('https://game.test/api/auth/me'), {});
   assert.equal(res.status, 404);
   assert.deepEqual(await res.json(), { error: 'not found' });
+  // Bare /api is the same 404 as on Node (server/accounts/http.js), not an asset/SPA fallthrough.
+  const bare = await worker.fetch(new Request('https://game.test/api'), {});
+  assert.equal(bare.status, 404);
+  assert.deepEqual(await bare.json(), { error: 'not found' });
 });

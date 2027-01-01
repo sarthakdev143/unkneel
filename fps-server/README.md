@@ -49,7 +49,7 @@ population, and moving the date would switch on every other 2025 default at once
 The flag is not optional, because the shared code reads the environment directly:
 
 - `ENABLE_GRAVEYARD` is read through `process.env` by `server/roomManager.js:195`
-  and `server/room.js:553,687`, while this host's `welcome()` advertises it from
+  and `server/room.js:570,704`, while this host's `welcome()` advertises it from
   `this.env` (`src/GameRoom.js`). Without the flag the two disagree — the lobby
   offers Graveyard and the room refuses it. With it, `[vars]` and secrets land in
   `process.env` and both read the same value. Graveyard is enabled on this host
@@ -58,8 +58,8 @@ The flag is not optional, because the shared code reads the environment directly
   Node host forces at start (`server/index.js:200`). The snapshot gate is
   `match.pvsCull || process.env.PVS_CULL === '1'` (`server/snapshot.js:418,470`),
   and `GameRoom` passes `pvsCull: this.env.PVS_CULL !== '0'` at construction
-  (`src/GameRoom.js:140` via `server/roomManager.js:67` into each match,
-  `server/room.js:704`): unset or junk values leave culling on here
+  (`src/GameRoom.js:139` via `server/roomManager.js:67` into each match,
+  `server/room.js:721`): unset or junk values leave culling on here
   (fail-closed), and only an explicit `'0'` disables it.
 - `GA_ID` / `CLARITY_ID` are read per request from `env` when `index.html` is
   filled (`src/index.js`), this host's version of `server/static.js:262`. Both are
@@ -153,7 +153,7 @@ Adapted (transport, and what the edge adds):
   echoes a server probe, so lag compensation keeps its 200 ms floor and
   lobby ping readouts are meaningless on this host.
 - The gateway's `ws` `maxPayload` has no DO socket equivalent, so `GameRoom`
-  enforces the shared `MAX_CLIENT_FRAME_BYTES` (`shared/constants.js:325`)
+  enforces the shared `MAX_CLIENT_FRAME_BYTES` (`shared/constants.js:331`)
   before decoding (`src/GameRoom.js:189-195`): an oversized frame is answered
   `ERR.BAD_MESSAGE` and struck as malformed.
 - `run_worker_first = true` on assets, so the Worker (not the asset layer)
@@ -179,8 +179,8 @@ Missing (deliberate, follow-ups):
   and `/api/*` go out bare, where Node sets `Referrer-Policy`,
   `Permissions-Policy` and `Content-Security-Policy` (plus
   `Strict-Transport-Security` over https) on every answer
-  (`server/static.js:396-399`) and `X-Content-Type-Options: nosniff` on its
-  responses (`server/static.js:162,310,466`). The page's own CSP and
+  (`server/static.js:398-401`) and `X-Content-Type-Options: nosniff` on its
+  responses (`server/static.js:162,310,468`). The page's own CSP and
   Referrer-Policy govern the assets it loads, and rebuilding an asset response to
   add headers would sit next to its content-encoding and immutable cache headers
   for no gain; `/healthz` and the JSON 404 are the honest remainder of the gap.
