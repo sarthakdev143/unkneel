@@ -39,14 +39,13 @@
 // pointer lock, the input layer's dev override drives play and the lock-only assertions are printed as
 // "INFO skipped-in-headless ..." (never counted as passes). About a minute.
 import { flag } from './lib/argv.mjs';
-import { chromePath, glArgs } from './lib/chrome.mjs';
+import { chromePath } from './lib/chrome.mjs';
 import { bootToolServer } from './lib/bootServer.mjs';
-import { createRequire } from 'node:module';
+import { bootPage } from './lib/pageBoot.mjs';
 import { resolve, dirname, join } from 'node:path';
 import { fileURLToPath } from 'node:url';
 import { mkdirSync, writeFileSync, readdirSync, rmSync } from 'node:fs';
 
-const require = createRequire(import.meta.url);
 const args = process.argv.slice(2);
 const arg = (name, def) => flag(args, name, def);
 /** A slow machine (software WebGL on a runner): the frame-quantized budgets, times this. */
@@ -94,7 +93,6 @@ const { swapBlendVerdict } = await import('./swapVerdict.mjs');
 const { applyDamage } = await import('../server/combat.js');
 const { IDLE_BRAIN } = await import('../server/botApi.js');
 const { openSwap, swapOpen } = await import('../server/spawnSwap.js');
-const { chromium } = require('playwright-core');
 // A software renderer's frame can outlast RESPAWN_DELAY (4 s), so the kill and the spawn land inside one
 // frame and the page never draws the death: the respawn is held (room.holdRespawn) until the page has seen
 // it, and the waits that span a frame scale with --slow there. The server stops holding at RESPAWN_HOLD_MAX
@@ -117,17 +115,16 @@ const RESPAWN_MS = waitMs(15000);
 const BLEND_MS = waitMs(15000);
 
 const server = await bootToolServer({ port, distDir: distDir });
-const browser = await chromium.launch({
+const { browser, context, page, errors: pageErrors } = await bootPage({
   executablePath: arg('chrome', chromePath()),
   headless: HEADLESS,
-  args: [
-    ...(HEADLESS ? ['--headless=new'] : []), ...glArgs(), '--mute-audio', '--autoplay-policy=no-user-gesture-required',
-    `--window-size=${VIEW.width + 16},${VIEW.height + 120}`,
-    '--disable-backgrounding-occluded-windows', '--disable-renderer-backgrounding', '--disable-background-timer-throttling',
-  ],
+  headlessArg: 'auto',
+  viewport: VIEW,
+  muteAudio: true,
+  backgrounding: true,
+  extraArgs: ['--autoplay-policy=no-user-gesture-required', `--window-size=${VIEW.width + 16},${VIEW.height + 120}`],
 });
 const summary = { port, quality, headless: HEADLESS, input: '', checks: {}, skipped: [], failures: [], deaths: [], shotErrors: [] };
-const pageErrors = [];
 const check = (name, ok, detail) => {
   summary.checks[name] = { ok: !!ok, ...detail };
   if (!ok) summary.failures.push(name);
@@ -138,9 +135,6 @@ const skip = (name, why) => {
   console.log(`INFO skipped-in-headless ${name}: ${why}`);
 };
 
-const context = await browser.newContext({ viewport: VIEW });
-const page = await context.newPage();
-page.on('pageerror', (e) => pageErrors.push(e.message));
 try {
   await page.addInitScript(() => {
     try {
