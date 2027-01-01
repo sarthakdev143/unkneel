@@ -1,7 +1,9 @@
 // Real-browser evidence for progression (CONTRACT 6.7, 9.12, 9.13; 2026-11-29): Home's dailies and next
 // unlock, the Challenges panel's daily set, a real Quick Play in which the level stamp and the
-// challenge toasts come from the server's own live path, and the Debrief's XP fill, level-up and unlock
-// reveal with EQUIP. Its own server in this process (never port 3000: the live game), accounts on a
+// challenge toasts come from the server's own live path, the Debrief's XP fill, level-up and unlock
+// reveal with EQUIP, and the Profile panel's Prestige line (hidden at level 19, shown once the guest
+// row is seeded to level 100 and pushed, then pressed: POST /api/auth/prestige, Prestige 1, server row).
+// Its own server in this process (never port 3000: the live game), accounts on a
 // temporary data dir (never the repo's data/), and a guest whose row is made here: a third counted
 // match (the first-3 rule), 150 XP short of level 18 (Crimson camo), two of today's three dailies done
 // and the third ("Get 25 kills") two kills short. In the match the clock is moved past the 120 s that
@@ -31,7 +33,7 @@ import { signGuest, newGuestId } from '../server/accounts/tokens.js';
 import { periods, drawChallenges, utcDay } from '../server/accounts/rules.js';
 import { killPlayer } from '../server/scoring.js';
 import { IDLE_BRAIN } from '../server/botApi.js';
-import { totalXpFor } from '../shared/progression.js';
+import { totalXpFor, LEVEL_MAX } from '../shared/progression.js';
 import { PHASE } from '../shared/constants.js';
 import { chromePath, glArgs } from './lib/chrome.mjs';
 import { endMatchNow } from './lib/endMatch.mjs';
@@ -473,7 +475,56 @@ try {
   await sleep(500);
   check('EQUIP: the server wears it for the next match', JSON.parse(JSON.stringify(store.getProfile(row.id).equipped)).camo === 'crimson');
   await shot('debrief-equipped');
-  await sleep(800);
+  // ------------------------------------------------------------ Profile: Prestige ---
+  // Back on Home, the Profile panel at level 19: the Prestige line is offered only at level 100
+  // (panelProfile.js paint), so it must be hidden here (the gate proof). Then the guest row is
+  // seeded to level 100 and accounts.pushProfile sends S2C.PROFILE over the live socket (the same
+  // profile push as any progress write); the open panel repaints on EV.PROFILE, the line shows,
+  // and a real press POSTs /api/auth/prestige; the server writes prestige 1 and pushes the
+  // profile, and the panel repaints to label and who-line "Prestige 1".
+  await page.click('.sh-post__leave', { timeout: 60000 * SLOW });
+  await waitState(['menu'], 30000);
+  await page.waitForSelector('[data-id="profile"]', { state: 'visible', timeout: 15000 * SLOW });
+  await sleep(600);
+  await page.click('[data-id="profile"]', { timeout: 60000 * SLOW });
+  await page.waitForFunction(() => window.__unkneel?.ctx?.shell?.getPanel?.() === 'profile', null, { timeout: 15000 * SLOW });
+  await page.waitForSelector('.sh-prof__col', { state: 'visible', timeout: 15000 * SLOW });
+  await sleep(900);
+  const lowLevel = await page.evaluate((max) => {
+    const btn = document.querySelector('.sh-prof__prestige');
+    return { level: window.__unkneel?.ctx?.game?.getProfile?.()?.level ?? null, max, hidden: !btn || btn.hidden || btn.offsetParent === null };
+  }, LEVEL_MAX);
+  check(`Profile: at level ${lowLevel.level} (below ${LEVEL_MAX}) the Prestige line is hidden`, lowLevel.level !== null && lowLevel.level < LEVEL_MAX && lowLevel.hidden, JSON.stringify(lowLevel));
+  store.updateProfile(row.id, { xp: totalXpFor(LEVEL_MAX) });
+  accounts.pushProfile(row.id);
+  await page.waitForFunction(() => {
+    const btn = document.querySelector('.sh-prof__prestige');
+    return !!btn && !btn.hidden && btn.offsetParent !== null;
+  }, null, { timeout: 15000 * SLOW, polling: 100 });
+  const offered = await page.evaluate(() => ({
+    level: window.__unkneel?.ctx?.game?.getProfile?.()?.level ?? null,
+    label: (document.querySelector('.sh-prof__prestige .sh-vi__label')?.textContent || '').trim(),
+    who: (document.querySelector('.sh-prof__who')?.textContent || '').trim(),
+  }));
+  check('Profile: at level 100 the Prestige line shows, labelled Prestige, with no count in the who-line yet', offered.level === LEVEL_MAX && offered.label === 'Prestige' && !/Prestige \d/.test(offered.who), JSON.stringify(offered));
+  await sleep(900);
+  await shot('profile-prestige-available');
+  await page.click('.sh-prof__prestige', { timeout: 60000 * SLOW });
+  await page.waitForFunction(() => {
+    const btn = document.querySelector('.sh-prof__prestige');
+    return !!btn && !btn.hidden && btn.offsetParent !== null && (btn.querySelector('.sh-vi__label')?.textContent || '').trim() === 'Prestige 1';
+  }, null, { timeout: 15000 * SLOW, polling: 100 });
+  const prestiged = await page.evaluate(() => ({
+    label: (document.querySelector('.sh-prof__prestige .sh-vi__label')?.textContent || '').trim(),
+    who: (document.querySelector('.sh-prof__who')?.textContent || '').trim(),
+    level: window.__unkneel?.ctx?.game?.getProfile?.()?.level ?? null,
+  }));
+  check('Profile: the Prestige press POSTs and re-renders: label and who-line read Prestige 1 at level 100', prestiged.label === 'Prestige 1' && /(^| · )Prestige 1( · |$)/.test(prestiged.who) && prestiged.level === LEVEL_MAX, JSON.stringify(prestiged));
+  const stored = store.getProfile(row.id);
+  check('Profile: the server row is the authority: prestige 1, XP untouched at level 100', stored.prestige === 1 && stored.xp === totalXpFor(LEVEL_MAX), `prestige ${stored.prestige}, xp ${stored.xp}`);
+  await sleep(900);
+  await shot('profile-prestige-1');
+  await sleep(400);
   check('no page errors', errors.length === 0, errors.join(' | '));
 } catch (err) {
   if (!(err instanceof InvalidRun)) check('the walk ran', false, err && err.stack ? err.stack : String(err));
