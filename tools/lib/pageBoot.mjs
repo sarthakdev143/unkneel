@@ -6,6 +6,8 @@
 // tool's flags); withGlArgs:false exists for the tools whose launch gates glArgs() conditionally
 // (progression headed runs, portal-qa headed-without-UNKNEEL_GL) - their callers pass it per run.
 // (Named withGlArgs, never glArgs: the boolean would shadow the imported glArgs() function.)
+// headlessArg 'always' emits --headless=new even when resolution says headed - the medals shape
+// (headless:!CI plus a manual literal; without it Chrome launches headed and dies headless-only).
 import { chromium } from 'playwright-core';
 import { flag } from './argv.mjs';
 import { chromePath, glArgs, resolveHeadless } from './chrome.mjs';
@@ -55,7 +57,7 @@ export async function bootPage({
     executablePath: executablePath ?? flag(args0, 'chrome', chromePath()),
     headless: isHeadless,
     args: [
-      ...(headlessArg === 'auto' && isHeadless ? ['--headless=new'] : []),
+      ...((headlessArg === 'auto' && isHeadless) || headlessArg === 'always' ? ['--headless=new'] : []),
       ...(withGlArgs ? glArgs() : []),
       ...(muteAudio ? ['--mute-audio'] : []),
       ...(preciseMemory ? ['--enable-precise-memory-info'] : []),

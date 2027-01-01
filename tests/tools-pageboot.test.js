@@ -56,3 +56,13 @@ test('bootPage can suppress glArgs (default on, so every converted tool is uncha
   // (run 53202832848, 45 legs down in seconds).
   assert.doesNotMatch(src, /^\s*glArgs = true,/m, 'no glArgs boolean parameter shadowing the import');
 });
+
+// medals passes headless:!CI (false in --ci) with a MANUAL --headless=new arg: bootPage's auto
+// literal keys off the resolved headless, so it emitted nothing and Chrome launched headed
+// (run 53204824347: "Missing X server or $DISPLAY"). headlessArg:'always' emits the literal
+// regardless of resolution, for exactly that shape.
+test("headlessArg 'always' emits the literal even when resolved headed (the medals shape)", () => {
+  const src = readFileSync(new URL('../tools/lib/pageBoot.mjs', import.meta.url), 'utf8');
+  assert.match(src, /headlessArg === 'always'/, "the 'always' mode exists");
+  assert.match(src, /headlessArg === 'auto' && isHeadless \|\| headlessArg === 'always'/, 'emission is auto-when-headless OR always');
+});

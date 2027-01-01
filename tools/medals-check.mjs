@@ -107,10 +107,13 @@ const [viewW, viewH] = String(flag(args, 'view', CI ? '821x462' : '1280x720')).s
 const VIEW = { width: viewW || 1280, height: viewH || 720 };
 // Headless in --ci, killcam-check's launch shape (its --headless=new + backgrounding flags); headed for the owner.
 // The window follows VIEW: 1300x790 at the owner's 1280x720, killcam's 821x462 default in --ci (software WebGL pays per pixel).
-// launchOnly: bootPage emits --headless=new (CI) and glArgs() itself; context/page/CDP stay here so each keeps its bound.
+// launchOnly: bootPage emits glArgs() itself; headlessArg 'always' keeps this tool's manual
+// --headless=new literal in --ci (headless:!CI resolves headed there by design, the literal did
+// the headless work); context/page/CDP stay here so each keeps its bound.
 const { browser } = await call(BOOT_MS, 'launching the browser', () => bootPage({
   executablePath: chromePath(),
   headless: !CI,
+  headlessArg: 'always',
   launchOnly: true,
   muteAudio: CI,
   backgrounding: CI,
