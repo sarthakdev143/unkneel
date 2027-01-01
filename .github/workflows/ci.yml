@@ -295,7 +295,7 @@ jobs:
           # held Enter never starts the match. Its own port 3177, an in-process server; a failed check exits 1.
           - check: navhome
             group: nav
-            run: node tools/nav-check-home-lobby.mjs --boot=3177 --chrome "$CHROME" --slow 3
+            run: node tools/nav-check-home-lobby.mjs --boot=3177 --chrome "$CHROME" --shots ci-out/navhome --slow 3
           # Settings and Controls (CONTRACT 9.12) the same way, plus the mouse and a finger: every page and
           # row reached by the keys and the d-pad, values stepped and typed, a key rebound and cancelled, no
           # dead key hint. Its own port 3178; a failed check exits 1.
@@ -307,7 +307,7 @@ jobs:
           # self-boots its viewer on 3194; --boot is the game server it boots itself (3196).
           - check: navscreens
             group: nav
-            run: node tools/nav-check-screens-v3.mjs --boot=3196 --chrome "$CHROME" --slow 3
+            run: node tools/nav-check-screens-v3.mjs --boot=3196 --chrome "$CHROME" --shots ci-out/navscreens --slow 3
           # The v4 screens walk on its own in-process server (accounts on a temp DATA_DIR): Home,
           # Challenges, Profile, a match, the Debrief, PLAY AGAIN, MAIN MENU; headed-only pointer lock is off.
           - check: screensv4

@@ -3,19 +3,22 @@
 // focus is sensible and Tab follows the screen. Keys are pressed for real, and a pad is played the
 // way client/src/core/input.js dispatchMenuKey plays it: a synthetic keydown dispatched on the
 // focused element (d-pad = arrows, B = Escape); pad A clicks a focused button.
-//   node tools/nav-check-home-lobby.mjs --boot[=<port>] [--headed] [--chrome=<path to chrome>]
-//   node tools/nav-check-home-lobby.mjs --url=http://localhost:3146 [--headed] [--chrome=<path to chrome>]
+//   node tools/nav-check-home-lobby.mjs --boot[=<port>] [--headed] [--shots <dir>] [--chrome=<path to chrome>]
+//   node tools/nav-check-home-lobby.mjs --url=http://localhost:3146 [--headed] [--shots <dir>] [--chrome=<path to chrome>]
 // The old positional form (http://localhost:3146 [--chrome <path>]) keeps working.
 // --slow N (software WebGL only, UNKNEEL_GL=swiftshader): times the waits on the page's drawn state and
 // focus (boot, the net opening, state/focus transitions). ci.yml's navhome row pins --slow 3, which
-// is also the software default; a GPU is unchanged. The pacing sleeps stay wall-clock (see sleep below). No screenshots.
+// is also the software default; a GPU is unchanged. The pacing sleeps stay wall-clock (see sleep below).
+// No screenshots unless --shots <dir> (evidence stills only; the verdict is unchanged).
 // Exits 1 on any failure.
+import { mkdirSync } from 'node:fs';
 import { resolve } from 'node:path';
 import { fileURLToPath } from 'node:url';
 import { chromePath } from './lib/chrome.mjs';
 import { parseFlags, flag } from './lib/argv.mjs';
 import { bootToolServer } from './lib/bootServer.mjs';
 import { bootPage } from './lib/pageBoot.mjs';
+import { makeShot } from './lib/shot.mjs';
 
 /** A software WebGL runner: the page answers state/focus reads seconds late, so the waits scale. */
 const SOFTWARE = process.env.UNKNEEL_GL === 'swiftshader';
@@ -37,7 +40,7 @@ export function resolveArgs(argv) {
   for (let i = 0; i < argv.length; i++) {
     // The space-form value flags (read by flag(), so the same guard): the next token is
     // theirs only when it exists and is not another flag.
-    if ((argv[i] === '--chrome' || argv[i] === '--slow') && argv[i + 1] !== undefined && !argv[i + 1].startsWith('--')) { i++; continue; }
+    if ((argv[i] === '--chrome' || argv[i] === '--slow' || argv[i] === '--shots') && argv[i + 1] !== undefined && !argv[i + 1].startsWith('--')) { i++; continue; }
     if (!argv[i].startsWith('--')) pos.push(argv[i]);
   }
   return {
@@ -50,6 +53,10 @@ export function resolveArgs(argv) {
 const isMain = process.argv[1] && resolve(process.argv[1]) === fileURLToPath(import.meta.url);
 if (isMain) {
   const { base: wantedBase, chrome, boot } = resolveArgs(process.argv.slice(2));
+  const SHOTS = flag(process.argv, 'shots', '');
+  const SHOT_MS = SOFTWARE ? 240000 * SLOW : 30000;
+  if (SHOTS) mkdirSync(SHOTS, { recursive: true });
+  const shotErrors = [];
   const booted = boot !== null ? await bootToolServer({ port: boot }) : null;
   const base = (wantedBase || (booted ? `http://127.0.0.1:${booted.port}` : 'http://localhost:3146')).replace(/\/$/, '');
   const { browser, page, errors } = await bootPage({
@@ -105,6 +112,8 @@ if (isMain) {
   const focus = (selector) => page.evaluate((s) => document.querySelector(s)?.focus(), selector);
   const state = () => page.evaluate(() => window.__unkneel?.ctx?.app?.getState?.());
   const dialog = (name) => page.evaluate((n) => !!document.querySelector(`.sh-modal--${n}`), name);
+  // Evidence only: failed stills go to shotErrors (never the page-error check), never fail a check.
+  const shot = makeShot({ page, shotsDir: SHOTS, timeoutMs: SHOT_MS, errors: shotErrors });
 
   await page.goto(`${base}/?mute=1`, { waitUntil: 'load', timeout: waitMs(120000) });
   await page.waitForFunction(() => window.__unkneel?.ctx?.app?.getState?.() === 'menu', null, { timeout: waitMs(120000) });
@@ -133,6 +142,7 @@ if (isMain) {
     padWalk.push(await active());
   }
   check('PAD: the d-pad walks it the same way', padWalk.join(',') === EXPECT, padWalk.join(','));
+  await shot('navhome-home-play');
   await focus('[data-id="challenges"]');
   await press('Enter');
   check('Home: Enter on CHALLENGES opens its dialog', await dialog('challenges'));
@@ -178,6 +188,7 @@ if (isMain) {
   await page.waitForFunction(() => window.__unkneel?.ctx?.app?.getState?.() === 'lobby', null, { timeout: waitMs(30000) });
   await sleep(900);
   check('Lobby: the room opens on START MATCH', await untilFocus('Start match', 30000), await active());
+  await shot('navhome-lobby-start');
   for (let i = 0; i < 4; i++) {
     await page.keyboard.down('Enter'); // already down: Playwright sends it with repeat set
     await sleep(120);
@@ -269,6 +280,7 @@ if (isMain) {
   check('PAD: B on the column never leaves the room', (await state()) === 'lobby' && (await active()) === 'Start match', await active());
 
   check('No page errors', errors.length === 0, errors.slice(0, 3).join(' | '));
+  if (shotErrors.length) console.log(`INFO ${shotErrors.length} screenshot(s) failed: ${shotErrors.slice(0, 3).join(' | ')}`);
   console.log(results.join('\n'));
   await browser.close();
   await booted?.close?.();
