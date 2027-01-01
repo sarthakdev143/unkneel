@@ -260,7 +260,11 @@ export function createAccountRoutes(accounts, { proxyTrust = parseProxyTrust('')
       if (err.code === ERR.RATE_LIMIT) return sendJson(res, 429, { error: 'rate', message: err.message }, { 'Retry-After': '60' });
       return sendJson(res, 409, { error: 'prestige', message: err.message });
     }
-    return sendJson(res, 200, { ok: true, profile: accounts.profileView(identity) });
+    // The row the prestige wrote, not profileView(identity): the guest identity here has profileId 0
+    // (the token names a guest id), and profileView answers the fresh virtual guest for that.
+    const row = identity.profileId > 0 ? accounts.store.getProfile(identity.profileId) : accounts.store.getByGuest(identity.guestId);
+    const viewIdentity = row ? { ...identity, profileId: row.id } : identity;
+    return sendJson(res, 200, { ok: true, profile: accounts.profileView(viewIdentity) });
   }
 
   /** `POST /api/auth/export`: everything saved for the signed-in account, or for the guest of `guest`. */

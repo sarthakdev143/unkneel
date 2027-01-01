@@ -463,3 +463,32 @@ test('http prestige: level 100 answers the changed profile with its XP kept; bel
     store.close();
   }
 });
+
+test('http prestige for a guest: the 200 body is the row that changed (not the row-less virtual profile); a guest row below 100 is 409', async () => {
+  // The guest identity the route derives has profileId 0 (the token names a guest id): profileView on
+  // that identity answers the fresh virtual guest, so the answer must come from the row the prestige
+  // wrote — panelProfile.setProfile(body.profile) repaints the whole app from it (a level-1 flash
+  // until the socket push replaces it, and any HTTP-only reader stayed wrong).
+  const { accounts, store } = await testAccounts();
+  try {
+    const guest = store.createGuest('ef'.repeat(16), 1);
+    store.updateProfile(guest.id, { xp: totalXpFor(100) + 11, prestige: 0 });
+    const route = createAccountRoutes(accounts);
+    const token = signGuest(TEST_SECRET, guest.guestId);
+
+    const res = await post(route, '/api/auth/prestige', { guest: token });
+    assert.equal(res.status, 200);
+    assert.equal(res.body.ok, true);
+    assert.equal(res.body.profile.level, 100, 'the answer is the level-100 row, not the virtual level-1 guest');
+    assert.equal(res.body.profile.prestige, 1, 'the answer carries the incremented count');
+    assert.equal(res.body.profile.xp, totalXpFor(100) + 11, 'the overflow is kept');
+    assert.equal(store.getProfile(guest.id).prestige, 1, 'the row is written');
+
+    const young = store.createGuest('12'.repeat(16), 1);
+    const no = await post(route, '/api/auth/prestige', { guest: signGuest(TEST_SECRET, young.guestId) });
+    assert.equal(no.status, 409);
+    assert.equal(store.getProfile(young.id).prestige, 0, 'a refusal writes nothing');
+  } finally {
+    store.close();
+  }
+});
