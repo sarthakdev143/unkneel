@@ -15,7 +15,7 @@ on:
   workflow_dispatch:
     inputs:
       checks:
-        description: 'Browser checks: all, or any of bodies (both), bodies-low, bodies-high, portal-qa, portal-qa-poki, firstmin, killcam, potm, props, scope, music, sfx, report, modes, modes-live, economy, simparity, progression, bounty, analytics, budgets, budgets-low, budgets-medium, graveyard, twoplayer, matchflow, onboarding, nav (all), navhome, navsettings, navscreens, screensv4, finding, uxaudit, boardwidth, loadoutv4, spawnswap, rejoin, training, clientsoak, touch, crowd, gunfeel, worldshots, polish1, knifeprompt, medals (commas or spaces)'
+        description: 'Browser checks: all, or any of bodies (both), bodies-low, bodies-high, portal-qa, portal-qa-poki, firstmin, killcam, potm, props, scope, music, sfx, report, modes, modes-live, economy, simparity, progression, bounty, analytics, budgets, budgets-low, budgets-medium, graveyard, twoplayer, matchflow, onboarding, nav (all), navhome, navsettings, navscreens, screensv4, finding, uxaudit, boardwidth, loadoutv4, spawnswap, rejoin, training, clientsoak, touch, touchsizes, crowd, gunfeel, worldshots, polish1, knifeprompt, medals (commas or spaces)'
         required: false
         default: all
 concurrency:
@@ -402,6 +402,15 @@ jobs:
           - check: touch
             group: touch
             run: node tools/touch-training-check.mjs --port 3203 --shots ci-out/touch --slow 3
+          # Coarse-pointer touch floors (08-touch-targets, mobile.css): the same 844x390 emulated
+          # phone measures the Home, pause and Settings controls' rendered rects (>=44px), then a
+          # real keyboard press flips <html data-input> to kbm and the pause/Settings set is
+          # re-measured — the coarse floors must hold with no :root[data-input='touch'] rule live.
+          # Its own in-process server on 3209; --slow 3 scales the software-GL waits; exits 1 on
+          # any control under 44px, a missing required control, or a flip that never happens.
+          - check: touchsizes
+            group: touchsizes
+            run: node tools/touch-sizes-check.mjs --port 3209 --shots ci-out/touchsizes --slow 3
           # Friends on one Wi-Fi (CONTRACT 4.2 quickPlay, 6.1): five brand-new players from one address press PLAY in a row and every one lands in a match - the first MAX_GUIDED_ROOMS (2) in guided matches of their own, the rest in one ordinary room, nobody refused, the guided scoreboards without a code. Its own in-process server on 3161 (fresh temp DATA_DIR, TRUST_PROXY=1), one browser context per player, each sending the one X-Forwarded-For the server counts. --headless: the tool launches a visible window unless told (a runner has no display). --slow 3: software-GL frames cost seconds, and five pages boot one after another. Guided matches are held open by the tool so the 10-minute guided window cannot expire mid-flow on a slow runner.
           - check: crowd
             group: crowd
