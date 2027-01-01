@@ -21,14 +21,13 @@
 // timeout is 240 s; a GPU keeps these figures.
 import { flagEq } from './lib/argv.mjs';
 import { bootToolServer } from './lib/bootServer.mjs';
-import { chromePath, glArgs } from './lib/chrome.mjs';
-import { createRequire } from 'node:module';
+import { chromePath } from './lib/chrome.mjs';
+import { bootPage } from './lib/pageBoot.mjs';
 import { resolve, dirname, join } from 'node:path';
 import { fileURLToPath } from 'node:url';
 import { mkdirSync, writeFileSync, rmSync, existsSync } from 'node:fs';
 import { execFileSync } from 'node:child_process';
 
-const require = createRequire(import.meta.url);
 const args = process.argv.slice(2);
 const arg = (name, def) => flagEq(args, name, def);
 const root = resolve(dirname(fileURLToPath(import.meta.url)), '..');
@@ -103,7 +102,6 @@ const sleep = (ms) => new Promise((r) => setTimeout(r, ms));
 const { startServer } = await import('../server/index.js');
 const { BUTTON, RELOAD } = await import('../shared/constants.js');
 const { WEAPONS } = await import('../shared/weapons.js');
-const { chromium } = require('playwright-core');
 const server = await bootToolServer({ port, distDir: distDir });
 const VIEW = { width: 1280, height: 720 };
 
@@ -117,10 +115,12 @@ function encodeList(frames, dir, mp4) {
 }
 
 async function firstPerson() {
-  const browser = await chromium.launch({
+  const { browser } = await bootPage({
     executablePath: chromePath(),
     headless: true,
-    args: ['--headless=new', ...glArgs(), '--mute-audio', '--disable-background-timer-throttling', '--disable-renderer-backgrounding'],
+    launchOnly: true,
+    muteAudio: true,
+    extraArgs: ['--disable-background-timer-throttling', '--disable-renderer-backgrounding'],
   });
   const summary = { dist: distDir, quality, clips: {} };
   try {
@@ -280,10 +280,11 @@ async function firstPerson() {
  * --third and --measure. One page per gun.
  */
 async function online(gun, fn) {
-  const browser = await chromium.launch({
+  const { browser } = await bootPage({
     executablePath: chromePath(),
     headless: false,
-    args: [...glArgs(), '--window-size=1300,790', '--autoplay-policy=no-user-gesture-required'],
+    launchOnly: true,
+    extraArgs: ['--window-size=1300,790', '--autoplay-policy=no-user-gesture-required'],
   });
   const context = await browser.newContext({ viewport: VIEW });
   const page = await context.newPage();
