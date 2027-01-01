@@ -1,0 +1,44 @@
+// tools/lib/chrome.mjs resolveHeadless (re-exported by pageBoot.mjs): the headless-resolution matrix
+// every converted browser tool depends on (Tier 5.6). Imported from chrome.mjs (Playwright-free) so the
+// matrix runs in the test job without browser deps; pageBoot.mjs imports and re-exports the same fn.
+import { test } from 'node:test';
+import assert from 'node:assert/strict';
+import { resolveHeadless } from '../tools/lib/chrome.mjs';
+
+test('opt-in (default): headless unless --headed, and --headed= forms count', () => {
+  assert.equal(resolveHeadless({ argv: [] }), true);
+  assert.equal(resolveHeadless({ argv: ['node', 'tool.mjs'] }), true);
+  assert.equal(resolveHeadless({ argv: ['--headed'] }), false);
+  assert.equal(resolveHeadless({ argv: ['--headed=1'] }), false);
+  assert.equal(resolveHeadless({ argv: ['--headed', '--slow', '3'] }), false);
+  // --headless does not turn the default mode headed: it is already the headless default.
+  assert.equal(resolveHeadless({ argv: ['--headless'] }), true);
+});
+
+test('opt-out (the inverted tools): headed unless --headless — never flipped', () => {
+  assert.equal(resolveHeadless({ argv: [], headedMode: 'opt-out' }), false);
+  assert.equal(resolveHeadless({ argv: ['--slow', '3'], headedMode: 'opt-out' }), false);
+  assert.equal(resolveHeadless({ argv: ['--headless'], headedMode: 'opt-out' }), true);
+  // A bare --headed is not an opt-out tool's switch: still headed (the old HEADED=!includes('--headless')).
+  assert.equal(resolveHeadless({ argv: ['--headed'], headedMode: 'opt-out' }), false);
+});
+
+test('always-headless and always-headed ignore argv', () => {
+  assert.equal(resolveHeadless({ argv: ['--headed'], headedMode: 'always-headless' }), true);
+  assert.equal(resolveHeadless({ argv: [], headedMode: 'always-headless' }), true);
+  assert.equal(resolveHeadless({ argv: ['--headless'], headedMode: 'always-headed' }), false);
+  assert.equal(resolveHeadless({ argv: [], headedMode: 'always-headed' }), false);
+});
+
+test('an explicit headless wins over every mode', () => {
+  assert.equal(resolveHeadless({ argv: [], headless: false, headedMode: 'always-headless' }), false);
+  assert.equal(resolveHeadless({ argv: ['--headed'], headless: true, headedMode: 'opt-in' }), true);
+  assert.equal(resolveHeadless({ argv: [], headless: true, headedMode: 'opt-out' }), true);
+});
+
+test('an unknown headedMode throws instead of silently falling through to opt-in', () => {
+  assert.throws(() => resolveHeadless({ argv: [], headedMode: 'opt-out ' }), /unknown headedMode/);
+  assert.throws(() => resolveHeadless({ argv: [], headedMode: 'headed' }), /unknown headedMode/);
+  // An explicit headless still answers before the mode is looked at (medals' --ci path).
+  assert.equal(resolveHeadless({ argv: [], headless: true, headedMode: 'whatever' }), true);
+});

@@ -78,3 +78,20 @@ export function slowScale(argv, { software = 3, fallback = 1 } = {}) {
   const sleep = (ms) => new Promise((r) => setTimeout(r, ms));
   return { SOFTWARE, SLOW, waitMs, sleep };
 }
+
+/**
+ * Whether to launch headless (Tier 5.6, pageBoot): an explicit `headless` wins; else the mode decides:
+ * 'opt-in' (default) headless unless --headed (--headed= forms count), 'opt-out' headed unless --headless
+ * (the inverted tools, preserved exactly, never flipped), 'always-headed', 'always-headless'. An unknown
+ * mode throws rather than falling through to opt-in (a typo of 'opt-out' would flip a tool).
+ * @param {{argv?: string[], headedMode?: string, headless?: boolean}} [opts]
+ * @returns {boolean}
+ */
+export function resolveHeadless({ argv = process.argv, headedMode = 'opt-in', headless } = {}) {
+  if (headless !== undefined) return headless;
+  if (headedMode === 'opt-out') return argv.includes('--headless');
+  if (headedMode === 'always-headed') return false;
+  if (headedMode === 'always-headless') return true;
+  if (headedMode === 'opt-in') return !argv.some((a) => a === '--headed' || a.startsWith('--headed='));
+  throw new Error(`bootPage: unknown headedMode ${JSON.stringify(headedMode)} (opt-in | opt-out | always-headed | always-headless)`);
+}

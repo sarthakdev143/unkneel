@@ -5,23 +5,9 @@
 // module is the one place that brings the two together.
 import { chromium } from 'playwright-core';
 import { flag } from './argv.mjs';
-import { chromePath, glArgs } from './chrome.mjs';
+import { chromePath, glArgs, resolveHeadless } from './chrome.mjs';
 
-/**
- * Whether to launch headless. An explicit `headless` wins; else the mode decides:
- * 'opt-in' (default) headless unless --headed, 'opt-out' headed unless --headless (the
- * inverted tools, preserved exactly, never flipped), 'always-headed', 'always-headless'.
- * @param {{argv?: string[], headedMode?: string, headless?: boolean}} [opts]
- * @returns {boolean}
- */
-export function resolveHeadless({ argv = process.argv, headedMode = 'opt-in', headless } = {}) {
-  if (headless !== undefined) return headless;
-  if (headedMode === 'opt-out') return argv.includes('--headless');
-  if (headedMode === 'always-headed') return false;
-  if (headedMode === 'always-headless') return true;
-  if (headedMode === 'opt-in') return !argv.some((a) => a === '--headed' || a.startsWith('--headed='));
-  throw new Error(`bootPage: unknown headedMode ${JSON.stringify(headedMode)} (opt-in | opt-out | always-headed | always-headless)`);
-}
+export { resolveHeadless };
 
 /**
  * Launch a browser and return its page (in a fresh context by default), with the caller's
@@ -29,9 +15,10 @@ export function resolveHeadless({ argv = process.argv, headedMode = 'opt-in', he
  * executable defaults to --chrome else chromePath(), read at call time so $CHROME flows.
  * @param {{argv?: string[], executablePath?: string, headedMode?: string, headless?: boolean,
  *   headlessArg?: string, viewport?: {width: number, height: number}, contextOptions?: object,
- *   useContext?: boolean, muteAudio?: boolean, preciseMemory?: boolean, backgrounding?: boolean,
+ *   useContext?: boolean, launchOnly?: boolean, muteAudio?: boolean, preciseMemory?: boolean, backgrounding?: boolean,
  *   extraArgs?: string[], errors?: string[], errorText?: (e: any) => string, consoleErrors?: boolean,
  *   defaultTimeoutMs?: number, cdp?: boolean}} [opts]
+ *   launchOnly: the browser alone (context/page null) for tools that build their own pages per leg.
  * @returns {Promise<{browser: any, context: any, page: any, errors: string[], cdp?: any}>}
  */
 export async function bootPage({
@@ -43,6 +30,7 @@ export async function bootPage({
   viewport = { width: 1280, height: 720 },
   contextOptions = {},
   useContext = true,
+  launchOnly = false,
   muteAudio = false,
   preciseMemory = false,
   backgrounding = false,
@@ -54,6 +42,7 @@ export async function bootPage({
   cdp = false,
 } = {}) {
   if (cdp && !useContext) throw new Error('bootPage: cdp needs a context, so useContext cannot be false');
+  if (launchOnly && (cdp || consoleErrors || defaultTimeoutMs !== undefined)) throw new Error('bootPage: launchOnly cannot take cdp, consoleErrors or defaultTimeoutMs');
   const args0 = argv ?? process.argv;
   const errs = errors ?? [];
   const isHeadless = resolveHeadless({ argv: args0, headedMode, headless });
@@ -69,6 +58,7 @@ export async function bootPage({
       ...extraArgs,
     ],
   });
+  if (launchOnly) return { browser, context: null, page: null, errors: errs };
   const context = useContext ? await browser.newContext({ viewport, ...contextOptions }) : null;
   const page = useContext ? await context.newPage() : await browser.newPage({ viewport, ...contextOptions });
   page.on('pageerror', (e) => errs.push(errorText(e)));
