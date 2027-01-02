@@ -64,5 +64,5 @@ test('bootPage can suppress glArgs (default on, so every converted tool is uncha
 test("headlessArg 'always' emits the literal even when resolved headed (the medals shape)", () => {
   const src = readFileSync(new URL('../tools/lib/pageBoot.mjs', import.meta.url), 'utf8');
   assert.match(src, /headlessArg === 'always'/, "the 'always' mode exists");
-  assert.match(src, /headlessArg === 'auto' && isHeadless \|\| headlessArg === 'always'/, 'emission is auto-when-headless OR always');
+  assert.match(src, /\(headlessArg === 'auto' && isHeadless\) \|\| headlessArg === 'always'/, 'emission is auto-when-headless OR always');
 });
